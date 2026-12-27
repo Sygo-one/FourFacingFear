@@ -48,6 +48,14 @@ protected:
 	/** Mouse Look Input Action */
 	UPROPERTY(EditAnywhere, Category ="Input")
 	class UInputAction* MouseLookAction;
+
+	/** Interact Input Action */
+	UPROPERTY(EditAnywhere, Category ="Input")
+	TObjectPtr<UInputAction> InteractAction;
+
+	/** Maximum distance at which the player can interact, in cm */
+	UPROPERTY(EditAnywhere, Category ="Interaction", meta = (ClampMin = "0"))
+	float InteractDistance = 250.0f;
 	
 public:
 	AFourFacingFearCharacter();
@@ -75,6 +83,14 @@ protected:
 	/** Handles jump end inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoJumpEnd();
+
+	/** Looks for an interactable in front of the player and asks the server to use it */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoInteract();
+
+	/** Validates the request, then triggers the interaction on the server */
+	UFUNCTION(Server, Reliable)
+	void ServerInteract(AActor* Target);
 
 protected:
 

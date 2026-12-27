@@ -1,0 +1,90 @@
+// Four Facing Fear
+
+#include "InteractiveDoor.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Net/UnrealNetwork.h"
+#include "UObject/ConstructorHelpers.h"
+
+AInteractiveDoor::AInteractiveDoor()
+{
+	bReplicates = true;
+
+	// Only tick while the door is moving
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+
+	DoorRoot = CreateDefaultSubobject<USceneComponent>(TEXT("DoorRoot"));
+	SetRootComponent(DoorRoot);
+
+	Hinge = CreateDefaultSubobject<USceneComponent>(TEXT("Hinge"));
+	Hinge->SetupAttachment(DoorRoot);
+
+	DoorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DoorMesh"));
+	DoorMesh->SetupAttachment(Hinge);
+	DoorMesh->SetMobility(EComponentMobility::Movable);
+
+	// Placeholder: a 100 x 10 x 210 cm panel, with the hinge on its edge
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (CubeMesh.Succeeded())
+	{
+		DoorMesh->SetStaticMesh(CubeMesh.Object);
+	}
+	DoorMesh->SetRelativeLocation(FVector(50.0f, 0.0f, 105.0f));
+	DoorMesh->SetRelativeScale3D(FVector(1.0f, 0.1f, 2.1f));
+}
+
+void AInteractiveDoor::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Snap to the initial state without playing the rotation
+	Hinge->SetRelativeRotation(FRotator(0.0f, GetTargetYaw(), 0.0f));
+}
+
+void AInteractiveDoor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const float TargetYaw = GetTargetYaw();
+	const float CurrentYaw = Hinge->GetRelativeRotation().Yaw;
+	const float NewYaw = FMath::FInterpConstantTo(CurrentYaw, TargetYaw, DeltaSeconds, RotationSpeed);
+
+	Hinge->SetRelativeRotation(FRotator(0.0f, NewYaw, 0.0f));
+
+	if (FMath::IsNearlyEqual(NewYaw, TargetYaw, 0.1f))
+	{
+		SetActorTickEnabled(false);
+	}
+}
+
+void AInteractiveDoor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AInteractiveDoor, bIsOpen);
+}
+
+void AInteractiveDoor::Interact_Implementation(APawn* InstigatorPawn)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	bIsOpen = !bIsOpen;
+
+	// OnRep functions are not called automatically on the server
+	OnRep_IsOpen();
+}
+
+void AInteractiveDoor::OnRep_IsOpen()
+{
+	SetActorTickEnabled(true);
+}
+
+float AInteractiveDoor::GetTargetYaw() const
+{
+	return bIsOpen ? OpenAngle : 0.0f;
+}

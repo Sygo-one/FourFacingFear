@@ -8,6 +8,9 @@
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Controller.h"
+#include "Interaction/Interactable.h"
 #include "FourFacingFear.h"
 
 AFourFacingFearCharacter::AFourFacingFearCharacter()
@@ -59,6 +62,16 @@ void AFourFacingFearCharacter::SetupPlayerInputComponent(UInputComponent* Player
 		// Looking/Aiming
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AFourFacingFearCharacter::LookInput);
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &AFourFacingFearCharacter::LookInput);
+
+		// Interacting
+		if (InteractAction)
+		{
+			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoInteract);
+		}
+		else
+		{
+			UE_LOG(LogFourFacingFear, Warning, TEXT("'%s' has no Interact Action assigned."), *GetNameSafe(this));
+		}
 	}
 	else
 	{
@@ -117,4 +130,50 @@ void AFourFacingFearCharacter::DoJumpEnd()
 {
 	// pass StopJumping to the character
 	StopJumping();
+}
+
+void AFourFacingFearCharacter::DoInteract()
+{
+	if (!GetController())
+	{
+		return;
+	}
+
+	// trace from the center of the player's view
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	GetController()->GetPlayerViewPoint(ViewLocation, ViewRotation);
+
+	const FVector TraceEnd = ViewLocation + ViewRotation.Vector() * InteractDistance;
+
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(InteractTrace), false, this);
+	FHitResult Hit;
+
+	if (GetWorld()->LineTraceSingleByChannel(Hit, ViewLocation, TraceEnd, ECC_Visibility, QueryParams))
+	{
+		AActor* HitActor = Hit.GetActor();
+
+		if (HitActor && HitActor->Implements<UInteractable>())
+		{
+			ServerInteract(HitActor);
+		}
+	}
+}
+
+void AFourFacingFearCharacter::ServerInteract_Implementation(AActor* Target)
+{
+	// never trust the client: check the target again on the server
+	if (!IsValid(Target) || !Target->Implements<UInteractable>())
+	{
+		return;
+	}
+
+	// small tolerance to absorb network latency
+	const float MaxDistance = InteractDistance + 100.0f;
+	const double DistanceSquared = Target->GetComponentsBoundingBox().ComputeSquaredDistanceToPoint(GetPawnViewLocation());
+
+	if (DistanceSquared <= FMath::Square(MaxDistance))
+	{
+		IInteractable::Execute_Interact(Target, this);
+	}
 }
