@@ -21,8 +21,12 @@ void AFourFacingFearGameMode::StartPlay()
 
 	if (AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>())
 	{
-		EscapeState->StartCountdown(RunDuration);
-		GetWorldTimerManager().SetTimer(RunTimerHandle, this, &AFourFacingFearGameMode::HandleTimeUp, RunDuration, false);
+		EscapeState->StartRun(RunTimeLimit);
+
+		if (RunTimeLimit > 0.0f)
+		{
+			GetWorldTimerManager().SetTimer(RunTimerHandle, this, &AFourFacingFearGameMode::HandleTimeUp, RunTimeLimit, false);
+		}
 	}
 }
 
@@ -98,7 +102,7 @@ void AFourFacingFearGameMode::ApplyTimePenalty(float Seconds)
 {
 	AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>();
 
-	if (!EscapeState || !EscapeState->IsRunInProgress() || Seconds <= 0.0f)
+	if (!EscapeState || !EscapeState->IsRunInProgress() || !EscapeState->HasTimeLimit() || Seconds <= 0.0f)
 	{
 		return;
 	}
@@ -136,6 +140,22 @@ void AFourFacingFearGameMode::MuteRandomPlayer(float Seconds)
 	if (!Candidates.IsEmpty())
 	{
 		Candidates[FMath::RandHelper(Candidates.Num())]->MuteVoiceFor(Seconds);
+	}
+}
+
+void AFourFacingFearGameMode::BlackoutAllPlayers(float Seconds)
+{
+	if (Seconds <= 0.0f)
+	{
+		return;
+	}
+
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (APlayerController* PlayerController = It->Get())
+		{
+			PlayerController->ClientSetCameraFade(true, FColor::Black, FVector2D(1.0, 0.0), Seconds);
+		}
 	}
 }
 

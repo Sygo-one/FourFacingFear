@@ -10,7 +10,7 @@ class APlayerStart;
 
 /**
  *  GameMode of an escape run.
- *  Exists on the server only: splits players between the two zones, starts the countdown
+ *  Exists on the server only: splits players between the two zones, starts the run
  *  and decides when the run is over.
  */
 UCLASS(abstract)
@@ -36,6 +36,9 @@ public:
 	/** Cuts the microphone of one random player for a while */
 	void MuteRandomPlayer(float Seconds);
 
+	/** Plunges every player into darkness, then slowly brings the light back */
+	void BlackoutAllPlayers(float Seconds);
+
 protected:
 
 	/** Called when the countdown reaches zero */
@@ -44,9 +47,9 @@ protected:
 	/** Ends the run, won or lost, and freezes every player */
 	void EndRun(bool bEscaped);
 
-	/** Duration of a run, in seconds */
-	UPROPERTY(EditDefaultsOnly, Category="Escape", meta=(ClampMin="1", Units="s"))
-	float RunDuration = 1500.0f;
+	/** Time limit of a run, in seconds. 0 means no limit */
+	UPROPERTY(EditDefaultsOnly, Category="Escape", meta=(ClampMin="0", Units="s"))
+	float RunTimeLimit = 0.0f;
 
 	FTimerHandle RunTimerHandle;
 

@@ -59,6 +59,7 @@ void APuzzleBase::Fail()
 	{
 		GameMode->ApplyTimePenalty(FailTimePenalty);
 		GameMode->MuteRandomPlayer(FailMuteDuration);
+		GameMode->BlackoutAllPlayers(FailBlackoutDuration);
 	}
 }
 

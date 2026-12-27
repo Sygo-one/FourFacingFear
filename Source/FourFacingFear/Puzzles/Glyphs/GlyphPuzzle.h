@@ -1,0 +1,61 @@
+// Four Facing Fear
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Puzzles/PuzzleBase.h"
+#include "GlyphPuzzle.generated.h"
+
+class AGlyphPanel;
+class AGlyphTile;
+
+/**
+ *  Communication puzzle played on two panels, one per zone.
+ *  Each round, one panel shows a sequence of glyphs that the players of the other zone must
+ *  press in the same order. The panels swap roles every round, the sequences get longer and
+ *  more and more keys look alike. A mistake sends the team one round back.
+ */
+UCLASS()
+class FOURFACINGFEAR_API AGlyphPuzzle : public APuzzleBase
+{
+	GENERATED_BODY()
+
+public:
+
+	AGlyphPuzzle();
+
+protected:
+
+	virtual void BeginPlay() override;
+
+	void StartRound();
+	void HandleKeyPressed(AGlyphTile* Key);
+
+	/** Panel whose keys are used during the current round */
+	AGlyphPanel* GetInputPanel() const;
+
+	/** Random glyph, symmetrical so that it looks like a sign or a face */
+	static int32 MakeRandomGlyph();
+
+	/** Same glyph with one detail changed */
+	static int32 MakeLookalike(int32 Glyph);
+
+	/** Exactly two panels, one in each zone */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Puzzle")
+	TArray<TObjectPtr<AGlyphPanel>> Panels;
+
+	/** Number of rounds to win. The sequence gets one glyph longer every two rounds */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="1", ClampMax="20"))
+	int32 NumRounds = 8;
+
+private:
+
+	/** Glyphs to press, in order */
+	TArray<int32> Sequence;
+
+	int32 Round = 0;
+	int32 NumPressed = 0;
+	bool bAcceptsInput = false;
+
+	FTimerHandle RoundTimerHandle;
+};

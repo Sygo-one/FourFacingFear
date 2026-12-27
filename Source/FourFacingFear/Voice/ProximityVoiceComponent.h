@@ -30,11 +30,11 @@ protected:
 
 	/** The voice is at full volume up to this distance, in cm */
 	UPROPERTY(EditAnywhere, Category="Proximity", meta=(ClampMin="0"))
-	float FullVolumeDistance = 300.0f;
+	float FullVolumeDistance = 400.0f;
 
 	/** The voice cannot be heard beyond this distance, in cm */
 	UPROPERTY(EditAnywhere, Category="Proximity", meta=(ClampMin="1"))
-	float MaxHearingDistance = 1500.0f;
+	float MaxHearingDistance = 2000.0f;
 
 	/** Volume multiplier when something stands between the two players */
 	UPROPERTY(EditAnywhere, Category="Proximity", meta=(ClampMin="0", ClampMax="1"))

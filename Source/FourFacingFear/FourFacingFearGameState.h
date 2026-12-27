@@ -17,7 +17,7 @@ enum class EEscapePhase : uint8
 };
 
 /**
- *  Holds the state of the run shared by every player: phase and countdown.
+ *  Holds the state of the run shared by every player: phase and optional countdown.
  *  Only the end time is replicated, each client computes the remaining time locally.
  */
 UCLASS()
@@ -29,8 +29,8 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	/** Starts the countdown (server only) */
-	void StartCountdown(float DurationSeconds);
+	/** Starts the run. A duration of 0 means no time limit (server only) */
+	void StartRun(float DurationSeconds);
 
 	/** Removes time from the countdown (server only) */
 	void RemoveTime(float Seconds);
@@ -46,6 +46,9 @@ public:
 	EEscapePhase GetPhase() const { return Phase; }
 
 	UFUNCTION(BlueprintPure, Category="Escape")
+	bool HasTimeLimit() const { return EndServerTime > 0.0; }
+
+	UFUNCTION(BlueprintPure, Category="Escape")
 	bool IsRunInProgress() const { return Phase == EEscapePhase::InProgress; }
 
 protected:
@@ -53,7 +56,7 @@ protected:
 	UPROPERTY(Replicated)
 	EEscapePhase Phase = EEscapePhase::WaitingToStart;
 
-	/** Server world time at which the run ends, in seconds */
+	/** Server world time at which the run ends, in seconds. 0 without a time limit */
 	UPROPERTY(Replicated)
 	double EndServerTime = 0.0;
 

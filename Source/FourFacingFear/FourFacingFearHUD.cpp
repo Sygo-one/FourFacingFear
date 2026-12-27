@@ -34,6 +34,11 @@ void AFourFacingFearHUD::DrawHUD()
 	{
 	case EEscapePhase::InProgress:
 	{
+		if (!EscapeState->HasTimeLimit())
+		{
+			return;
+		}
+
 		Text = TimeText;
 
 		// last minute warning
@@ -48,7 +53,7 @@ void AFourFacingFearHUD::DrawHUD()
 		Color = FLinearColor::Red;
 		break;
 	case EEscapePhase::Escaped:
-		Text = FString::Printf(TEXT("YOU ESCAPED! %s LEFT"), *TimeText);
+		Text = EscapeState->HasTimeLimit() ? FString::Printf(TEXT("YOU ESCAPED! %s LEFT"), *TimeText) : FString(TEXT("YOU ESCAPED!"));
 		Color = FLinearColor::Green;
 		break;
 	default:

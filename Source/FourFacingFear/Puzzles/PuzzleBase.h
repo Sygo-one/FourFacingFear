@@ -51,13 +51,17 @@ protected:
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Puzzle")
 	TArray<TObjectPtr<AInteractiveDoor>> DoorsToOpen;
 
-	/** Time removed from the countdown at each failure */
+	/** Time removed from the countdown at each failure. Ignored without a time limit */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
 	float FailTimePenalty = 10.0f;
 
 	/** How long a random player loses their voice at each failure. 0 disables it */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
 	float FailMuteDuration = 0.0f;
+
+	/** How long the darkness takes to fade at each failure. 0 disables it */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
+	float FailBlackoutDuration = 2.0f;
 
 	UPROPERTY(ReplicatedUsing=OnRep_IsSolved)
 	bool bIsSolved = false;
