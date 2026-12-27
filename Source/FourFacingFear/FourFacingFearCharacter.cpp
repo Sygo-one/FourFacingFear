@@ -12,6 +12,7 @@
 #include "GameFramework/Controller.h"
 #include "Interaction/Interactable.h"
 #include "FourFacingFearGameState.h"
+#include "Voice/ProximityVoiceComponent.h"
 #include "FourFacingFear.h"
 
 AFourFacingFearCharacter::AFourFacingFearCharacter()
@@ -36,6 +37,8 @@ AFourFacingFearCharacter::AFourFacingFearCharacter()
 	FirstPersonCameraComponent->bEnableFirstPersonScale = true;
 	FirstPersonCameraComponent->FirstPersonFieldOfView = 70.0f;
 	FirstPersonCameraComponent->FirstPersonScale = 0.6f;
+
+	ProximityVoice = CreateDefaultSubobject<UProximityVoiceComponent>(TEXT("ProximityVoice"));
 
 	// configure the character comps
 	GetMesh()->SetOwnerNoSee(true);

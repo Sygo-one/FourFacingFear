@@ -3,6 +3,7 @@
 #include "FourFacingFearGameMode.h"
 #include "FourFacingFearGameState.h"
 #include "FourFacingFearHUD.h"
+#include "FourFacingFearPlayerController.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
@@ -115,6 +116,29 @@ void AFourFacingFearGameMode::ApplyTimePenalty(float Seconds)
 	}
 }
 
+void AFourFacingFearGameMode::MuteRandomPlayer(float Seconds)
+{
+	const AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>();
+	if (!EscapeState || !EscapeState->IsRunInProgress() || Seconds <= 0.0f)
+	{
+		return;
+	}
+
+	TArray<AFourFacingFearPlayerController*> Candidates;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(It->Get()))
+		{
+			Candidates.Add(PlayerController);
+		}
+	}
+
+	if (!Candidates.IsEmpty())
+	{
+		Candidates[FMath::RandHelper(Candidates.Num())]->MuteVoiceFor(Seconds);
+	}
+}
+
 void AFourFacingFearGameMode::EndRun(bool bEscaped)
 {
 	AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>();
@@ -133,6 +157,12 @@ void AFourFacingFearGameMode::EndRun(bool bEscaped)
 		if (APlayerController* PlayerController = It->Get())
 		{
 			PlayerController->ClientIgnoreMoveInput(true);
+		}
+
+		// Everyone can talk about it once the run is over
+		if (AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(It->Get()))
+		{
+			PlayerController->RestoreVoice();
 		}
 	}
 }

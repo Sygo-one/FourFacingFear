@@ -33,6 +33,9 @@ public:
 	/** Removes time from the countdown, typically when a puzzle is failed */
 	void ApplyTimePenalty(float Seconds);
 
+	/** Cuts the microphone of one random player for a while */
+	void MuteRandomPlayer(float Seconds);
+
 protected:
 
 	/** Called when the countdown reaches zero */

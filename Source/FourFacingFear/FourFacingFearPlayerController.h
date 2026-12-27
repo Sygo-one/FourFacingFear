@@ -28,6 +28,12 @@ public:
 	/** Opens or closes the in-game menu */
 	void TogglePauseMenu();
 
+	/** Cuts the microphone of this player for a while. The player is not told about it (server only) */
+	void MuteVoiceFor(float Seconds);
+
+	/** Gives the voice back right away (server only) */
+	void RestoreVoice();
+
 protected:
 
 	/** Input Mapping Contexts */
@@ -53,6 +59,12 @@ protected:
 	/** In-game menu, only valid while it is open */
 	UPROPERTY(Transient)
 	TObjectPtr<UPauseMenuWidget> PauseMenu;
+
+	/** Turns the microphone of the owning player on or off */
+	UFUNCTION(Client, Reliable)
+	void ClientSetVoiceEnabled(bool bEnabled);
+
+	FTimerHandle MuteTimerHandle;
 
 	/** Gameplay initialization */
 	virtual void BeginPlay() override;

@@ -11,6 +11,7 @@
 #include "Widgets/Input/SVirtualJoystick.h"
 #include "Components/InputComponent.h"
 #include "InputCoreTypes.h"
+#include "TimerManager.h"
 #include "UI/PauseMenuWidget.h"
 
 AFourFacingFearPlayerController::AFourFacingFearPlayerController()
@@ -80,6 +81,36 @@ void AFourFacingFearPlayerController::SetupInputComponent()
 		}
 	}
 	
+}
+
+void AFourFacingFearPlayerController::MuteVoiceFor(float Seconds)
+{
+	if (!HasAuthority() || Seconds <= 0.0f)
+	{
+		return;
+	}
+
+	// a shorter mute never replaces a longer one
+	if (GetWorldTimerManager().GetTimerRemaining(MuteTimerHandle) < Seconds)
+	{
+		ClientSetVoiceEnabled(false);
+		GetWorldTimerManager().SetTimer(MuteTimerHandle, this, &AFourFacingFearPlayerController::RestoreVoice, Seconds, false);
+	}
+}
+
+void AFourFacingFearPlayerController::RestoreVoice()
+{
+	if (HasAuthority())
+	{
+		GetWorldTimerManager().ClearTimer(MuteTimerHandle);
+		ClientSetVoiceEnabled(true);
+	}
+}
+
+void AFourFacingFearPlayerController::ClientSetVoiceEnabled_Implementation(bool bEnabled)
+{
+	UE_LOG(LogFourFacingFear, Log, TEXT("Voice of the local player: %s"), bEnabled ? TEXT("on") : TEXT("off"));
+	ToggleSpeaking(bEnabled);
 }
 
 void AFourFacingFearPlayerController::TogglePauseMenu()

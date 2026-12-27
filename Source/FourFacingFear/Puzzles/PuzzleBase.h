@@ -33,7 +33,7 @@ protected:
 	UFUNCTION(BlueprintCallable, Category="Puzzle")
 	void Solve();
 
-	/** Applies the time penalty. The puzzle can be attempted again (server only) */
+	/** Applies the penalties. The puzzle can be attempted again (server only) */
 	UFUNCTION(BlueprintCallable, Category="Puzzle")
 	void Fail();
 
@@ -54,6 +54,10 @@ protected:
 	/** Time removed from the countdown at each failure */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
 	float FailTimePenalty = 10.0f;
+
+	/** How long a random player loses their voice at each failure. 0 disables it */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
+	float FailMuteDuration = 0.0f;
 
 	UPROPERTY(ReplicatedUsing=OnRep_IsSolved)
 	bool bIsSolved = false;

@@ -58,6 +58,7 @@ void APuzzleBase::Fail()
 	if (AFourFacingFearGameMode* GameMode = GetWorld()->GetAuthGameMode<AFourFacingFearGameMode>())
 	{
 		GameMode->ApplyTimePenalty(FailTimePenalty);
+		GameMode->MuteRandomPlayer(FailMuteDuration);
 	}
 }
 
