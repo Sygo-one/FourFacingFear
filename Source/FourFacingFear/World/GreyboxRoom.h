@@ -6,11 +6,13 @@
 #include "GameFramework/Actor.h"
 #include "GreyboxRoom.generated.h"
 
+class UPointLightComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 
 /**
- *  Resizable prototype room: a floor and four walls, with a doorway centered on the +X wall.
+ *  Resizable prototype room: a floor, a ceiling with a lamp and four walls, with a doorway centered
+ *  on the +X wall. The ceiling only shows up in game, to keep the room easy to edit.
  *  The pivot is at the center of the floor.
  */
 UCLASS()
@@ -24,7 +26,12 @@ public:
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 
+	/** Dims the lamp, from 0 (off) to 1. Local to this machine */
+	void SetLampMultiplier(float Multiplier);
+
 protected:
+
+	virtual void BeginPlay() override;
 
 	/** Turns a part into a box of the given size, in cm */
 	static void SetBox(UStaticMeshComponent* Part, const FVector& Center, const FVector& Size);
@@ -40,8 +47,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room", meta=(ClampMin="1"))
 	float WallThickness = 20.0f;
 
+	/** Brightness of the lamp, in candelas */
+	UPROPERTY(EditAnywhere, Category="Room", meta=(ClampMin="0"))
+	float LampIntensity = 6.0f;
+
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<USceneComponent> RoomRoot;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UPointLightComponent> Lamp;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> CeilingPart;
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> FloorPart;

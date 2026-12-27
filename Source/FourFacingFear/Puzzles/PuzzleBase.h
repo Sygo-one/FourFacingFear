@@ -59,7 +59,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
 	float FailMuteDuration = 0.0f;
 
-	/** How long the darkness takes to fade at each failure. 0 disables it */
+	/** How long the darkness takes to fade at each failure. Only used in levels without a House Ambience */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
 	float FailBlackoutDuration = 2.0f;
 

@@ -11,6 +11,7 @@ class UInputComponent;
 class USkeletalMeshComponent;
 class UCameraComponent;
 class UInputAction;
+class USpotLightComponent;
 class UProximityVoiceComponent;
 struct FInputActionValue;
 
@@ -35,6 +36,10 @@ class AFourFacingFearCharacter : public ACharacter
 	/** Makes the player's voice come out of the character */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UProximityVoiceComponent> ProximityVoice;
+
+	/** Follows the player's view */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<USpotLightComponent> Flashlight;
 
 protected:
 
@@ -61,9 +66,22 @@ protected:
 	/** Maximum distance at which the player can interact, in cm */
 	UPROPERTY(EditAnywhere, Category ="Interaction", meta = (ClampMin = "0"))
 	float InteractDistance = 250.0f;
+
+	/** Brightness of the flashlight, in candelas */
+	UPROPERTY(EditAnywhere, Category ="Flashlight", meta = (ClampMin = "0"))
+	float FlashlightIntensity = 20.0f;
+
+	UPROPERTY(ReplicatedUsing=OnRep_FlashlightOn)
+	bool bFlashlightOn = true;
 	
 public:
 	AFourFacingFearCharacter();
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Dims the flashlight, from 0 (off) to 1. Local to this machine */
+	void SetFlashlightMultiplier(float Multiplier);
 
 protected:
 
@@ -88,6 +106,15 @@ protected:
 	/** Handles jump end inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoJumpEnd();
+
+	/** Turns the flashlight on or off */
+	void ToggleFlashlight();
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetFlashlightOn(bool bNewOn);
+
+	UFUNCTION()
+	void OnRep_FlashlightOn();
 
 	/** Looks for an interactable in front of the player and asks the server to use it */
 	UFUNCTION(BlueprintCallable, Category="Input")

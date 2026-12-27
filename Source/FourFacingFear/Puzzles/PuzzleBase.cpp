@@ -4,6 +4,7 @@
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "FourFacingFearGameMode.h"
+#include "Horror/HouseAmbience.h"
 #include "Interaction/InteractiveDoor.h"
 #include "Net/UnrealNetwork.h"
 
@@ -59,7 +60,15 @@ void APuzzleBase::Fail()
 	{
 		GameMode->ApplyTimePenalty(FailTimePenalty);
 		GameMode->MuteRandomPlayer(FailMuteDuration);
-		GameMode->BlackoutAllPlayers(FailBlackoutDuration);
+
+		if (AHouseAmbience* Ambience = AHouseAmbience::Get(GetWorld()))
+		{
+			Ambience->ReactToMistake();
+		}
+		else
+		{
+			GameMode->BlackoutAllPlayers(FailBlackoutDuration);
+		}
 	}
 }
 

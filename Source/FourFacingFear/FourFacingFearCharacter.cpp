@@ -13,6 +13,9 @@
 #include "Interaction/Interactable.h"
 #include "FourFacingFearGameState.h"
 #include "Voice/ProximityVoiceComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "InputCoreTypes.h"
+#include "Net/UnrealNetwork.h"
 #include "FourFacingFear.h"
 
 AFourFacingFearCharacter::AFourFacingFearCharacter()
@@ -38,6 +41,18 @@ AFourFacingFearCharacter::AFourFacingFearCharacter()
 	FirstPersonCameraComponent->FirstPersonFieldOfView = 70.0f;
 	FirstPersonCameraComponent->FirstPersonScale = 0.6f;
 
+	PrimaryActorTick.bCanEverTick = true;
+
+	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
+	Flashlight->SetupAttachment(GetCapsuleComponent());
+	Flashlight->SetUsingAbsoluteRotation(true);
+	Flashlight->IntensityUnits = ELightUnits::Candelas;
+	Flashlight->SetIntensity(FlashlightIntensity);
+	Flashlight->SetAttenuationRadius(2500.0f);
+	Flashlight->SetInnerConeAngle(10.0f);
+	Flashlight->SetOuterConeAngle(28.0f);
+	Flashlight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.85f));
+
 	ProximityVoice = CreateDefaultSubobject<UProximityVoiceComponent>(TEXT("ProximityVoice"));
 
 	// configure the character comps
@@ -49,6 +64,45 @@ AFourFacingFearCharacter::AFourFacingFearCharacter()
 	// Configure character movement
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
 	GetCharacterMovement()->AirControl = 0.5f;
+}
+
+void AFourFacingFearCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AFourFacingFearCharacter, bFlashlightOn);
+}
+
+void AFourFacingFearCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// also works for the other players, whose view rotation is replicated
+	const FRotator AimRotation = GetBaseAimRotation();
+	const FRotator NewRotation = FMath::RInterpTo(Flashlight->GetComponentRotation(), AimRotation, DeltaSeconds, 15.0f);
+
+	Flashlight->SetWorldLocationAndRotation(GetPawnViewLocation() + AimRotation.Vector() * 25.0f, NewRotation);
+}
+
+void AFourFacingFearCharacter::SetFlashlightMultiplier(float Multiplier)
+{
+	Flashlight->SetIntensity(FlashlightIntensity * Multiplier);
+}
+
+void AFourFacingFearCharacter::ToggleFlashlight()
+{
+	ServerSetFlashlightOn(!bFlashlightOn);
+}
+
+void AFourFacingFearCharacter::ServerSetFlashlightOn_Implementation(bool bNewOn)
+{
+	bFlashlightOn = bNewOn;
+	OnRep_FlashlightOn();
+}
+
+void AFourFacingFearCharacter::OnRep_FlashlightOn()
+{
+	Flashlight->SetVisibility(bFlashlightOn);
 }
 
 void AFourFacingFearCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -66,6 +120,9 @@ void AFourFacingFearCharacter::SetupPlayerInputComponent(UInputComponent* Player
 		// Looking/Aiming
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AFourFacingFearCharacter::LookInput);
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &AFourFacingFearCharacter::LookInput);
+
+		// Flashlight
+		PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AFourFacingFearCharacter::ToggleFlashlight);
 
 		// Interacting
 		if (InteractAction)

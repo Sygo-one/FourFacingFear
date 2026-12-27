@@ -1,0 +1,125 @@
+// Four Facing Fear
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "HouseAmbience.generated.h"
+
+class AApparition;
+class UAudioComponent;
+class UPostProcessComponent;
+class USoundAttenuation;
+class USoundWave;
+
+/** How the house answers a mistake, from the softest to the scariest */
+UENUM()
+enum class EHouseReaction : uint8
+{
+	None,
+	Flicker,
+	LightsOut,
+	Apparition
+};
+
+/**
+ *  Mood of the house: darkness, background sounds, and reactions to the players' mistakes.
+ *  Place one per level. The daylight is only removed in game, so the level stays easy to edit.
+ */
+UCLASS()
+class FOURFACINGFEAR_API AHouseAmbience : public AActor
+{
+	GENERATED_BODY()
+
+public:
+
+	AHouseAmbience();
+
+	/** Returns the ambience of the level, if there is one */
+	static AHouseAmbience* Get(const UWorld* World);
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Makes the house angrier and picks a reaction (server only) */
+	void ReactToMistake();
+
+protected:
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastReact(EHouseReaction NewReaction);
+
+	void HideDaylight();
+	void LoadSounds();
+	USoundWave* LoadSound(const TCHAR* Name) const;
+
+	/** Updates the current reaction, and returns the brightness of the lamps and flashlights */
+	void UpdateReaction(float DeltaSeconds, float& OutLamps, float& OutFlashlights);
+
+	void UpdateRandomNoises(float DeltaSeconds);
+	void ShowApparition();
+	void HideApparition();
+
+	APawn* GetLocalPawn() const;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UPostProcessComponent> PostProcess;
+
+	/** The higher the value, the darker the image */
+	UPROPERTY(EditAnywhere, Category="Ambience", meta=(ClampMin="-5", ClampMax="10"))
+	float Darkness = 1.0f;
+
+	UPROPERTY(EditAnywhere, Category="Ambience", meta=(ClampMin="0", ClampMax="1"))
+	float DroneVolume = 0.35f;
+
+	/** Shortest and longest time between two background noises, in seconds */
+	UPROPERTY(EditAnywhere, Category="Ambience")
+	FVector2D NoiseInterval = FVector2D(25.0, 60.0);
+
+	/** Added to the anger at each mistake. The house is at its worst at 1 */
+	UPROPERTY(EditAnywhere, Category="Reactions", meta=(ClampMin="0", ClampMax="1"))
+	float AngerPerMistake = 0.12f;
+
+	/** Fewest and most mistakes between two apparitions */
+	UPROPERTY(EditAnywhere, Category="Reactions")
+	FIntPoint MistakesPerApparition = FIntPoint(3, 5);
+
+	/** From 0 to 1. Dims the lamps for good and makes the drone louder */
+	UPROPERTY(Replicated)
+	float Anger = 0.0f;
+
+private:
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> Drone;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundAttenuation> NoiseAttenuation;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USoundWave>> NoiseSounds;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundWave> KnockSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundWave> PowerDownSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundWave> StingerSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AApparition> Apparition;
+
+	EHouseReaction Reaction = EHouseReaction::None;
+	float ReactionTime = 0.0f;
+	bool bApparitionDone = false;
+	float TimeToNextNoise = 0.0f;
+
+	/** Server only */
+	int32 NumMistakes = 0;
+	int32 MistakesBeforeApparition = 0;
+};
