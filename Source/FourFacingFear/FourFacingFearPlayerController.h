@@ -7,6 +7,7 @@
 #include "FourFacingFearPlayerController.generated.h"
 
 class UInputMappingContext;
+class UPauseMenuWidget;
 class UUserWidget;
 
 /**
@@ -23,6 +24,9 @@ public:
 
 	/** Constructor */
 	AFourFacingFearPlayerController();
+
+	/** Opens or closes the in-game menu */
+	void TogglePauseMenu();
 
 protected:
 
@@ -45,6 +49,10 @@ protected:
 	/** If true, the player will use UMG touch controls even if not playing on mobile platforms */
 	UPROPERTY(EditAnywhere, Config, Category = "Input|Touch Controls")
 	bool bForceTouchControls = false;
+
+	/** In-game menu, only valid while it is open */
+	UPROPERTY(Transient)
+	TObjectPtr<UPauseMenuWidget> PauseMenu;
 
 	/** Gameplay initialization */
 	virtual void BeginPlay() override;

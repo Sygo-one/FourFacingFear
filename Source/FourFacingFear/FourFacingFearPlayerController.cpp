@@ -9,6 +9,9 @@
 #include "Blueprint/UserWidget.h"
 #include "FourFacingFear.h"
 #include "Widgets/Input/SVirtualJoystick.h"
+#include "Components/InputComponent.h"
+#include "InputCoreTypes.h"
+#include "UI/PauseMenuWidget.h"
 
 AFourFacingFearPlayerController::AFourFacingFearPlayerController()
 {
@@ -20,7 +23,13 @@ void AFourFacingFearPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	
+	// the main menu leaves the cursor visible
+	if (IsLocalPlayerController())
+	{
+		SetShowMouseCursor(false);
+		SetInputMode(FInputModeGameOnly());
+	}
+
 	// only spawn touch controls on local player controllers
 	if (ShouldUseTouchControls() && IsLocalPlayerController())
 	{
@@ -48,6 +57,10 @@ void AFourFacingFearPlayerController::SetupInputComponent()
 	// only add IMCs for local player controllers
 	if (IsLocalPlayerController())
 	{
+		// Escape stops the game in the editor, so P does the same thing
+		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AFourFacingFearPlayerController::TogglePauseMenu);
+		InputComponent->BindKey(EKeys::P, IE_Pressed, this, &AFourFacingFearPlayerController::TogglePauseMenu);
+
 		// Add Input Mapping Context
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 		{
@@ -67,6 +80,29 @@ void AFourFacingFearPlayerController::SetupInputComponent()
 		}
 	}
 	
+}
+
+void AFourFacingFearPlayerController::TogglePauseMenu()
+{
+	if (PauseMenu)
+	{
+		PauseMenu->RemoveFromParent();
+		PauseMenu = nullptr;
+
+		SetShowMouseCursor(false);
+		SetInputMode(FInputModeGameOnly());
+		return;
+	}
+
+	PauseMenu = CreateWidget<UPauseMenuWidget>(this, UPauseMenuWidget::StaticClass());
+
+	if (PauseMenu)
+	{
+		PauseMenu->AddToViewport(10);
+
+		SetShowMouseCursor(true);
+		SetInputMode(FInputModeGameAndUI());
+	}
 }
 
 bool AFourFacingFearPlayerController::ShouldUseTouchControls() const
