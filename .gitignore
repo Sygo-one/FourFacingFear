@@ -1,0 +1,22 @@
+# Visual Studio
+.vs/
+.idea/
+*.sln
+*.slnx
+*.suo
+*.user
+*.VC.db
+*.opensdf
+*.sdf
+
+# Dossiers regeneres par Unreal
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+# Systeme
+.DS_Store
+Thumbs.db
+desktop.ini
