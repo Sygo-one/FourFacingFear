@@ -7,7 +7,8 @@
 #include "FourFacingFearGameMode.generated.h"
 
 /**
- *  Simple GameMode for a first person game
+ *  GameMode of an escape run.
+ *  Exists on the server only: starts the countdown and decides when the run is over.
  */
 UCLASS(abstract)
 class AFourFacingFearGameMode : public AGameModeBase
@@ -16,7 +17,17 @@ class AFourFacingFearGameMode : public AGameModeBase
 
 public:
 	AFourFacingFearGameMode();
+
+	virtual void StartPlay() override;
+
+protected:
+
+	/** Called when the countdown reaches zero */
+	void HandleTimeUp();
+
+	/** Duration of a run, in seconds */
+	UPROPERTY(EditDefaultsOnly, Category="Escape", meta=(ClampMin="1", Units="s"))
+	float RunDuration = 1500.0f;
+
+	FTimerHandle RunTimerHandle;
 };
-
-
-
