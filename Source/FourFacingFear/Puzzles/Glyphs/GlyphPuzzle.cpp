@@ -8,7 +8,8 @@
 
 AGlyphPuzzle::AGlyphPuzzle()
 {
-	FailMuteDuration = 15.0f;
+	// Describing the glyphs is the whole point: never take the voice away here
+	FailMuteDuration = 0.0f;
 }
 
 void AGlyphPuzzle::BeginPlay()
