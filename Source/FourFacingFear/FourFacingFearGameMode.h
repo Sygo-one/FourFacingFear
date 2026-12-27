@@ -6,9 +6,12 @@
 #include "GameFramework/GameModeBase.h"
 #include "FourFacingFearGameMode.generated.h"
 
+class APlayerStart;
+
 /**
  *  GameMode of an escape run.
- *  Exists on the server only: starts the countdown and decides when the run is over.
+ *  Exists on the server only: splits players between the two zones, starts the countdown
+ *  and decides when the run is over.
  */
 UCLASS(abstract)
 class AFourFacingFearGameMode : public AGameModeBase
@@ -19,6 +22,10 @@ public:
 	AFourFacingFearGameMode();
 
 	virtual void StartPlay() override;
+	virtual void Logout(AController* Exiting) override;
+
+	/** Sends each new player to the zone with the fewest players. A zone is a Player Start Tag */
+	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 
 protected:
 
@@ -30,4 +37,7 @@ protected:
 	float RunDuration = 1500.0f;
 
 	FTimerHandle RunTimerHandle;
+
+	/** Player start given to each connected player */
+	TMap<TWeakObjectPtr<AController>, TWeakObjectPtr<APlayerStart>> AssignedStarts;
 };

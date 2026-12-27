@@ -68,7 +68,7 @@ void AInteractiveDoor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 void AInteractiveDoor::Interact_Implementation(APawn* InstigatorPawn)
 {
-	if (!HasAuthority())
+	if (!HasAuthority() || bIsLocked)
 	{
 		return;
 	}
@@ -77,6 +77,22 @@ void AInteractiveDoor::Interact_Implementation(APawn* InstigatorPawn)
 
 	// OnRep functions are not called automatically on the server
 	OnRep_IsOpen();
+}
+
+void AInteractiveDoor::UnlockAndOpen()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	bIsLocked = false;
+
+	if (!bIsOpen)
+	{
+		bIsOpen = true;
+		OnRep_IsOpen();
+	}
 }
 
 void AInteractiveDoor::OnRep_IsOpen()

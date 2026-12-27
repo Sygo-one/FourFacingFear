@@ -29,6 +29,9 @@ public:
 	/** Toggles the door (server only) */
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
 
+	/** Unlocks and opens the door, typically when a puzzle is solved (server only) */
+	void UnlockAndOpen();
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -61,4 +64,8 @@ protected:
 	/** Current state, replicated to every client */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, ReplicatedUsing=OnRep_IsOpen, Category="Door")
 	bool bIsOpen = false;
+
+	/** If true, players cannot use the door until something unlocks it. Only relevant on the server */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Door")
+	bool bIsLocked = false;
 };
