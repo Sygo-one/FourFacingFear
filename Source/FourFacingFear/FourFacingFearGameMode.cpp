@@ -4,7 +4,7 @@
 #include "FourFacingFearGameState.h"
 #include "FourFacingFearHUD.h"
 #include "EngineUtils.h"
-#include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
 #include "TimerManager.h"
 
@@ -85,8 +85,54 @@ AActor* AFourFacingFearGameMode::ChoosePlayerStart_Implementation(AController* P
 
 void AFourFacingFearGameMode::HandleTimeUp()
 {
-	if (AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>())
+	EndRun(false);
+}
+
+void AFourFacingFearGameMode::NotifyEscaped()
+{
+	EndRun(true);
+}
+
+void AFourFacingFearGameMode::ApplyTimePenalty(float Seconds)
+{
+	AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>();
+
+	if (!EscapeState || !EscapeState->IsRunInProgress() || Seconds <= 0.0f)
 	{
-		EscapeState->NotifyTimeUp();
+		return;
+	}
+
+	EscapeState->RemoveTime(Seconds);
+
+	const float RemainingTime = EscapeState->GetRemainingTime();
+	if (RemainingTime > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(RunTimerHandle, this, &AFourFacingFearGameMode::HandleTimeUp, RemainingTime, false);
+	}
+	else
+	{
+		HandleTimeUp();
+	}
+}
+
+void AFourFacingFearGameMode::EndRun(bool bEscaped)
+{
+	AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>();
+
+	if (!EscapeState || !EscapeState->IsRunInProgress())
+	{
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(RunTimerHandle);
+	EscapeState->EndRun(bEscaped);
+
+	// Players can still look around, but not move anymore
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (APlayerController* PlayerController = It->Get())
+		{
+			PlayerController->ClientIgnoreMoveInput(true);
+		}
 	}
 }

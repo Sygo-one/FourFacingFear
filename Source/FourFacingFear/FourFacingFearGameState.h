@@ -12,7 +12,8 @@ enum class EEscapePhase : uint8
 {
 	WaitingToStart,
 	InProgress,
-	TimeUp
+	TimeUp,
+	Escaped
 };
 
 /**
@@ -31,15 +32,21 @@ public:
 	/** Starts the countdown (server only) */
 	void StartCountdown(float DurationSeconds);
 
-	/** Ends the run because the countdown reached zero (server only) */
-	void NotifyTimeUp();
+	/** Removes time from the countdown (server only) */
+	void RemoveTime(float Seconds);
 
-	/** Seconds left before the end of the run, never negative */
+	/** Ends the run, won or lost, and stops the countdown (server only) */
+	void EndRun(bool bEscaped);
+
+	/** Seconds left before the end of the run, never negative. Frozen once the run is over */
 	UFUNCTION(BlueprintPure, Category="Escape")
 	float GetRemainingTime() const;
 
 	UFUNCTION(BlueprintPure, Category="Escape")
 	EEscapePhase GetPhase() const { return Phase; }
+
+	UFUNCTION(BlueprintPure, Category="Escape")
+	bool IsRunInProgress() const { return Phase == EEscapePhase::InProgress; }
 
 protected:
 
@@ -49,4 +56,8 @@ protected:
 	/** Server world time at which the run ends, in seconds */
 	UPROPERTY(Replicated)
 	double EndServerTime = 0.0;
+
+	/** Time that was left when the run ended, in seconds */
+	UPROPERTY(Replicated)
+	float FinalRemainingTime = 0.0f;
 };

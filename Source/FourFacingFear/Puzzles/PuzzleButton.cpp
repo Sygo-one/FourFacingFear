@@ -85,6 +85,7 @@ void APuzzleButton::Release()
 {
 	bIsPressed = false;
 	OnRep_IsPressed();
+	OnReleased.Broadcast();
 }
 
 void APuzzleButton::OnRep_IsPressed()

@@ -11,7 +11,7 @@ class USceneComponent;
 
 /**
  *  Common base of every puzzle: holds the solved state and opens doors once solved.
- *  Child classes only have to call Solve() on the server.
+ *  Child classes only have to call Solve() and Fail() on the server.
  */
 UCLASS(Abstract)
 class FOURFACINGFEAR_API APuzzleBase : public AActor
@@ -33,6 +33,10 @@ protected:
 	UFUNCTION(BlueprintCallable, Category="Puzzle")
 	void Solve();
 
+	/** Applies the time penalty. The puzzle can be attempted again (server only) */
+	UFUNCTION(BlueprintCallable, Category="Puzzle")
+	void Fail();
+
 	UFUNCTION()
 	void OnRep_IsSolved();
 
@@ -46,6 +50,10 @@ protected:
 	/** Doors unlocked and opened when the puzzle is solved */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Puzzle")
 	TArray<TObjectPtr<AInteractiveDoor>> DoorsToOpen;
+
+	/** Time removed from the countdown at each failure */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
+	float FailTimePenalty = 10.0f;
 
 	UPROPERTY(ReplicatedUsing=OnRep_IsSolved)
 	bool bIsSolved = false;

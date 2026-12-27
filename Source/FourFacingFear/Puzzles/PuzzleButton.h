@@ -12,7 +12,7 @@ class UMaterialInterface;
 class USceneComponent;
 class UStaticMeshComponent;
 
-DECLARE_MULTICAST_DELEGATE(FOnPuzzleButtonPressed);
+DECLARE_MULTICAST_DELEGATE(FOnPuzzleButtonEvent);
 
 /**
  *  A button that stays pressed for a short time, then pops back out.
@@ -36,7 +36,10 @@ public:
 	void LockPressed();
 
 	/** Broadcast on the server each time the button gets pressed */
-	FOnPuzzleButtonPressed OnPressed;
+	FOnPuzzleButtonEvent OnPressed;
+
+	/** Broadcast on the server when the button pops back out */
+	FOnPuzzleButtonEvent OnReleased;
 
 protected:
 

@@ -1,0 +1,51 @@
+// Four Facing Fear
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "EscapeZone.generated.h"
+
+class UBoxComponent;
+class UMaterialInterface;
+class UPrimitiveComponent;
+class USceneComponent;
+class UStaticMeshComponent;
+
+/**
+ *  Exit of the house: the run is won once every connected player stands inside.
+ *  The pivot is at the center of the floor.
+ */
+UCLASS()
+class FOURFACINGFEAR_API AEscapeZone : public AActor
+{
+	GENERATED_BODY()
+
+public:
+
+	AEscapeZone();
+
+protected:
+
+	virtual void BeginPlay() override;
+
+	UFUNCTION()
+	void HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+
+	/** True if every connected player stands in the zone */
+	bool AreAllPlayersInside() const;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<USceneComponent> ZoneRoot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UBoxComponent> Trigger;
+
+	/** Placeholder green marker on the floor */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UStaticMeshComponent> Marker;
+
+	/** Flat color material with a "Base Color" parameter */
+	UPROPERTY(EditDefaultsOnly, Category="Escape")
+	TObjectPtr<UMaterialInterface> FlatColorMaterial;
+};

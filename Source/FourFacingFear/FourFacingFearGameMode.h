@@ -27,10 +27,19 @@ public:
 	/** Sends each new player to the zone with the fewest players. A zone is a Player Start Tag */
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 
+	/** Ends the run as a victory */
+	void NotifyEscaped();
+
+	/** Removes time from the countdown, typically when a puzzle is failed */
+	void ApplyTimePenalty(float Seconds);
+
 protected:
 
 	/** Called when the countdown reaches zero */
 	void HandleTimeUp();
+
+	/** Ends the run, won or lost, and freezes every player */
+	void EndRun(bool bEscaped);
 
 	/** Duration of a run, in seconds */
 	UPROPERTY(EditDefaultsOnly, Category="Escape", meta=(ClampMin="1", Units="s"))

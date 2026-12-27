@@ -23,6 +23,7 @@ void ASimultaneousButtonsPuzzle::BeginPlay()
 		if (IsValid(Button))
 		{
 			Button->OnPressed.AddUObject(this, &ASimultaneousButtonsPuzzle::HandleButtonPressed);
+			Button->OnReleased.AddUObject(this, &ASimultaneousButtonsPuzzle::HandleButtonReleased);
 		}
 	}
 }
@@ -48,4 +49,9 @@ void ASimultaneousButtonsPuzzle::HandleButtonPressed()
 	}
 
 	Solve();
+}
+
+void ASimultaneousButtonsPuzzle::HandleButtonReleased()
+{
+	Fail();
 }

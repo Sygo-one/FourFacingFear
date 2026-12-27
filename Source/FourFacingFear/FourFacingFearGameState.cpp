@@ -9,6 +9,7 @@ void AFourFacingFearGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 
 	DOREPLIFETIME(AFourFacingFearGameState, Phase);
 	DOREPLIFETIME(AFourFacingFearGameState, EndServerTime);
+	DOREPLIFETIME(AFourFacingFearGameState, FinalRemainingTime);
 }
 
 void AFourFacingFearGameState::StartCountdown(float DurationSeconds)
@@ -20,19 +21,28 @@ void AFourFacingFearGameState::StartCountdown(float DurationSeconds)
 	}
 }
 
-void AFourFacingFearGameState::NotifyTimeUp()
+void AFourFacingFearGameState::RemoveTime(float Seconds)
 {
-	if (HasAuthority() && Phase == EEscapePhase::InProgress)
+	if (HasAuthority() && IsRunInProgress())
 	{
-		Phase = EEscapePhase::TimeUp;
+		EndServerTime -= Seconds;
+	}
+}
+
+void AFourFacingFearGameState::EndRun(bool bEscaped)
+{
+	if (HasAuthority() && IsRunInProgress())
+	{
+		FinalRemainingTime = bEscaped ? GetRemainingTime() : 0.0f;
+		Phase = bEscaped ? EEscapePhase::Escaped : EEscapePhase::TimeUp;
 	}
 }
 
 float AFourFacingFearGameState::GetRemainingTime() const
 {
-	if (Phase != EEscapePhase::InProgress)
+	if (!IsRunInProgress())
 	{
-		return 0.0f;
+		return FinalRemainingTime;
 	}
 
 	return static_cast<float>(FMath::Max(0.0, EndServerTime - GetServerWorldTimeSeconds()));

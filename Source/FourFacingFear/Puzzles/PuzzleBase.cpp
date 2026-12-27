@@ -2,6 +2,8 @@
 
 #include "PuzzleBase.h"
 #include "Components/SceneComponent.h"
+#include "Engine/World.h"
+#include "FourFacingFearGameMode.h"
 #include "Interaction/InteractiveDoor.h"
 #include "Net/UnrealNetwork.h"
 
@@ -44,6 +46,19 @@ void APuzzleBase::Solve()
 	}
 
 	OnRep_IsSolved();
+}
+
+void APuzzleBase::Fail()
+{
+	if (!HasAuthority() || bIsSolved)
+	{
+		return;
+	}
+
+	if (AFourFacingFearGameMode* GameMode = GetWorld()->GetAuthGameMode<AFourFacingFearGameMode>())
+	{
+		GameMode->ApplyTimePenalty(FailTimePenalty);
+	}
 }
 
 void APuzzleBase::OnRep_IsSolved()

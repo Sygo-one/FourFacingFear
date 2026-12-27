@@ -24,6 +24,9 @@ void AFourFacingFearHUD::DrawHUD()
 	DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), (Canvas->ClipX - DotSize) * 0.5f, (Canvas->ClipY - DotSize) * 0.5f, DotSize, DotSize);
 
 	// countdown
+	const int32 TotalSeconds = FMath::CeilToInt32(EscapeState->GetRemainingTime());
+	const FString TimeText = FString::Printf(TEXT("%02d:%02d"), TotalSeconds / 60, TotalSeconds % 60);
+
 	FString Text;
 	FLinearColor Color = FLinearColor::White;
 
@@ -31,8 +34,7 @@ void AFourFacingFearHUD::DrawHUD()
 	{
 	case EEscapePhase::InProgress:
 	{
-		const int32 TotalSeconds = FMath::CeilToInt32(EscapeState->GetRemainingTime());
-		Text = FString::Printf(TEXT("%02d:%02d"), TotalSeconds / 60, TotalSeconds % 60);
+		Text = TimeText;
 
 		// last minute warning
 		if (TotalSeconds <= 60)
@@ -44,6 +46,10 @@ void AFourFacingFearHUD::DrawHUD()
 	case EEscapePhase::TimeUp:
 		Text = TEXT("TIME'S UP");
 		Color = FLinearColor::Red;
+		break;
+	case EEscapePhase::Escaped:
+		Text = FString::Printf(TEXT("YOU ESCAPED! %s LEFT"), *TimeText);
+		Color = FLinearColor::Green;
 		break;
 	default:
 		return;

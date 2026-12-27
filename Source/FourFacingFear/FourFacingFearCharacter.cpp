@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "Interaction/Interactable.h"
+#include "FourFacingFearGameState.h"
 #include "FourFacingFear.h"
 
 AFourFacingFearCharacter::AFourFacingFearCharacter()
@@ -164,6 +165,13 @@ void AFourFacingFearCharacter::ServerInteract_Implementation(AActor* Target)
 {
 	// never trust the client: check the target again on the server
 	if (!IsValid(Target) || !Target->Implements<UInteractable>())
+	{
+		return;
+	}
+
+	// nothing can be used once the run is over
+	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
+	if (EscapeState && !EscapeState->IsRunInProgress())
 	{
 		return;
 	}
