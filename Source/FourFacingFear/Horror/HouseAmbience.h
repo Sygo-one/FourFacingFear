@@ -141,6 +141,10 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<AApparition> Apparition;
 
+	/** Kept in memory from the start */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UObject>> ApparitionAssets;
+
 	EHouseReaction Reaction = EHouseReaction::None;
 	float ReactionTime = 0.0f;
 	bool bApparitionDone = false;

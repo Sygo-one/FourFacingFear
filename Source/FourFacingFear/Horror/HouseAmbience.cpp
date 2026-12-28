@@ -56,6 +56,7 @@ void AHouseAmbience::BeginPlay()
 
 	HideDaylight();
 	LoadSounds();
+	AApparition::LoadAssets(ApparitionAssets);
 
 	// A fixed exposure, otherwise the camera would brighten the dark rooms
 	FPostProcessSettings& Settings = PostProcess->Settings;
@@ -328,12 +329,16 @@ void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& 
 		{
 			OutFlashlights = 0.0f;
 		}
-		else if (Time < 4.2f)
+		else if (Time < 4.4f)
 		{
 			if (!bApparitionDone)
 			{
 				bApparitionDone = true;
 				ShowApparition();
+			}
+			if (Apparition)
+			{
+				OutFlashlights = Apparition->GetFlashlightMultiplier();
 			}
 		}
 		else
