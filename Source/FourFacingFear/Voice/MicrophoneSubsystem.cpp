@@ -197,33 +197,50 @@ bool UMicrophoneSubsystem::Tick(float DeltaTime)
 	return true;
 }
 
-void UMicrophoneSubsystem::ApplyToVoiceChat()
+TSharedPtr<IVoiceCapture>* UMicrophoneSubsystem::FindVoiceChatCapture() const
 {
 	const IOnlineSubsystem* OnlineSubsystem = Online::GetSubsystem(GetGameInstance()->GetWorld());
-	const FString Device = GetActiveDevice();
 
 	// Both of these use the voice implementation of the engine
-	if (!OnlineSubsystem || Device.IsEmpty()
-		|| (OnlineSubsystem->GetSubsystemName() != STEAM_SUBSYSTEM && OnlineSubsystem->GetSubsystemName() != NULL_SUBSYSTEM))
+	if (!OnlineSubsystem || (OnlineSubsystem->GetSubsystemName() != STEAM_SUBSYSTEM && OnlineSubsystem->GetSubsystemName() != NULL_SUBSYSTEM))
 	{
-		return;
+		return nullptr;
 	}
 
 	const IOnlineVoicePtr Voice = OnlineSubsystem->GetVoiceInterface();
 	if (!Voice.IsValid())
 	{
-		return;
+		return nullptr;
 	}
 
 	const IVoiceEnginePtr Engine = FourFacingFearMicrophone::FVoiceInterfaceAccess::GetEngine(static_cast<FOnlineVoiceImpl&>(*Voice));
 	if (!Engine.IsValid())
 	{
-		return;
+		return nullptr;
 	}
 
 	// Only exists once the player is in a session
 	TSharedPtr<IVoiceCapture>& Capture = FourFacingFearMicrophone::FVoiceEngineAccess::GetCapture(static_cast<FVoiceEngineImpl&>(*Engine));
-	if (!Capture.IsValid() || (AppliedCapture.Pin() == Capture && AppliedDevice == Device))
+	return Capture.IsValid() ? &Capture : nullptr;
+}
+
+float UMicrophoneSubsystem::GetVoiceChatLevel() const
+{
+	const TSharedPtr<IVoiceCapture>* Capture = FindVoiceChatCapture();
+	return Capture && (*Capture)->IsCapturing() ? FMath::Clamp((*Capture)->GetCurrentAmplitude(), 0.0f, 1.0f) : 0.0f;
+}
+
+void UMicrophoneSubsystem::ApplyToVoiceChat()
+{
+	const FString Device = GetActiveDevice();
+	TSharedPtr<IVoiceCapture>* CapturePtr = Device.IsEmpty() ? nullptr : FindVoiceChatCapture();
+	if (!CapturePtr)
+	{
+		return;
+	}
+
+	TSharedPtr<IVoiceCapture>& Capture = *CapturePtr;
+	if (AppliedCapture.Pin() == Capture && AppliedDevice == Device)
 	{
 		return;
 	}

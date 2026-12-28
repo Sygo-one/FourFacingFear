@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/NetSerialization.h"
 #include "GameFramework/Actor.h"
 #include "HouseAmbience.generated.h"
 
@@ -19,7 +20,10 @@ enum class EHouseReaction : uint8
 	None,
 	Flicker,
 	LightsOut,
-	Apparition
+	Apparition,
+
+	/** The drone stops, and nothing happens. Teaches the players to fear the silence */
+	Silence
 };
 
 /**
@@ -47,13 +51,27 @@ public:
 	/** Makes the house angrier and picks a reaction (server only) */
 	void ReactToMistake();
 
+	/** The house notices a player who shouts, and gets closer to them each time (server only) */
+	void HearShout(APawn* Shouter);
+
 protected:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	/** If a player is given, only this one sees and hears the reaction */
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastReact(EHouseReaction NewReaction);
+	void MulticastReact(EHouseReaction NewReaction, APawn* OnlyFor);
+
+	/** A knock close to the player who shouted */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastAnswerShout(FVector_NetQuantize Location);
+
+	/** Breaks the drone from time to time (server only) */
+	void UpdateFalseSilence(float DeltaSeconds);
+
+	/** True while the house holds its breath */
+	bool IsSilent() const;
 
 	void HideDaylight();
 	void LoadSounds();
@@ -90,6 +108,26 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Reactions")
 	FIntPoint MistakesPerApparition = FIntPoint(3, 5);
 
+	/** Shortest and longest time between two silences that lead to nothing, in seconds */
+	UPROPERTY(EditAnywhere, Category="Ambience")
+	FVector2D FalseSilenceInterval = FVector2D(150.0, 300.0);
+
+	/** If false, the players can shout as much as they want */
+	UPROPERTY(EditAnywhere, Category="Listening")
+	bool bListensToShouts = true;
+
+	/** Added to the attention at each shout. The shouter gets an apparition at 1 */
+	UPROPERTY(EditAnywhere, Category="Listening", meta=(ClampMin="0", ClampMax="1"))
+	float AttentionPerShout = 0.34f;
+
+	/** Attention lost every second without a shout */
+	UPROPERTY(EditAnywhere, Category="Listening", meta=(ClampMin="0"))
+	float AttentionDecay = 0.005f;
+
+	/** Time during which the shouts are ignored after a reaction: screaming when scared is allowed */
+	UPROPERTY(EditAnywhere, Category="Listening", meta=(ClampMin="0", Units="s"))
+	float ShoutCooldown = 16.0f;
+
 	/** From 0 to 1. Dims the lamps for good and makes the drone louder */
 	UPROPERTY(Replicated)
 	float Anger = 0.0f;
@@ -122,7 +160,14 @@ private:
 	bool bApparitionDone = false;
 	float TimeToNextNoise = 0.0f;
 
+	/** From 0 to 1, cut quickly and brought back slowly */
+	float DroneFade = 1.0f;
+
 	/** Server only */
 	int32 NumMistakes = 0;
 	int32 MistakesBeforeApparition = 0;
+	float Attention = 0.0f;
+	float LastShoutTime = 0.0f;
+	float LastReactionTime = -100.0f;
+	float TimeToFalseSilence = 0.0f;
 };

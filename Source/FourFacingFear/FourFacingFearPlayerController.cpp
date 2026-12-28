@@ -12,16 +12,20 @@
 #include "Components/InputComponent.h"
 #include "Engine/GameInstance.h"
 #include "EnhancedInputComponent.h"
+#include "Horror/HouseAmbience.h"
 #include "InputCoreTypes.h"
 #include "Settings/FourFacingFearSettings.h"
 #include "TimerManager.h"
 #include "UI/PauseMenuWidget.h"
 #include "UI/PlayerListWidget.h"
+#include "Voice/ShoutDetectorComponent.h"
 
 AFourFacingFearPlayerController::AFourFacingFearPlayerController()
 {
 	// set the player camera manager class
 	PlayerCameraManagerClass = AFourFacingFearCameraManager::StaticClass();
+
+	ShoutDetector = CreateDefaultSubobject<UShoutDetectorComponent>(TEXT("ShoutDetector"));
 }
 
 void AFourFacingFearPlayerController::BeginPlay()
@@ -35,6 +39,7 @@ void AFourFacingFearPlayerController::BeginPlay()
 		SetInputMode(FInputModeGameOnly());
 
 		GetGameInstance()->GetSubsystem<UFourFacingFearSettings>()->ApplyMainVolume();
+		ShoutDetector->OnShout.AddUObject(this, &AFourFacingFearPlayerController::HandleShout);
 	}
 
 	// only spawn touch controls on local player controllers
@@ -160,6 +165,20 @@ void AFourFacingFearPlayerController::HidePlayerList()
 	if (PlayerList)
 	{
 		PlayerList->RemoveFromParent();
+	}
+}
+
+void AFourFacingFearPlayerController::HandleShout()
+{
+	ServerReportShout();
+}
+
+void AFourFacingFearPlayerController::ServerReportShout_Implementation()
+{
+	AHouseAmbience* Ambience = AHouseAmbience::Get(GetWorld());
+	if (Ambience && GetPawn())
+	{
+		Ambience->HearShout(GetPawn());
 	}
 }
 

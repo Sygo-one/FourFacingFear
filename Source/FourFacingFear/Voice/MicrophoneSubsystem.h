@@ -45,12 +45,18 @@ public:
 	/** Current level, from 0 to 1. Must be called regularly while testing */
 	float UpdateTestLevel();
 
+	/** Current level of the voice sent to the other players, from 0 to 1. 0 when the microphone is off */
+	float GetVoiceChatLevel() const;
+
 	/** Level above which the voice chat sends the voice */
 	static float GetVoiceThreshold();
 
 private:
 
 	bool Tick(float DeltaTime);
+
+	/** Microphone opened by the voice chat, or null outside of a session */
+	TSharedPtr<IVoiceCapture>* FindVoiceChatCapture() const;
 
 	/** The engine always opens the first microphone it finds: replace it by the active one */
 	void ApplyToVoiceChat();

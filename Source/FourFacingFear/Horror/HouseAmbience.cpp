@@ -17,6 +17,7 @@
 #include "EngineUtils.h"
 #include "FourFacingFear.h"
 #include "FourFacingFearCharacter.h"
+#include "FourFacingFearGameState.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
@@ -75,6 +76,7 @@ void AHouseAmbience::BeginPlay()
 
 	TimeToNextNoise = FMath::FRandRange(NoiseInterval.X, NoiseInterval.Y);
 	MistakesBeforeApparition = FMath::RandRange(MistakesPerApparition.X, MistakesPerApparition.Y);
+	TimeToFalseSilence = FMath::FRandRange(FalseSilenceInterval.X, FalseSilenceInterval.Y);
 }
 
 void AHouseAmbience::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -165,6 +167,9 @@ void AHouseAmbience::LoadSounds()
 	if (USoundWave* DroneSound = LoadSound(TEXT("S_Drone")))
 	{
 		DroneSound->bLooping = true;
+
+		// Otherwise the engine would stop it for good during the silences
+		DroneSound->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
 		Drone = UGameplayStatics::SpawnSound2D(this, DroneSound, DroneVolume, 1.0f, 0.0f, nullptr, false, false);
 	}
 }
@@ -191,18 +196,92 @@ void AHouseAmbience::ReactToMistake()
 		MistakesBeforeApparition = FMath::RandRange(MistakesPerApparition.X, MistakesPerApparition.Y);
 	}
 
-	MulticastReact(NewReaction);
+	MulticastReact(NewReaction, nullptr);
 }
 
-void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction)
+void AHouseAmbience::HearShout(APawn* Shouter)
 {
+	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	if (!HasAuthority() || !bListensToShouts || !Shouter || !EscapeState || !EscapeState->IsRunInProgress()
+		|| Now - LastReactionTime < ShoutCooldown)
+	{
+		return;
+	}
+
+	Attention = FMath::Max(0.0f, Attention - (Now - LastShoutTime) * AttentionDecay) + AttentionPerShout;
+	LastShoutTime = Now;
+	UE_LOG(LogFourFacingFear, Log, TEXT("The house heard a shout, attention: %.2f"), Attention);
+
+	if (Attention >= 1.0f)
+	{
+		// The others see nothing, and have to believe them
+		Attention = 0.0f;
+		MulticastReact(EHouseReaction::Apparition, Shouter);
+	}
+	else if (Attention >= AttentionPerShout * 1.5f)
+	{
+		MulticastReact(EHouseReaction::Flicker, nullptr);
+	}
+	else
+	{
+		LastReactionTime = Now;
+		const FVector Direction = FRotator(0.0, FMath::FRandRange(0.0, 360.0), 0.0).Vector();
+		MulticastAnswerShout(Shouter->GetActorLocation() + Direction * 300.0);
+	}
+}
+
+void AHouseAmbience::MulticastAnswerShout_Implementation(FVector_NetQuantize Location)
+{
+	PlayWorldSound(this, TEXT("S_Knock"), Location);
+}
+
+void AHouseAmbience::UpdateFalseSilence(float DeltaSeconds)
+{
+	TimeToFalseSilence -= DeltaSeconds;
+	if (TimeToFalseSilence <= 0.0f && Reaction == EHouseReaction::None)
+	{
+		TimeToFalseSilence = FMath::FRandRange(FalseSilenceInterval.X, FalseSilenceInterval.Y);
+		MulticastReact(EHouseReaction::Silence, nullptr);
+	}
+}
+
+bool AHouseAmbience::IsSilent() const
+{
+	return Reaction == EHouseReaction::Silence || (Reaction == EHouseReaction::Apparition && ReactionTime < 6.0f);
+}
+
+void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, APawn* OnlyFor)
+{
+	// Used by the server to know when to listen again
+	if (NewReaction != EHouseReaction::Silence)
+	{
+		LastReactionTime = GetWorld()->GetTimeSeconds();
+	}
+
+	if (OnlyFor && OnlyFor != GetLocalPawn())
+	{
+		return;
+	}
+
 	HideApparition();
 
 	Reaction = NewReaction;
 	ReactionTime = 0.0f;
 	bApparitionDone = false;
 
-	USoundWave* Sound = Reaction == EHouseReaction::Flicker ? KnockSound : PowerDownSound;
+	// An apparition gives no warning, except for the silence
+	USoundWave* Sound = nullptr;
+	if (Reaction == EHouseReaction::Flicker)
+	{
+		Sound = KnockSound;
+	}
+	else if (Reaction == EHouseReaction::LightsOut)
+	{
+		Sound = PowerDownSound;
+	}
+
 	if (Sound)
 	{
 		UGameplayStatics::PlaySound2D(this, Sound, 0.8f);
@@ -232,10 +311,21 @@ void AHouseAmbience::Tick(float DeltaSeconds)
 
 	if (Drone)
 	{
-		Drone->SetVolumeMultiplier(DroneVolume * (1.0f + Anger));
+		DroneFade = IsSilent()
+			? FMath::FInterpConstantTo(DroneFade, 0.0f, DeltaSeconds, 6.0f)
+			: FMath::FInterpConstantTo(DroneFade, 1.0f, DeltaSeconds, 0.25f);
+
+		Drone->SetVolumeMultiplier(DroneVolume * (1.0f + Anger) * DroneFade);
 	}
 
-	UpdateRandomNoises(DeltaSeconds);
+	if (!IsSilent())
+	{
+		UpdateRandomNoises(DeltaSeconds);
+	}
+	if (HasAuthority())
+	{
+		UpdateFalseSilence(DeltaSeconds);
+	}
 }
 
 void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& OutFlashlights)
@@ -271,17 +361,18 @@ void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& 
 		break;
 
 	case EHouseReaction::Apparition:
-		OutLamps = FMath::Clamp(Time - 8.0f, 0.0f, 1.0f);
-		if (Time < 0.6f)
+		// The drone has stopped, but the lights stay on: long enough to notice the silence
+		if (Time < 2.2f)
 		{
-			OutFlashlights = Flicker;
+			break;
 		}
-		else if (Time < 2.6f)
+
+		OutLamps = FMath::Clamp(Time - 9.0f, 0.0f, 1.0f);
+		if (Time < 3.4f)
 		{
-			// Long enough to wonder what comes next
 			OutFlashlights = 0.0f;
 		}
-		else if (Time < 3.4f)
+		else if (Time < 4.2f)
 		{
 			if (!bApparitionDone)
 			{
@@ -292,10 +383,17 @@ void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& 
 		else
 		{
 			HideApparition();
-			OutFlashlights = FMath::Clamp((Time - 5.0f) * 2.0f, 0.0f, 1.0f);
+			OutFlashlights = FMath::Clamp((Time - 6.0f) * 2.0f, 0.0f, 1.0f);
 		}
 
-		if (Time >= 9.0f)
+		if (Time >= 10.0f)
+		{
+			Reaction = EHouseReaction::None;
+		}
+		break;
+
+	case EHouseReaction::Silence:
+		if (Time >= 5.0f)
 		{
 			Reaction = EHouseReaction::None;
 		}
