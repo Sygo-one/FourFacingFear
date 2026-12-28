@@ -5,6 +5,7 @@
 #include "Engine/GameInstance.h"
 #include "MainMenuWidget.h"
 #include "Online/FourFacingFearSessionSubsystem.h"
+#include "Settings/FourFacingFearSettings.h"
 
 void AMainMenuPlayerController::BeginPlay()
 {
@@ -19,6 +20,8 @@ void AMainMenuPlayerController::BeginPlay()
 	{
 		Menu->AddToViewport();
 	}
+
+	GetGameInstance()->GetSubsystem<UFourFacingFearSettings>()->ApplyMainVolume();
 
 	SetShowMouseCursor(true);
 	SetInputMode(FInputModeGameAndUI());

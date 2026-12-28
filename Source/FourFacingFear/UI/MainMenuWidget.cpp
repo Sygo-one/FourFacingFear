@@ -6,7 +6,6 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "IndexedButton.h"
-#include "MicrophoneWidget.h"
 #include "Online/FourFacingFearSessionSubsystem.h"
 #include "Styling/CoreStyle.h"
 
@@ -18,9 +17,8 @@ void UMainMenuWidget::BuildMenu()
 
 	AddButton(LOCTEXT("Host", "Host"))->OnClicked.AddDynamic(this, &UMainMenuWidget::HandleHostClicked);
 	AddButton(LOCTEXT("Join", "Join"))->OnClicked.AddDynamic(this, &UMainMenuWidget::HandleJoinClicked);
+	AddButton(LOCTEXT("Settings", "Settings"))->OnClicked.AddDynamic(this, &UMainMenuWidget::HandleSettingsClicked);
 	AddButton(LOCTEXT("Quit", "Quit"))->OnClicked.AddDynamic(this, &UMainMenuWidget::HandleQuitClicked);
-
-	Column->AddChildToVerticalBox(CreateWidget<UMicrophoneWidget>(this));
 
 	UFourFacingFearSessionSubsystem* Sessions = GetSessionSubsystem();
 	StatusText = AddText(Sessions->GetStatus(), 18.0f);

@@ -9,6 +9,7 @@
 class UButton;
 class UFourFacingFearSessionSubsystem;
 class UPanelWidget;
+class USettingsWidget;
 class UTextBlock;
 class UVerticalBox;
 
@@ -23,6 +24,7 @@ class FOURFACINGFEAR_API UMenuWidgetBase : public UUserWidget
 protected:
 
 	virtual void NativeOnInitialized() override;
+	virtual void NativeDestruct() override;
 
 	/** Fills the column. Called once */
 	virtual void BuildMenu() {}
@@ -32,9 +34,18 @@ protected:
 
 	UFourFacingFearSessionSubsystem* GetSessionSubsystem() const;
 
+	/** Opens the settings on top of this menu */
+	UFUNCTION()
+	void HandleSettingsClicked();
+
 	UFUNCTION()
 	void HandleQuitClicked();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> Column;
+
+private:
+
+	UPROPERTY(Transient)
+	TObjectPtr<USettingsWidget> SettingsMenu;
 };

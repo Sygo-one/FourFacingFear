@@ -6,7 +6,6 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "FourFacingFearPlayerController.h"
-#include "MicrophoneWidget.h"
 #include "Online/FourFacingFearSessionSubsystem.h"
 #include "PlayerListWidget.h"
 #include "PlayerVolumeWidget.h"
@@ -20,9 +19,9 @@ void UPauseMenuWidget::BuildMenu()
 
 	AddButton(LOCTEXT("Resume", "Resume"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleResumeClicked);
 	AddButton(LOCTEXT("Invite", "Invite a friend"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleInviteClicked);
+	AddButton(LOCTEXT("Settings", "Settings"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleSettingsClicked);
 	AddButton(LOCTEXT("Leave", "Leave the game"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleLeaveClicked);
 	AddButton(LOCTEXT("Quit", "Quit to desktop"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleQuitClicked);
-	Column->AddChildToVerticalBox(CreateWidget<UMicrophoneWidget>(this));
 	MessageText = AddText(FText::GetEmpty(), 18.0f);
 }
 

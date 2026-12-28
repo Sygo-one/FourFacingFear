@@ -77,6 +77,16 @@ protected:
 	/** Gameplay initialization */
 	virtual void BeginPlay() override;
 
+	/** Stops listening to the settings */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** Uses the keys picked in the settings */
+	void ApplyKeys();
+
+	/** Mapping contexts currently in use, made from the ones above */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInputMappingContext>> AppliedContexts;
+
 	/** Input mapping context setup */
 	virtual void SetupInputComponent() override;
 

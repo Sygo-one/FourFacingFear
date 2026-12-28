@@ -14,7 +14,8 @@
 #include "FourFacingFearGameState.h"
 #include "Voice/ProximityVoiceComponent.h"
 #include "Components/SpotLightComponent.h"
-#include "InputCoreTypes.h"
+#include "Engine/GameInstance.h"
+#include "Settings/FourFacingFearSettings.h"
 #include "Net/UnrealNetwork.h"
 #include "FourFacingFear.h"
 
@@ -122,7 +123,10 @@ void AFourFacingFearCharacter::SetupPlayerInputComponent(UInputComponent* Player
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &AFourFacingFearCharacter::LookInput);
 
 		// Flashlight
-		PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AFourFacingFearCharacter::ToggleFlashlight);
+		if (const UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>())
+		{
+			EnhancedInputComponent->BindAction(GameSettings->GetFlashlightAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::ToggleFlashlight);
+		}
 
 		// Interacting
 		if (InteractAction)

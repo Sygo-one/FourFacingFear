@@ -10,6 +10,7 @@
 #include "Engine/GameInstance.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Online/FourFacingFearSessionSubsystem.h"
+#include "SettingsWidget.h"
 #include "Styling/CoreStyle.h"
 
 void UMenuWidgetBase::NativeOnInitialized()
@@ -57,6 +58,28 @@ UButton* UMenuWidgetBase::AddButton(const FText& Label)
 UFourFacingFearSessionSubsystem* UMenuWidgetBase::GetSessionSubsystem() const
 {
 	return GetGameInstance()->GetSubsystem<UFourFacingFearSessionSubsystem>();
+}
+
+void UMenuWidgetBase::NativeDestruct()
+{
+	// Never leave the settings open without their menu
+	if (SettingsMenu)
+	{
+		SettingsMenu->RemoveFromParent();
+		SettingsMenu = nullptr;
+	}
+
+	Super::NativeDestruct();
+}
+
+void UMenuWidgetBase::HandleSettingsClicked()
+{
+	SettingsMenu = CreateWidget<USettingsWidget>(GetOwningPlayer());
+
+	if (SettingsMenu)
+	{
+		SettingsMenu->AddToViewport(20);
+	}
 }
 
 void UMenuWidgetBase::HandleQuitClicked()

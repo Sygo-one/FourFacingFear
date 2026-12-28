@@ -1,0 +1,215 @@
+// Four Facing Fear
+
+#include "FourFacingFearSettings.h"
+#include "AudioDevice.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "HAL/PlatformMisc.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "Misc/ConfigCacheIni.h"
+
+#define LOCTEXT_NAMESPACE "Settings"
+
+namespace FourFacingFearSettings
+{
+	const TCHAR* Section = TEXT("FourFacingFear.Settings");
+
+	FString GetCustomKeyName(int32 Index)
+	{
+		return FString::Printf(TEXT("CustomKey%d"), Index);
+	}
+}
+
+void UFourFacingFearSettings::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+
+	FlashlightAction = NewObject<UInputAction>(this, TEXT("FlashlightAction"));
+	PlayerListAction = NewObject<UInputAction>(this, TEXT("PlayerListAction"));
+
+	GConfig->GetFloat(FourFacingFearSettings::Section, TEXT("MainVolume"), MainVolume, GGameUserSettingsIni);
+	MainVolume = FMath::Clamp(MainVolume, 0.0f, 1.0f);
+
+	// First launch: most French keyboards are AZERTY
+	const FString Locale = FPlatformMisc::GetDefaultLocale();
+	const bool bAzerty = Locale.StartsWith(TEXT("fr")) && !Locale.Contains(TEXT("CA")) && !Locale.Contains(TEXT("CH"));
+	int32 LayoutIndex = static_cast<int32>(bAzerty ? EKeyLayout::Azerty : EKeyLayout::Qwerty);
+
+	GConfig->GetInt(FourFacingFearSettings::Section, TEXT("KeyLayout"), LayoutIndex, GGameUserSettingsIni);
+	KeyLayout = static_cast<EKeyLayout>(FMath::Clamp(LayoutIndex, 0, static_cast<int32>(EKeyLayout::Custom)));
+
+	for (int32 Index = 0; Index < NumKeys; ++Index)
+	{
+		FKey Key = GetPresetKey(bAzerty ? EKeyLayout::Azerty : EKeyLayout::Qwerty, static_cast<EGameKey>(Index));
+
+		FString SavedName;
+		if (GConfig->GetString(FourFacingFearSettings::Section, *FourFacingFearSettings::GetCustomKeyName(Index), SavedName, GGameUserSettingsIni))
+		{
+			const FKey SavedKey{ FName(*SavedName) };
+			if (SavedKey.IsValid())
+			{
+				Key = SavedKey;
+			}
+		}
+		CustomKeys.Add(Key);
+	}
+}
+
+void UFourFacingFearSettings::Save() const
+{
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void UFourFacingFearSettings::SetMainVolume(float NewVolume)
+{
+	MainVolume = FMath::Clamp(NewVolume, 0.0f, 1.0f);
+	GConfig->SetFloat(FourFacingFearSettings::Section, TEXT("MainVolume"), MainVolume, GGameUserSettingsIni);
+	ApplyMainVolume();
+}
+
+void UFourFacingFearSettings::ApplyMainVolume() const
+{
+	const UWorld* World = GetGameInstance()->GetWorld();
+	if (FAudioDeviceHandle AudioDevice = World ? World->GetAudioDevice() : FAudioDeviceHandle())
+	{
+		AudioDevice->SetTransientPrimaryVolume(MainVolume);
+	}
+}
+
+FKey UFourFacingFearSettings::GetPresetKey(EKeyLayout Layout, EGameKey GameKey)
+{
+	const bool bAzerty = Layout == EKeyLayout::Azerty;
+
+	switch (GameKey)
+	{
+	case EGameKey::MoveForward:
+		return bAzerty ? EKeys::Z : EKeys::W;
+	case EGameKey::MoveBackward:
+		return EKeys::S;
+	case EGameKey::MoveLeft:
+		return bAzerty ? EKeys::Q : EKeys::A;
+	case EGameKey::MoveRight:
+		return EKeys::D;
+	case EGameKey::Jump:
+		return EKeys::SpaceBar;
+	case EGameKey::Interact:
+		return EKeys::E;
+	case EGameKey::Flashlight:
+		return EKeys::F;
+	case EGameKey::PlayerList:
+		return EKeys::Tab;
+	default:
+		return EKeys::Invalid;
+	}
+}
+
+FText UFourFacingFearSettings::GetKeyLabel(EGameKey GameKey)
+{
+	switch (GameKey)
+	{
+	case EGameKey::MoveForward:
+		return LOCTEXT("MoveForward", "Move forward");
+	case EGameKey::MoveBackward:
+		return LOCTEXT("MoveBackward", "Move backward");
+	case EGameKey::MoveLeft:
+		return LOCTEXT("MoveLeft", "Move left");
+	case EGameKey::MoveRight:
+		return LOCTEXT("MoveRight", "Move right");
+	case EGameKey::Jump:
+		return LOCTEXT("Jump", "Jump");
+	case EGameKey::Interact:
+		return LOCTEXT("Interact", "Interact");
+	case EGameKey::Flashlight:
+		return LOCTEXT("Flashlight", "Flashlight");
+	case EGameKey::PlayerList:
+		return LOCTEXT("PlayerList", "Player list (hold)");
+	default:
+		return FText::GetEmpty();
+	}
+}
+
+FKey UFourFacingFearSettings::GetKey(EGameKey GameKey) const
+{
+	return KeyLayout == EKeyLayout::Custom ? CustomKeys[static_cast<int32>(GameKey)] : GetPresetKey(KeyLayout, GameKey);
+}
+
+void UFourFacingFearSettings::SetKeyLayout(EKeyLayout NewLayout)
+{
+	if (NewLayout != KeyLayout)
+	{
+		KeyLayout = NewLayout;
+		WriteKeys();
+		OnKeysChanged.Broadcast();
+	}
+}
+
+void UFourFacingFearSettings::SetKey(EGameKey GameKey, const FKey& NewKey)
+{
+	// Start from the keys currently in use
+	TArray<FKey> NewKeys;
+	for (int32 Index = 0; Index < NumKeys; ++Index)
+	{
+		NewKeys.Add(GetKey(static_cast<EGameKey>(Index)));
+	}
+
+	const int32 KeyIndex = static_cast<int32>(GameKey);
+	const int32 OtherIndex = NewKeys.IndexOfByKey(NewKey);
+	if (OtherIndex != INDEX_NONE)
+	{
+		NewKeys[OtherIndex] = NewKeys[KeyIndex];
+	}
+	NewKeys[KeyIndex] = NewKey;
+
+	CustomKeys = NewKeys;
+	KeyLayout = EKeyLayout::Custom;
+	WriteKeys();
+	OnKeysChanged.Broadcast();
+}
+
+void UFourFacingFearSettings::WriteKeys() const
+{
+	GConfig->SetInt(FourFacingFearSettings::Section, TEXT("KeyLayout"), static_cast<int32>(KeyLayout), GGameUserSettingsIni);
+
+	for (int32 Index = 0; Index < NumKeys; ++Index)
+	{
+		GConfig->SetString(FourFacingFearSettings::Section, *FourFacingFearSettings::GetCustomKeyName(Index), *CustomKeys[Index].ToString(), GGameUserSettingsIni);
+	}
+}
+
+UInputMappingContext* UFourFacingFearSettings::MakeMappingContext(const UInputMappingContext* Source)
+{
+	// Keys of the asset, whichever layout it was made with
+	const TMap<FKey, EGameKey> AssetKeys = {
+		{ EKeys::W, EGameKey::MoveForward },
+		{ EKeys::Z, EGameKey::MoveForward },
+		{ EKeys::S, EGameKey::MoveBackward },
+		{ EKeys::A, EGameKey::MoveLeft },
+		{ EKeys::Q, EGameKey::MoveLeft },
+		{ EKeys::D, EGameKey::MoveRight },
+		{ EKeys::SpaceBar, EGameKey::Jump },
+		{ EKeys::E, EGameKey::Interact }
+	};
+
+	UInputMappingContext* Context = NewObject<UInputMappingContext>(this);
+	for (const FEnhancedActionKeyMapping& Mapping : Source->GetMappings())
+	{
+		const EGameKey* GameKey = AssetKeys.Find(Mapping.Key);
+
+		// Everything else, such as the arrows or a gamepad, stays the same
+		FEnhancedActionKeyMapping& NewMapping = Context->MapKey(Mapping.Action, GameKey ? GetKey(*GameKey) : Mapping.Key);
+		NewMapping.Modifiers = Mapping.Modifiers;
+		NewMapping.Triggers = Mapping.Triggers;
+	}
+	return Context;
+}
+
+UInputMappingContext* UFourFacingFearSettings::MakeExtraMappingContext()
+{
+	UInputMappingContext* Context = NewObject<UInputMappingContext>(this);
+	Context->MapKey(FlashlightAction, GetKey(EGameKey::Flashlight));
+	Context->MapKey(PlayerListAction, GetKey(EGameKey::PlayerList));
+	return Context;
+}
+
+#undef LOCTEXT_NAMESPACE

@@ -10,7 +10,10 @@
 #include "FourFacingFear.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 #include "Components/InputComponent.h"
+#include "Engine/GameInstance.h"
+#include "EnhancedInputComponent.h"
 #include "InputCoreTypes.h"
+#include "Settings/FourFacingFearSettings.h"
 #include "TimerManager.h"
 #include "UI/PauseMenuWidget.h"
 #include "UI/PlayerListWidget.h"
@@ -30,6 +33,8 @@ void AFourFacingFearPlayerController::BeginPlay()
 	{
 		SetShowMouseCursor(false);
 		SetInputMode(FInputModeGameOnly());
+
+		GetGameInstance()->GetSubsystem<UFourFacingFearSettings>()->ApplyMainVolume();
 	}
 
 	// only spawn touch controls on local player controllers
@@ -63,28 +68,73 @@ void AFourFacingFearPlayerController::SetupInputComponent()
 		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AFourFacingFearPlayerController::TogglePauseMenu);
 		InputComponent->BindKey(EKeys::P, IE_Pressed, this, &AFourFacingFearPlayerController::TogglePauseMenu);
 
-		InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AFourFacingFearPlayerController::ShowPlayerList);
-		InputComponent->BindKey(EKeys::Tab, IE_Released, this, &AFourFacingFearPlayerController::HidePlayerList);
+		UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>();
 
-		// Add Input Mapping Context
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+		if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent))
 		{
-			for (UInputMappingContext* CurrentContext : DefaultMappingContexts)
-			{
-				Subsystem->AddMappingContext(CurrentContext, 0);
-			}
+			EnhancedInputComponent->BindAction(GameSettings->GetPlayerListAction(), ETriggerEvent::Started, this, &AFourFacingFearPlayerController::ShowPlayerList);
+			EnhancedInputComponent->BindAction(GameSettings->GetPlayerListAction(), ETriggerEvent::Completed, this, &AFourFacingFearPlayerController::HidePlayerList);
+		}
 
-			// only add these IMCs if we're not using mobile touch input
-			if (!ShouldUseTouchControls())
+		GameSettings->OnKeysChanged.RemoveAll(this);
+		GameSettings->OnKeysChanged.AddUObject(this, &AFourFacingFearPlayerController::ApplyKeys);
+		ApplyKeys();
+	}
+}
+
+void AFourFacingFearPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	if (UFourFacingFearSettings* GameSettings = GameInstance ? GameInstance->GetSubsystem<UFourFacingFearSettings>() : nullptr)
+	{
+		GameSettings->OnKeysChanged.RemoveAll(this);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void AFourFacingFearPlayerController::ApplyKeys()
+{
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	if (!Subsystem)
+	{
+		return;
+	}
+
+	for (const UInputMappingContext* OldContext : AppliedContexts)
+	{
+		Subsystem->RemoveMappingContext(OldContext);
+	}
+	AppliedContexts.Reset();
+
+	UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>();
+
+	for (const UInputMappingContext* CurrentContext : DefaultMappingContexts)
+	{
+		if (CurrentContext)
+		{
+			AppliedContexts.Add(GameSettings->MakeMappingContext(CurrentContext));
+		}
+	}
+
+	// only add these IMCs if we're not using mobile touch input
+	if (!ShouldUseTouchControls())
+	{
+		for (const UInputMappingContext* CurrentContext : MobileExcludedMappingContexts)
+		{
+			if (CurrentContext)
 			{
-				for (UInputMappingContext* CurrentContext : MobileExcludedMappingContexts)
-				{
-					Subsystem->AddMappingContext(CurrentContext, 0);
-				}
+				AppliedContexts.Add(GameSettings->MakeMappingContext(CurrentContext));
 			}
 		}
 	}
-	
+
+	AppliedContexts.Add(GameSettings->MakeExtraMappingContext());
+
+	for (const UInputMappingContext* NewContext : AppliedContexts)
+	{
+		Subsystem->AddMappingContext(NewContext, 0);
+	}
 }
 
 void AFourFacingFearPlayerController::ShowPlayerList()

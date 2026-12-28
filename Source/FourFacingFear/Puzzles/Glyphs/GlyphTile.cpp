@@ -117,7 +117,7 @@ void AGlyphTile::PlayFeedback()
 	{
 		GlowIntensity = 6.0f;
 		Glow->SetLightColor(FLinearColor(0.1f, 1.0f, 0.25f));
-		AHouseAmbience::PlayWorldSound(this, TEXT("S_Correct"), GetActorLocation());
+		AHouseAmbience::PlayWorldSound(this, TEXT("S_Correct"), GetActorLocation(), 0.45f);
 	}
 	else if (ShownState == EGlyphTileState::Wrong)
 	{
