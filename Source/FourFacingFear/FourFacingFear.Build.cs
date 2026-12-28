@@ -25,6 +25,13 @@ public class FourFacingFear : ModuleRules
 			"OnlineSubsystemUtils"
 		});
 
+		// Microphone selection
+		PrivateDependencyModuleNames.AddRange(new string[] { "OnlineBase", "SignalProcessing", "Voice" });
+		if (Target.Platform.IsInGroup(UnrealPlatformGroup.Windows))
+		{
+			AddEngineThirdPartyPrivateStaticDependencies(Target, "DirectSound");
+		}
+
 		PrivateDependencyModuleNames.AddRange(new string[] { });
 
 		// Loaded at runtime, so the project does not depend on Steam directly

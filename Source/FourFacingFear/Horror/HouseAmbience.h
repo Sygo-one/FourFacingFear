@@ -38,6 +38,9 @@ public:
 	/** Returns the ambience of the level, if there is one */
 	static AHouseAmbience* Get(const UWorld* World);
 
+	/** Plays a sound of the Audio folder that fades with distance, on this machine only */
+	static void PlayWorldSound(const UObject* WorldContext, const TCHAR* Name, const FVector& Location, float Volume = 1.0f);
+
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -54,7 +57,7 @@ protected:
 
 	void HideDaylight();
 	void LoadSounds();
-	USoundWave* LoadSound(const TCHAR* Name) const;
+	static USoundWave* LoadSound(const TCHAR* Name);
 
 	/** Updates the current reaction, and returns the brightness of the lamps and flashlights */
 	void UpdateReaction(float DeltaSeconds, float& OutLamps, float& OutFlashlights);

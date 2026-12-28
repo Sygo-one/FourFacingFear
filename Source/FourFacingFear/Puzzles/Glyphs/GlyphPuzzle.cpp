@@ -40,6 +40,11 @@ void AGlyphPuzzle::BeginPlay()
 	StartRound();
 }
 
+AGlyphPanel* AGlyphPuzzle::GetDisplayPanel() const
+{
+	return Panels[Round % 2];
+}
+
 AGlyphPanel* AGlyphPuzzle::GetInputPanel() const
 {
 	return Panels[(Round + 1) % 2];
@@ -47,7 +52,7 @@ AGlyphPanel* AGlyphPuzzle::GetInputPanel() const
 
 void AGlyphPuzzle::StartRound()
 {
-	const int32 SequenceLength = FMath::Min(1 + Round / 2, AGlyphPanel::NumDisplays);
+	const int32 SequenceLength = FMath::Min(1 + Round, AGlyphPanel::NumDisplays);
 
 	TArray<int32> KeyGlyphs;
 	while (KeyGlyphs.Num() < SequenceLength)
@@ -80,7 +85,7 @@ void AGlyphPuzzle::StartRound()
 		Panel->SetProgressText(NewProgressText);
 	}
 
-	Panels[Round % 2]->ShowDisplays(Sequence);
+	GetDisplayPanel()->ShowDisplays(Sequence);
 	GetInputPanel()->ShowKeys(KeyGlyphs);
 
 	NumPressed = 0;
@@ -98,7 +103,10 @@ void AGlyphPuzzle::HandleKeyPressed(AGlyphTile* Key)
 	if (Key->GetGlyph() != Sequence[NumPressed])
 	{
 		bAcceptsInput = false;
-		GetInputPanel()->SetKeysWrong();
+		for (AGlyphPanel* Panel : Panels)
+		{
+			Panel->SetWrong();
+		}
 		Round = FMath::Max(0, Round - 1);
 		Fail();
 
@@ -107,11 +115,17 @@ void AGlyphPuzzle::HandleKeyPressed(AGlyphTile* Key)
 	}
 
 	Key->SetState(EGlyphTileState::Correct);
+	GetDisplayPanel()->SetDisplayCorrect(NumPressed);
 	++NumPressed;
 
 	if (NumPressed < Sequence.Num())
 	{
 		return;
+	}
+
+	for (AGlyphPanel* Panel : Panels)
+	{
+		Panel->MulticastPlayRoundComplete();
 	}
 
 	bAcceptsInput = false;

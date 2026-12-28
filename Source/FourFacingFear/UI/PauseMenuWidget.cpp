@@ -3,17 +3,24 @@
 #include "PauseMenuWidget.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
 #include "FourFacingFearPlayerController.h"
+#include "MicrophoneWidget.h"
 #include "Online/FourFacingFearSessionSubsystem.h"
+#include "PlayerListWidget.h"
 
 #define LOCTEXT_NAMESPACE "PauseMenu"
 
 void UPauseMenuWidget::BuildMenu()
 {
+	Column->AddChildToVerticalBox(CreateWidget<UPlayerListWidget>(this))->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 16.0f));
+
 	AddButton(LOCTEXT("Resume", "Resume"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleResumeClicked);
 	AddButton(LOCTEXT("Invite", "Invite a friend"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleInviteClicked);
 	AddButton(LOCTEXT("Leave", "Leave the game"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleLeaveClicked);
 	AddButton(LOCTEXT("Quit", "Quit to desktop"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleQuitClicked);
+	Column->AddChildToVerticalBox(CreateWidget<UMicrophoneWidget>(this));
 	MessageText = AddText(FText::GetEmpty(), 18.0f);
 }
 

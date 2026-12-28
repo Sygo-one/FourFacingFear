@@ -1,9 +1,11 @@
 // Four Facing Fear
 
 #include "GlyphTile.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
+#include "Horror/HouseAmbience.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
@@ -17,6 +19,20 @@ AGlyphTile::AGlyphTile()
 	Board = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Board"));
 	Board->SetMobility(EComponentMobility::Movable);
 	SetRootComponent(Board);
+
+	// Only ticks while the glow is changing
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+
+	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
+	Glow->SetupAttachment(Board);
+	Glow->SetUsingAbsoluteScale(true);
+	Glow->SetRelativeLocation(FVector(500.0f, 0.0f, 0.0f));
+	Glow->IntensityUnits = ELightUnits::Candelas;
+	Glow->SetIntensity(0.0f);
+	Glow->SetAttenuationRadius(120.0f);
+	Glow->SetCastShadows(false);
+	Glow->SetVisibility(false);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (CubeMesh.Succeeded())
@@ -75,6 +91,42 @@ void AGlyphTile::BeginPlay()
 	RefreshVisuals();
 }
 
+void AGlyphTile::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// Quick flash that settles on a dim light
+	const float Target = ShownState == EGlyphTileState::Normal ? 0.0f : 0.4f;
+	GlowIntensity = FMath::FInterpTo(GlowIntensity, Target, DeltaSeconds, 5.0f);
+
+	if (FMath::IsNearlyEqual(GlowIntensity, Target, 0.02f))
+	{
+		GlowIntensity = Target;
+		SetActorTickEnabled(false);
+	}
+
+	Glow->SetIntensity(GlowIntensity);
+	Glow->SetVisibility(GlowIntensity > 0.0f);
+}
+
+void AGlyphTile::PlayFeedback()
+{
+	SetActorTickEnabled(true);
+
+	if (ShownState == EGlyphTileState::Correct)
+	{
+		GlowIntensity = 6.0f;
+		Glow->SetLightColor(FLinearColor(0.1f, 1.0f, 0.25f));
+		AHouseAmbience::PlayWorldSound(this, TEXT("S_Correct"), GetActorLocation());
+	}
+	else if (ShownState == EGlyphTileState::Wrong)
+	{
+		// The house takes care of the sound
+		GlowIntensity = 2.0f;
+		Glow->SetLightColor(FLinearColor(1.0f, 0.05f, 0.02f));
+	}
+}
+
 void AGlyphTile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -114,6 +166,12 @@ void AGlyphTile::SetState(EGlyphTileState NewState)
 
 void AGlyphTile::RefreshVisuals()
 {
+	if (HasActorBegunPlay() && ShownState != State)
+	{
+		ShownState = State;
+		PlayFeedback();
+	}
+
 	// Replication can call this before BeginPlay, which refreshes again
 	for (int32 Index = 0; Index < Cells.Num(); ++Index)
 	{
@@ -125,7 +183,7 @@ void AGlyphTile::RefreshVisuals()
 		FLinearColor Color(0.02f, 0.02f, 0.025f);
 		if (State == EGlyphTileState::Correct)
 		{
-			Color = FLinearColor(0.0f, 0.25f, 0.03f);
+			Color = FLinearColor(0.0f, 0.5f, 0.06f);
 		}
 		else if (State == EGlyphTileState::Wrong)
 		{

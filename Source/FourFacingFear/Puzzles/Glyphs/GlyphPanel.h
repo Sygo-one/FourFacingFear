@@ -22,7 +22,7 @@ class FOURFACINGFEAR_API AGlyphPanel : public AActor
 public:
 
 	static constexpr int32 NumKeys = 9;
-	static constexpr int32 NumDisplays = 4;
+	static constexpr int32 NumDisplays = 5;
 
 	AGlyphPanel();
 
@@ -40,8 +40,15 @@ public:
 	/** Shows the glyphs to choose from (server only) */
 	void ShowKeys(const TArray<int32>& Glyphs);
 
-	/** Turns every key red (server only) */
-	void SetKeysWrong();
+	/** Turns every glyph of the panel red (server only) */
+	void SetWrong();
+
+	/** Turns a display green, so that the player describing it knows it was found (server only) */
+	void SetDisplayCorrect(int32 Index);
+
+	/** Plays the sound of a completed round on every machine */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastPlayRoundComplete();
 
 	/** Text above the panel (server only) */
 	void SetProgressText(const FString& NewText);

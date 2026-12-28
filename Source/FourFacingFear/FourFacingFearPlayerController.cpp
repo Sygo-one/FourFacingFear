@@ -13,6 +13,7 @@
 #include "InputCoreTypes.h"
 #include "TimerManager.h"
 #include "UI/PauseMenuWidget.h"
+#include "UI/PlayerListWidget.h"
 
 AFourFacingFearPlayerController::AFourFacingFearPlayerController()
 {
@@ -62,6 +63,9 @@ void AFourFacingFearPlayerController::SetupInputComponent()
 		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AFourFacingFearPlayerController::TogglePauseMenu);
 		InputComponent->BindKey(EKeys::P, IE_Pressed, this, &AFourFacingFearPlayerController::TogglePauseMenu);
 
+		InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AFourFacingFearPlayerController::ShowPlayerList);
+		InputComponent->BindKey(EKeys::Tab, IE_Released, this, &AFourFacingFearPlayerController::HidePlayerList);
+
 		// Add Input Mapping Context
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 		{
@@ -81,6 +85,32 @@ void AFourFacingFearPlayerController::SetupInputComponent()
 		}
 	}
 	
+}
+
+void AFourFacingFearPlayerController::ShowPlayerList()
+{
+	if (!PlayerList)
+	{
+		PlayerList = CreateWidget<UPlayerListWidget>(this);
+	}
+
+	if (PlayerList && !PlayerList->IsInViewport())
+	{
+		PlayerList->AddToViewport(5);
+
+		// Top left corner, as big as its content
+		PlayerList->SetAnchorsInViewport(FAnchors(0.0f, 0.0f));
+		PlayerList->SetAlignmentInViewport(FVector2D::ZeroVector);
+		PlayerList->SetPositionInViewport(FVector2D(40.0, 40.0), false);
+	}
+}
+
+void AFourFacingFearPlayerController::HidePlayerList()
+{
+	if (PlayerList)
+	{
+		PlayerList->RemoveFromParent();
+	}
 }
 
 void AFourFacingFearPlayerController::MuteVoiceFor(float Seconds)

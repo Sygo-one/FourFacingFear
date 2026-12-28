@@ -122,7 +122,16 @@ void AHouseAmbience::HideDaylight()
 	}
 }
 
-USoundWave* AHouseAmbience::LoadSound(const TCHAR* Name) const
+void AHouseAmbience::PlayWorldSound(const UObject* WorldContext, const TCHAR* Name, const FVector& Location, float Volume)
+{
+	if (USoundWave* Sound = LoadSound(Name))
+	{
+		const AHouseAmbience* Ambience = Get(WorldContext->GetWorld());
+		UGameplayStatics::PlaySoundAtLocation(WorldContext, Sound, Location, FRotator::ZeroRotator, Volume, 1.0f, 0.0f, Ambience ? Ambience->NoiseAttenuation.Get() : nullptr);
+	}
+}
+
+USoundWave* AHouseAmbience::LoadSound(const TCHAR* Name)
 {
 	const FString Path = FString::Printf(TEXT("/Game/Audio/%s.%s"), Name, Name);
 	USoundWave* Sound = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);

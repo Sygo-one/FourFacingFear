@@ -8,6 +8,7 @@
 
 class UInputMappingContext;
 class UPauseMenuWidget;
+class UPlayerListWidget;
 class UUserWidget;
 
 /**
@@ -55,6 +56,13 @@ protected:
 	/** If true, the player will use UMG touch controls even if not playing on mobile platforms */
 	UPROPERTY(EditAnywhere, Config, Category = "Input|Touch Controls")
 	bool bForceTouchControls = false;
+
+	void ShowPlayerList();
+	void HidePlayerList();
+
+	/** Names of the players, shown while the key is held */
+	UPROPERTY(Transient)
+	TObjectPtr<UPlayerListWidget> PlayerList;
 
 	/** In-game menu, only valid while it is open */
 	UPROPERTY(Transient)

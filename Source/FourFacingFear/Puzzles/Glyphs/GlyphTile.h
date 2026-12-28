@@ -10,6 +10,7 @@
 class AGlyphTile;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UPointLightComponent;
 class UStaticMeshComponent;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnGlyphTilePressed, AGlyphTile*);
@@ -40,6 +41,8 @@ public:
 
 	AGlyphTile();
 
+	virtual void Tick(float DeltaSeconds) override;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
 
@@ -58,12 +61,19 @@ protected:
 
 	virtual void BeginPlay() override;
 
+	/** Flash and sound when the tile becomes right or wrong */
+	void PlayFeedback();
+
 	/** Updates the cells and the color */
 	UFUNCTION()
 	void RefreshVisuals();
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> Board;
+
+	/** Flashes, then stays dimly lit while the tile is right or wrong */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UPointLightComponent> Glow;
 
 	/** Flat color material with a "Base Color" parameter */
 	UPROPERTY(EditDefaultsOnly, Category="Glyph")
@@ -76,6 +86,10 @@ protected:
 	EGlyphTileState State = EGlyphTileState::Normal;
 
 private:
+
+	/** Last state shown on this machine */
+	EGlyphTileState ShownState = EGlyphTileState::Normal;
+	float GlowIntensity = 0.0f;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Cells;

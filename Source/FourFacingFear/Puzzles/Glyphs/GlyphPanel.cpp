@@ -5,6 +5,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/World.h"
 #include "GlyphTile.h"
+#include "Horror/HouseAmbience.h"
 #include "Net/UnrealNetwork.h"
 
 AGlyphPanel::AGlyphPanel()
@@ -88,12 +89,31 @@ void AGlyphPanel::ShowKeys(const TArray<int32>& Glyphs)
 	}
 }
 
-void AGlyphPanel::SetKeysWrong()
+void AGlyphPanel::SetWrong()
 {
-	for (AGlyphTile* Key : Keys)
+	for (const TArray<TObjectPtr<AGlyphTile>>& Tiles : { Keys, Displays })
 	{
-		Key->SetState(EGlyphTileState::Wrong);
+		for (AGlyphTile* Tile : Tiles)
+		{
+			if (Tile->GetGlyph() != 0)
+			{
+				Tile->SetState(EGlyphTileState::Wrong);
+			}
+		}
 	}
+}
+
+void AGlyphPanel::SetDisplayCorrect(int32 Index)
+{
+	if (Displays.IsValidIndex(Index))
+	{
+		Displays[Index]->SetState(EGlyphTileState::Correct);
+	}
+}
+
+void AGlyphPanel::MulticastPlayRoundComplete_Implementation()
+{
+	AHouseAmbience::PlayWorldSound(this, TEXT("S_RoundComplete"), GetActorLocation() + FVector(0.0, 0.0, 150.0));
 }
 
 void AGlyphPanel::SetProgressText(const FString& NewText)

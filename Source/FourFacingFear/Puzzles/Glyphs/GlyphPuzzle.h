@@ -12,8 +12,8 @@ class AGlyphTile;
 /**
  *  Communication puzzle played on two panels, one per zone.
  *  Each round, one panel shows a sequence of glyphs that the players of the other zone must
- *  press in the same order. The panels swap roles every round, the sequences get longer and
- *  more and more keys look alike. A mistake sends the team one round back.
+ *  press in the same order. The panels swap roles every round, each one adds a glyph to the
+ *  sequence and more keys look alike. A mistake sends the team one round back.
  */
 UCLASS()
 class FOURFACINGFEAR_API AGlyphPuzzle : public APuzzleBase
@@ -31,6 +31,9 @@ protected:
 	void StartRound();
 	void HandleKeyPressed(AGlyphTile* Key);
 
+	/** Panel that shows the sequence during the current round */
+	AGlyphPanel* GetDisplayPanel() const;
+
 	/** Panel whose keys are used during the current round */
 	AGlyphPanel* GetInputPanel() const;
 
@@ -44,9 +47,9 @@ protected:
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Puzzle")
 	TArray<TObjectPtr<AGlyphPanel>> Panels;
 
-	/** Number of rounds to win. The sequence gets one glyph longer every two rounds */
+	/** Number of rounds to win. Each round has as many glyphs as its number, up to the size of the panel */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="1", ClampMax="20"))
-	int32 NumRounds = 8;
+	int32 NumRounds = 5;
 
 private:
 
