@@ -123,11 +123,6 @@ void AGlyphPuzzle::HandleKeyPressed(AGlyphTile* Key)
 		return;
 	}
 
-	for (AGlyphPanel* Panel : Panels)
-	{
-		Panel->MulticastPlayRoundComplete();
-	}
-
 	bAcceptsInput = false;
 	++Round;
 

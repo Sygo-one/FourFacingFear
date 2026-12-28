@@ -2,13 +2,15 @@
 
 #include "MicrophoneWidget.h"
 #include "Blueprint/WidgetTree.h"
-#include "Components/Button.h"
+#include "Components/ButtonSlot.h"
 #include "Components/ProgressBar.h"
+#include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
+#include "IndexedButton.h"
 #include "Styling/CoreStyle.h"
 #include "Voice/MicrophoneSubsystem.h"
 
@@ -18,22 +20,29 @@ void UMicrophoneWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
+	const float ListWidth = 620.0f;
+
 	UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>();
 	WidgetTree->RootWidget = Box;
 
-	DeviceLabel = WidgetTree->ConstructWidget<UTextBlock>();
-	DeviceLabel->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 16.0f));
-	DeviceLabel->SetColorAndOpacity(FSlateColor(FLinearColor::Black));
-	DeviceLabel->SetJustification(ETextJustify::Center);
+	UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>();
+	Title->SetText(LOCTEXT("Title", "MICROPHONE"));
+	Title->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 16.0f));
+	Title->SetJustification(ETextJustify::Center);
+	Box->AddChildToVerticalBox(Title)->SetPadding(FMargin(0.0f, 16.0f, 0.0f, 4.0f));
 
-	UButton* Button = WidgetTree->ConstructWidget<UButton>();
-	Button->AddChild(DeviceLabel);
-	Button->OnClicked.AddDynamic(this, &UMicrophoneWidget::HandleClicked);
-	Box->AddChildToVerticalBox(Button)->SetPadding(FMargin(0.0f, 16.0f, 0.0f, 6.0f));
+	// About five microphones are visible, the others are reached by scrolling
+	DeviceList = WidgetTree->ConstructWidget<UScrollBox>();
+	DeviceList->SetAlwaysShowScrollbar(true);
+	USizeBox* ListSize = WidgetTree->ConstructWidget<USizeBox>();
+	ListSize->SetWidthOverride(ListWidth);
+	ListSize->SetMaxDesiredHeight(160.0f);
+	ListSize->AddChild(DeviceList);
+	Box->AddChildToVerticalBox(ListSize)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
 
 	LevelBar = WidgetTree->ConstructWidget<UProgressBar>();
 	USizeBox* BarSize = WidgetTree->ConstructWidget<USizeBox>();
-	BarSize->SetWidthOverride(420.0f);
+	BarSize->SetWidthOverride(ListWidth);
 	BarSize->SetHeightOverride(14.0f);
 	BarSize->AddChild(LevelBar);
 	Box->AddChildToVerticalBox(BarSize);
@@ -59,7 +68,7 @@ void UMicrophoneWidget::NativeConstruct()
 		Microphones->RefreshDevices();
 		Microphones->StartTest();
 	}
-	UpdateLabel();
+	RebuildList();
 }
 
 void UMicrophoneWidget::NativeDestruct()
@@ -72,24 +81,62 @@ void UMicrophoneWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-void UMicrophoneWidget::HandleClicked()
-{
-	if (UMicrophoneSubsystem* Microphones = GetMicrophones())
-	{
-		Microphones->SelectNextDevice();
-	}
-	RecentLevel = 0.0f;
-	UpdateLabel();
-}
-
-void UMicrophoneWidget::UpdateLabel()
+void UMicrophoneWidget::RebuildList()
 {
 	const UMicrophoneSubsystem* Microphones = GetMicrophones();
-	const FString Device = Microphones ? Microphones->GetActiveDevice() : FString();
+	if (!Microphones)
+	{
+		return;
+	}
 
-	DeviceLabel->SetText(Device.IsEmpty()
-		? LOCTEXT("NoDevice", "Microphone: none (click to search again)")
-		: FText::Format(LOCTEXT("Device", "Microphone: {0} (click to change)"), FText::FromString(Device)));
+	// Keep the position in the list when a microphone is picked
+	const float ScrollOffset = DeviceList->GetScrollOffset();
+	const FString ActiveDevice = Microphones->GetActiveDevice();
+
+	DeviceList->ClearChildren();
+	ShownDevices = Microphones->GetDevices();
+
+	for (int32 Index = 0; Index < ShownDevices.Num(); ++Index)
+	{
+		const bool bActive = ShownDevices[Index] == ActiveDevice;
+
+		FString DeviceName = ShownDevices[Index];
+		if (DeviceName == Microphones->GetDefaultDevice())
+		{
+			DeviceName += TEXT("  [Windows default]");
+		}
+
+		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
+		Label->SetText(FText::FromString(DeviceName));
+		Label->SetFont(FCoreStyle::GetDefaultFontStyle(bActive ? TEXT("Bold") : TEXT("Regular"), 14.0f));
+		Label->SetColorAndOpacity(FSlateColor(FLinearColor::Black));
+
+		UIndexedButton* Button = WidgetTree->ConstructWidget<UIndexedButton>();
+		Button->Setup(Index, FOnIndexedButtonClicked::CreateUObject(this, &UMicrophoneWidget::HandleDeviceClicked));
+		Button->SetBackgroundColor(bActive ? FLinearColor(0.2f, 1.0f, 0.3f) : FLinearColor(0.6f, 0.6f, 0.6f));
+
+		if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Button->AddChild(Label)))
+		{
+			LabelSlot->SetHorizontalAlignment(HAlign_Left);
+		}
+		DeviceList->AddChild(Button);
+	}
+
+	DeviceList->SetScrollOffset(ScrollOffset);
+}
+
+void UMicrophoneWidget::HandleDeviceClicked(int32 Index)
+{
+	UMicrophoneSubsystem* Microphones = GetMicrophones();
+	if (Microphones && ShownDevices.IsValidIndex(Index))
+	{
+		Microphones->SelectDevice(ShownDevices[Index]);
+		RecentLevel = 0.0f;
+
+		// Rebuild on the next tick: the clicked button is part of the list
+		TimeToRefresh = 0.0f;
+		ShownDevices.Reset();
+	}
 }
 
 void UMicrophoneWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -102,20 +149,34 @@ void UMicrophoneWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 		return;
 	}
 
+	// Follow the microphones that get plugged or unplugged
+	TimeToRefresh -= InDeltaTime;
+	if (TimeToRefresh <= 0.0f)
+	{
+		TimeToRefresh = 2.0f;
+		Microphones->RefreshDevices();
+		Microphones->StartTest();
+
+		if (ShownDevices != Microphones->GetDevices())
+		{
+			RebuildList();
+		}
+	}
+
 	const float Level = Microphones->UpdateTestLevel();
 	RecentLevel = FMath::Max(Level, FMath::FInterpTo(RecentLevel, 0.0f, InDeltaTime, 0.7f));
 
-	const bool bHeard = RecentLevel > UMicrophoneSubsystem::GetVoiceThreshold();
-	const FLinearColor Green(0.1f, 0.9f, 0.2f);
-	const FLinearColor Orange(1.0f, 0.5f, 0.05f);
-	const FLinearColor Red(1.0f, 0.1f, 0.05f);
-
 	// The square root makes quiet voices easier to see
 	LevelBar->SetPercent(FMath::Sqrt(Level));
-	LevelBar->SetFillColorAndOpacity(bHeard ? Green : Orange);
+	UpdateMessage();
+}
+
+void UMicrophoneWidget::UpdateMessage()
+{
+	const UMicrophoneSubsystem* Microphones = GetMicrophones();
 
 	FText Message;
-	FLinearColor Color = Red;
+	FLinearColor Color(1.0f, 0.1f, 0.05f);
 
 	if (Microphones->GetActiveDevice().IsEmpty())
 	{
@@ -125,23 +186,24 @@ void UMicrophoneWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	{
 		Message = LOCTEXT("CannotOpen", "This microphone cannot be opened: restart the game or pick another one");
 	}
-	else if (bHeard)
+	else if (RecentLevel > UMicrophoneSubsystem::GetVoiceThreshold())
 	{
 		Message = LOCTEXT("Heard", "Your microphone works");
-		Color = Green;
+		Color = FLinearColor(0.1f, 0.9f, 0.2f);
 	}
 	else if (RecentLevel > 0.002f)
 	{
 		Message = LOCTEXT("Quiet", "Speak to test it. If the bar stays orange, raise its volume in Windows");
-		Color = Orange;
+		Color = FLinearColor(1.0f, 0.5f, 0.05f);
 	}
 	else
 	{
-		Message = LOCTEXT("Silent", "No sound at all: check the mute button and the Windows privacy settings");
+		Message = LOCTEXT("Silent", "No sound at all: pick another one, or check the Windows privacy settings");
 	}
 
 	MessageText->SetText(Message);
 	MessageText->SetColorAndOpacity(FSlateColor(Color));
+	LevelBar->SetFillColorAndOpacity(Color);
 }
 
 #undef LOCTEXT_NAMESPACE

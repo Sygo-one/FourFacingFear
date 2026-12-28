@@ -59,7 +59,7 @@ protected:
 
 	/** Rotation speed, in degrees per second */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Door", meta=(ClampMin="1"))
-	float RotationSpeed = 180.0f;
+	float RotationSpeed = 60.0f;
 
 	/** Current state, replicated to every client */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, ReplicatedUsing=OnRep_IsOpen, Category="Door")

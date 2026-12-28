@@ -5,23 +5,12 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "IndexedButton.h"
 #include "MicrophoneWidget.h"
 #include "Online/FourFacingFearSessionSubsystem.h"
 #include "Styling/CoreStyle.h"
 
 #define LOCTEXT_NAMESPACE "MainMenu"
-
-void UGameListButton::Setup(int32 InIndex, FOnGameButtonClicked InOnGameClicked)
-{
-	Index = InIndex;
-	OnGameClicked = InOnGameClicked;
-	OnClicked.AddDynamic(this, &UGameListButton::HandleClicked);
-}
-
-void UGameListButton::HandleClicked()
-{
-	OnGameClicked.ExecuteIfBound(Index);
-}
 
 void UMainMenuWidget::BuildMenu()
 {
@@ -81,8 +70,8 @@ void UMainMenuWidget::HandleGamesFound(const TArray<FString>& HostNames)
 		Label->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 20.0f));
 		Label->SetColorAndOpacity(FSlateColor(FLinearColor::Black));
 
-		UGameListButton* Button = WidgetTree->ConstructWidget<UGameListButton>();
-		Button->Setup(Index, FOnGameButtonClicked::CreateUObject(this, &UMainMenuWidget::HandleGameClicked));
+		UIndexedButton* Button = WidgetTree->ConstructWidget<UIndexedButton>();
+		Button->Setup(Index, FOnIndexedButtonClicked::CreateUObject(this, &UMainMenuWidget::HandleGameClicked));
 		Button->AddChild(Label);
 
 		GameList->AddChildToVerticalBox(Button)->SetPadding(FMargin(0.0f, 4.0f));

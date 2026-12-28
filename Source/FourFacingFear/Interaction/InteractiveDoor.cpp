@@ -4,6 +4,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Horror/HouseAmbience.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -98,6 +99,12 @@ void AInteractiveDoor::UnlockAndOpen()
 void AInteractiveDoor::OnRep_IsOpen()
 {
 	SetActorTickEnabled(true);
+
+	// Silent for a door that was already open when the player joined
+	if (bIsOpen && HasActorBegunPlay())
+	{
+		AHouseAmbience::PlayWorldSound(this, TEXT("S_DoorOpen"), DoorMesh->GetComponentLocation());
+	}
 }
 
 float AInteractiveDoor::GetTargetYaw() const

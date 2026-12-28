@@ -26,8 +26,11 @@ public:
 	/** Name of the microphone in use, or an empty string if there is none */
 	FString GetActiveDevice() const;
 
-	/** Switches to the next microphone, and remembers it for the next launches */
-	void SelectNextDevice();
+	const TArray<FString>& GetDevices() const { return Devices; }
+	const FString& GetDefaultDevice() const { return DefaultDevice; }
+
+	/** Switches to a microphone, and remembers it for the next launches */
+	void SelectDevice(const FString& DeviceName);
 
 	/** Looks for microphones that were plugged or unplugged */
 	void RefreshDevices();

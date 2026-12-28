@@ -5,7 +5,6 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/World.h"
 #include "GlyphTile.h"
-#include "Horror/HouseAmbience.h"
 #include "Net/UnrealNetwork.h"
 
 AGlyphPanel::AGlyphPanel()
@@ -109,11 +108,6 @@ void AGlyphPanel::SetDisplayCorrect(int32 Index)
 	{
 		Displays[Index]->SetState(EGlyphTileState::Correct);
 	}
-}
-
-void AGlyphPanel::MulticastPlayRoundComplete_Implementation()
-{
-	AHouseAmbience::PlayWorldSound(this, TEXT("S_RoundComplete"), GetActorLocation() + FVector(0.0, 0.0, 150.0));
 }
 
 void AGlyphPanel::SetProgressText(const FString& NewText)

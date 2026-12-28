@@ -8,10 +8,11 @@
 
 class UMicrophoneSubsystem;
 class UProgressBar;
+class UScrollBox;
 class UTextBlock;
 
 /**
- *  Microphone picker with a level bar, used in the menus.
+ *  List of the microphones with a level bar, used in the menus.
  */
 UCLASS()
 class FOURFACINGFEAR_API UMicrophoneWidget : public UUserWidget
@@ -27,14 +28,14 @@ protected:
 
 private:
 
-	UFUNCTION()
-	void HandleClicked();
+	void HandleDeviceClicked(int32 Index);
+	void RebuildList();
+	void UpdateMessage();
 
 	UMicrophoneSubsystem* GetMicrophones() const;
-	void UpdateLabel();
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> DeviceLabel;
+	TObjectPtr<UScrollBox> DeviceList;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProgressBar> LevelBar;
@@ -42,6 +43,10 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> MessageText;
 
+	/** Devices shown in the list */
+	TArray<FString> ShownDevices;
+
 	/** Highest recent level, which slowly falls down */
 	float RecentLevel = 0.0f;
+	float TimeToRefresh = 0.0f;
 };

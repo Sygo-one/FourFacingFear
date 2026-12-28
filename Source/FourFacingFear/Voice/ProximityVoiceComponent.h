@@ -7,6 +7,8 @@
 #include "Net/VoiceConfig.h"
 #include "ProximityVoiceComponent.generated.h"
 
+class APlayerState;
+class UAudioComponent;
 class USoundAttenuation;
 
 /**
@@ -24,6 +26,13 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	/** Loudness of a player for the local player, from 0 to MaxPlayerVolume. Saved for the next games */
+	static float GetPlayerVolume(const APlayerState* PlayerState);
+	static void SetPlayerVolume(const APlayerState* PlayerState, float Volume);
+
+	static constexpr float MaxPlayerVolume = 2.0f;
+
+	virtual void OnTalkingBegin(UAudioComponent* AudioComponent) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:
@@ -45,6 +54,12 @@ protected:
 	float OccludedFrequency = 900.0f;
 
 private:
+
+	/** Applies the volume picked by the local player */
+	void ApplyVolume() const;
+
+	/** Plays the voice, owned by the engine */
+	TWeakObjectPtr<UAudioComponent> VoiceAudio;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USoundAttenuation> VoiceAttenuation;

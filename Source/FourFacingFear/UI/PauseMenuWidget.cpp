@@ -9,12 +9,14 @@
 #include "MicrophoneWidget.h"
 #include "Online/FourFacingFearSessionSubsystem.h"
 #include "PlayerListWidget.h"
+#include "PlayerVolumeWidget.h"
 
 #define LOCTEXT_NAMESPACE "PauseMenu"
 
 void UPauseMenuWidget::BuildMenu()
 {
-	Column->AddChildToVerticalBox(CreateWidget<UPlayerListWidget>(this))->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 16.0f));
+	Column->AddChildToVerticalBox(CreateWidget<UPlayerListWidget>(this))->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 4.0f));
+	Column->AddChildToVerticalBox(CreateWidget<UPlayerVolumeWidget>(this))->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 16.0f));
 
 	AddButton(LOCTEXT("Resume", "Resume"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleResumeClicked);
 	AddButton(LOCTEXT("Invite", "Invite a friend"))->OnClicked.AddDynamic(this, &UPauseMenuWidget::HandleInviteClicked);

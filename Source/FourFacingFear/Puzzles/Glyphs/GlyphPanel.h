@@ -46,10 +46,6 @@ public:
 	/** Turns a display green, so that the player describing it knows it was found (server only) */
 	void SetDisplayCorrect(int32 Index);
 
-	/** Plays the sound of a completed round on every machine */
-	UFUNCTION(NetMulticast, Reliable)
-	void MulticastPlayRoundComplete();
-
 	/** Text above the panel (server only) */
 	void SetProgressText(const FString& NewText);
 

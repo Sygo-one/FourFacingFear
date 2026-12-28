@@ -128,24 +128,13 @@ FString UMicrophoneSubsystem::GetActiveDevice() const
 	return Devices.Contains(SelectedDevice) ? SelectedDevice : DefaultDevice;
 }
 
-void UMicrophoneSubsystem::SelectNextDevice()
+void UMicrophoneSubsystem::SelectDevice(const FString& DeviceName)
 {
-	const int32 CurrentIndex = Devices.IndexOfByKey(GetActiveDevice());
-
-	RefreshDevices();
-	if (Devices.IsEmpty())
-	{
-		return;
-	}
-
-	SelectedDevice = Devices[(CurrentIndex + 1) % Devices.Num()];
+	SelectedDevice = DeviceName;
 	GConfig->SetString(FourFacingFearMicrophone::ConfigSection, FourFacingFearMicrophone::ConfigKey, *SelectedDevice, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 
-	if (TestCapture.IsValid())
-	{
-		StopTest();
-	}
+	StopTest();
 	StartTest();
 	ApplyToVoiceChat();
 }
