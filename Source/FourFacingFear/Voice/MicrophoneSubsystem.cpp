@@ -224,12 +224,6 @@ TSharedPtr<IVoiceCapture>* UMicrophoneSubsystem::FindVoiceChatCapture() const
 	return Capture.IsValid() ? &Capture : nullptr;
 }
 
-float UMicrophoneSubsystem::GetVoiceChatLevel() const
-{
-	const TSharedPtr<IVoiceCapture>* Capture = FindVoiceChatCapture();
-	return Capture && (*Capture)->IsCapturing() ? FMath::Clamp((*Capture)->GetCurrentAmplitude(), 0.0f, 1.0f) : 0.0f;
-}
-
 void UMicrophoneSubsystem::ApplyToVoiceChat()
 {
 	const FString Device = GetActiveDevice();

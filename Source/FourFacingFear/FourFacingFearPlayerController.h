@@ -9,7 +9,6 @@
 class UInputMappingContext;
 class UPauseMenuWidget;
 class UPlayerListWidget;
-class UShoutDetectorComponent;
 class UUserWidget;
 
 /**
@@ -68,15 +67,6 @@ protected:
 	/** In-game menu, only valid while it is open */
 	UPROPERTY(Transient)
 	TObjectPtr<UPauseMenuWidget> PauseMenu;
-
-	UPROPERTY(VisibleAnywhere, Category="Components")
-	TObjectPtr<UShoutDetectorComponent> ShoutDetector;
-
-	void HandleShout();
-
-	/** Tells the house that this player is shouting */
-	UFUNCTION(Server, Reliable)
-	void ServerReportShout();
 
 	/** Turns the microphone of the owning player on or off */
 	UFUNCTION(Client, Reliable)

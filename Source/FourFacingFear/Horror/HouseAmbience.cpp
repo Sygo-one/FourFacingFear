@@ -17,7 +17,6 @@
 #include "EngineUtils.h"
 #include "FourFacingFear.h"
 #include "FourFacingFearCharacter.h"
-#include "FourFacingFearGameState.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
@@ -202,45 +201,7 @@ void AHouseAmbience::ReactToMistake()
 		MistakesBeforeApparition = FMath::RandRange(MistakesPerApparition.X, MistakesPerApparition.Y);
 	}
 
-	MulticastReact(NewReaction, nullptr);
-}
-
-void AHouseAmbience::HearShout(APawn* Shouter)
-{
-	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
-	const float Now = GetWorld()->GetTimeSeconds();
-
-	if (!HasAuthority() || !bListensToShouts || !Shouter || !EscapeState || !EscapeState->IsRunInProgress()
-		|| Now - LastReactionTime < ShoutCooldown)
-	{
-		return;
-	}
-
-	Attention = FMath::Max(0.0f, Attention - (Now - LastShoutTime) * AttentionDecay) + AttentionPerShout;
-	LastShoutTime = Now;
-	UE_LOG(LogFourFacingFear, Log, TEXT("The house heard a shout, attention: %.2f"), Attention);
-
-	if (Attention >= 1.0f)
-	{
-		// The others see nothing, and have to believe them
-		Attention = 0.0f;
-		MulticastReact(EHouseReaction::Apparition, Shouter);
-	}
-	else if (Attention >= AttentionPerShout * 1.5f)
-	{
-		MulticastReact(EHouseReaction::Flicker, nullptr);
-	}
-	else
-	{
-		LastReactionTime = Now;
-		const FVector Direction = FRotator(0.0, FMath::FRandRange(0.0, 360.0), 0.0).Vector();
-		MulticastAnswerShout(Shouter->GetActorLocation() + Direction * 300.0);
-	}
-}
-
-void AHouseAmbience::MulticastAnswerShout_Implementation(FVector_NetQuantize Location)
-{
-	PlayWorldSound(this, TEXT("S_Knock"), Location);
+	MulticastReact(NewReaction);
 }
 
 void AHouseAmbience::UpdateFalseSilence(float DeltaSeconds)
@@ -249,7 +210,7 @@ void AHouseAmbience::UpdateFalseSilence(float DeltaSeconds)
 	if (TimeToFalseSilence <= 0.0f && Reaction == EHouseReaction::None)
 	{
 		TimeToFalseSilence = FMath::FRandRange(FalseSilenceInterval.X, FalseSilenceInterval.Y);
-		MulticastReact(EHouseReaction::Silence, nullptr);
+		MulticastReact(EHouseReaction::Silence);
 	}
 }
 
@@ -258,19 +219,8 @@ bool AHouseAmbience::IsSilent() const
 	return Reaction == EHouseReaction::Silence || (Reaction == EHouseReaction::Apparition && ReactionTime < 6.0f);
 }
 
-void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, APawn* OnlyFor)
+void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction)
 {
-	// Used by the server to know when to listen again
-	if (NewReaction != EHouseReaction::Silence)
-	{
-		LastReactionTime = GetWorld()->GetTimeSeconds();
-	}
-
-	if (OnlyFor && OnlyFor != GetLocalPawn())
-	{
-		return;
-	}
-
 	HideApparition();
 
 	Reaction = NewReaction;
