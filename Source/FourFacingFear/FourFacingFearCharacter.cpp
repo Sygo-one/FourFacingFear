@@ -12,6 +12,7 @@
 #include "GameFramework/Controller.h"
 #include "Interaction/Interactable.h"
 #include "FourFacingFearGameState.h"
+#include "Horror/FootstepComponent.h"
 #include "Voice/ProximityVoiceComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/GameInstance.h"
@@ -53,6 +54,8 @@ AFourFacingFearCharacter::AFourFacingFearCharacter()
 	Flashlight->SetInnerConeAngle(10.0f);
 	Flashlight->SetOuterConeAngle(28.0f);
 	Flashlight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.85f));
+
+	Footsteps = CreateDefaultSubobject<UFootstepComponent>(TEXT("Footsteps"));
 
 	ProximityVoice = CreateDefaultSubobject<UProximityVoiceComponent>(TEXT("ProximityVoice"));
 

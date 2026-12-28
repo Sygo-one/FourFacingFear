@@ -126,10 +126,15 @@ void AHouseAmbience::HideDaylight()
 
 void AHouseAmbience::PlayWorldSound(const UObject* WorldContext, const TCHAR* Name, const FVector& Location, float Volume)
 {
-	if (USoundWave* Sound = LoadSound(Name))
+	PlayWorldSound(WorldContext, LoadSound(Name), Location, Volume);
+}
+
+void AHouseAmbience::PlayWorldSound(const UObject* WorldContext, USoundWave* Sound, const FVector& Location, float Volume, float Pitch)
+{
+	if (Sound)
 	{
 		const AHouseAmbience* Ambience = Get(WorldContext->GetWorld());
-		UGameplayStatics::PlaySoundAtLocation(WorldContext, Sound, Location, FRotator::ZeroRotator, Volume, 1.0f, 0.0f, Ambience ? Ambience->NoiseAttenuation.Get() : nullptr);
+		UGameplayStatics::PlaySoundAtLocation(WorldContext, Sound, Location, FRotator::ZeroRotator, Volume, Pitch, 0.0f, Ambience ? Ambience->NoiseAttenuation.Get() : nullptr);
 	}
 }
 
@@ -150,8 +155,9 @@ void AHouseAmbience::LoadSounds()
 	KnockSound = LoadSound(TEXT("S_Knock"));
 	PowerDownSound = LoadSound(TEXT("S_PowerDown"));
 	StingerSound = LoadSound(TEXT("S_Stinger"));
+	DreadSound = LoadSound(TEXT("S_Dread"));
 
-	for (const TCHAR* Name : { TEXT("S_Knock"), TEXT("S_Creak"), TEXT("S_Steps"), TEXT("S_Breath") })
+	for (const TCHAR* Name : { TEXT("S_Knock"), TEXT("S_Creak"), TEXT("S_Steps"), TEXT("S_Breath"), TEXT("S_Distant") })
 	{
 		if (USoundWave* Sound = LoadSound(Name))
 		{
@@ -438,6 +444,10 @@ void AHouseAmbience::ShowApparition()
 	if (StingerSound)
 	{
 		UGameplayStatics::PlaySound2D(this, StingerSound);
+	}
+	if (DreadSound)
+	{
+		UGameplayStatics::PlaySound2D(this, DreadSound, 0.7f);
 	}
 }
 

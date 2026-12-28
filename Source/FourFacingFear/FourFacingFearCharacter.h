@@ -10,6 +10,7 @@
 class UInputComponent;
 class USkeletalMeshComponent;
 class UCameraComponent;
+class UFootstepComponent;
 class UInputAction;
 class USpotLightComponent;
 class UProximityVoiceComponent;
@@ -36,6 +37,9 @@ class AFourFacingFearCharacter : public ACharacter
 	/** Makes the player's voice come out of the character */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UProximityVoiceComponent> ProximityVoice;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UFootstepComponent> Footsteps;
 
 	/** Follows the player's view */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))

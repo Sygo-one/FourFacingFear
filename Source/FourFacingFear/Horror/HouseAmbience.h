@@ -44,6 +44,13 @@ public:
 
 	/** Plays a sound of the Audio folder that fades with distance, on this machine only */
 	static void PlayWorldSound(const UObject* WorldContext, const TCHAR* Name, const FVector& Location, float Volume = 1.0f);
+	static void PlayWorldSound(const UObject* WorldContext, USoundWave* Sound, const FVector& Location, float Volume = 1.0f, float Pitch = 1.0f);
+
+	/** Loads a sound of the Audio folder, or returns null with a warning */
+	static USoundWave* LoadSound(const TCHAR* Name);
+
+	/** From 0 to 1 */
+	float GetAnger() const { return Anger; }
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -75,7 +82,6 @@ protected:
 
 	void HideDaylight();
 	void LoadSounds();
-	static USoundWave* LoadSound(const TCHAR* Name);
 
 	/** Updates the current reaction, and returns the brightness of the lamps and flashlights */
 	void UpdateReaction(float DeltaSeconds, float& OutLamps, float& OutFlashlights);
@@ -151,6 +157,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<USoundWave> StingerSound;
+
+	/** Long tail that plays behind the stinger */
+	UPROPERTY(Transient)
+	TObjectPtr<USoundWave> DreadSound;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AApparition> Apparition;
