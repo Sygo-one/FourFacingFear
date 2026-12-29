@@ -38,7 +38,10 @@ namespace FourFacingFearWrestling
 	constexpr float MinPause = 0.12f;
 	constexpr float MaxPause = 0.9f;
 	constexpr float TiredDuration = 1.15f;
-	constexpr float TiredChance = 0.6f;
+	constexpr float TiredChance = 0.75f;
+
+	/** From 0, the rhythms change the speed of the line a lot, to 1, not at all */
+	constexpr float RhythmSmoothing = 0.2f;
 
 	/** What the player loses every second, and what they lose if they do not press when he is tired */
 	constexpr float Weight = 0.04f;
@@ -277,6 +280,7 @@ float AArmWrestling::GetShownProgress(float TimeAlpha) const
 	default:
 		break;
 	}
+	Progress = FMath::Lerp(Progress, Alpha, FourFacingFearWrestling::RhythmSmoothing);
 	return bMoveReversed ? 1.0f - Progress : Progress;
 }
 
