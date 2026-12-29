@@ -143,14 +143,42 @@ void UCaptivityComponent::GoToCellar()
 	}
 }
 
-void UCaptivityComponent::JoinCellar(AFourFacingFearCharacter* Character)
+void UCaptivityComponent::JoinCellar(AFourFacingFearCharacter* Character, const FString& Message)
 {
 	const ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
 	const AFourFacingFearPlayerState* State = AFourFacingFearPlayerState::Get(Character);
 	if (Cellar && State && State->GetPlace() == EPlayerPlace::House)
 	{
-		MovePlayer(Character, Cellar->GetArrival(FMath::RandHelper(4)), EPlayerPlace::House, TEXT("THE OTHERS ARE HERE."), FourFacingFearCaptivity::Hint);
+		MovePlayer(Character, Cellar->GetArrival(FMath::RandHelper(4)), EPlayerPlace::House, Message, FourFacingFearCaptivity::Hint);
 	}
+}
+
+void UCaptivityComponent::SkipPuzzle()
+{
+	ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
+	if (Cellar && Cellar->IsOpen())
+	{
+		if (!Cellar->IsSolved())
+		{
+			Cellar->Skip();
+			for (AFourFacingFearCharacter* Character : GetPlayers(EPlayerPlace::House))
+			{
+				JoinCellar(Character, TEXT("TEST: CELLAR SKIPPED. THE WAY OUT IS OPEN."));
+			}
+		}
+		return;
+	}
+
+	for (TActorIterator<APuzzleBase> It(GetWorld()); It; ++It)
+	{
+		if (*It != Cellar)
+		{
+			It->Skip();
+		}
+	}
+
+	// The ones who are held will come back in the house, and join the others from there
+	GoToCellar();
 }
 
 void UCaptivityComponent::TakePlayer(AFourFacingFearCharacter* Character, const FString& Message)

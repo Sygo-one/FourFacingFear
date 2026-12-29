@@ -3,12 +3,14 @@
 
 #include "FourFacingFearPlayerController.h"
 #include "Den/ArmWrestling.h"
+#include "Den/CaptivityComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
 #include "FourFacingFearCameraManager.h"
 #include "Blueprint/UserWidget.h"
 #include "FourFacingFear.h"
+#include "FourFacingFearCharacter.h"
 #include "FourFacingFearPlayerState.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 #include "Components/InputComponent.h"
@@ -74,6 +76,11 @@ void AFourFacingFearPlayerController::SetupInputComponent()
 		// Escape stops the game in the editor, so P does the same thing
 		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AFourFacingFearPlayerController::TogglePauseMenu);
 		InputComponent->BindKey(EKeys::P, IE_Pressed, this, &AFourFacingFearPlayerController::TogglePauseMenu);
+
+#if !UE_BUILD_SHIPPING
+		InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &AFourFacingFearPlayerController::PressSkipPuzzle);
+		InputComponent->BindKey(EKeys::F7, IE_Pressed, this, &AFourFacingFearPlayerController::PressLeaveDen);
+#endif
 
 		UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>();
 
@@ -180,6 +187,26 @@ void AFourFacingFearPlayerController::ServerAnswerBoar_Implementation(int32 Move
 	{
 		Match->HandleAnswer(GetPawn(), MoveId, Answer);
 	}
+}
+
+void AFourFacingFearPlayerController::ServerSkipPuzzle_Implementation()
+{
+#if !UE_BUILD_SHIPPING
+	if (UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld()))
+	{
+		Captivity->SkipPuzzle();
+	}
+#endif
+}
+
+void AFourFacingFearPlayerController::ServerLeaveDen_Implementation()
+{
+#if !UE_BUILD_SHIPPING
+	if (UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld()))
+	{
+		Captivity->ReleasePlayer(Cast<AFourFacingFearCharacter>(GetPawn()), TEXT("TEST: YOU ARE OUT."));
+	}
+#endif
 }
 
 void AFourFacingFearPlayerController::ServerSetOnRadio_Implementation(bool bNewOnRadio)

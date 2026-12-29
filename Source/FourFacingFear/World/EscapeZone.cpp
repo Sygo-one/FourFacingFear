@@ -75,7 +75,7 @@ void AEscapeZone::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, A
 	const bool bLeadsToCellar = Cellar && !Cellar->Contains(GetActorLocation());
 	if (bLeadsToCellar && Cellar->IsOpen())
 	{
-		Captivity->JoinCellar(Cast<AFourFacingFearCharacter>(OtherActor));
+		Captivity->JoinCellar(Cast<AFourFacingFearCharacter>(OtherActor), TEXT("THE OTHERS ARE HERE."));
 		return;
 	}
 

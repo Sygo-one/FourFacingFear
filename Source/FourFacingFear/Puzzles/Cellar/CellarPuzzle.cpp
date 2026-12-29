@@ -517,6 +517,23 @@ void ACellarPuzzle::HandleLeverUsed(AInteractiveSpot* Spot, APawn* Player)
 	}
 }
 
+void ACellarPuzzle::Skip()
+{
+	if (!HasAuthority() || IsSolved())
+	{
+		return;
+	}
+
+	const uint8 OldLevers = PulledLevers;
+	PulledLevers = (1 << NumLevers) - 1;
+	OnRep_PulledLevers(OldLevers);
+	for (AInteractiveSpot* Spot : LeverSpots)
+	{
+		Spot->SetPrompt(FString());
+	}
+	Solve();
+}
+
 void ACellarPuzzle::OnRep_PulledLevers(uint8 OldLevers)
 {
 	for (int32 Index = 0; Index < LeverLights.Num(); ++Index)

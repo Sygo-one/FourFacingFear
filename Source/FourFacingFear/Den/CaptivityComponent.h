@@ -44,8 +44,11 @@ public:
 	/** The first part of the house is over: everybody goes down to the cellar together */
 	void GoToCellar();
 
-	/** For someone who comes back after the others have left */
-	void JoinCellar(AFourFacingFearCharacter* Character);
+	/** Moves a player of the house to the map room of the cellar */
+	void JoinCellar(AFourFacingFearCharacter* Character, const FString& Message);
+
+	/** Solves the current puzzle and moves the players to the next part. Only for the tests */
+	void SkipPuzzle();
 
 	/** The rescuers have opened the door: everybody goes home soon */
 	void HandleDenOpened();

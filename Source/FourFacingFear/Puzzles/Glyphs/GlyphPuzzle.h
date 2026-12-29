@@ -25,11 +25,16 @@ public:
 	/** Someone must stand in front of each panel */
 	virtual bool CanBeSolvedBy(const TArray<AFourFacingFearCharacter*>& Players) const override;
 
+	virtual void Skip() override;
+
 protected:
 
 	virtual void BeginPlay() override;
 
 	void StartRound();
+
+	/** Stops the rounds and solves the puzzle */
+	void Finish();
 	void HandleKeyPressed(AGlyphTile* Key);
 
 	/** Panel that shows the sequence during the current round */

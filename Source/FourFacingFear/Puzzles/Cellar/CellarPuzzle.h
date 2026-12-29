@@ -41,6 +41,9 @@ public:
 	static constexpr int32 MaxClosedGates = 2;
 	static constexpr float GateDuration = 20.0f;
 
+	/** Pulls every lever */
+	virtual void Skip() override;
+
 	/** The players have arrived: releases the creature (server only) */
 	void Open();
 	bool IsOpen() const { return bOpen; }

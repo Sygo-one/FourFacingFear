@@ -80,6 +80,16 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UWalkieTalkieComponent> WalkieTalkie;
 
+	/** Shortcuts for the tests. They do nothing in a Shipping build */
+	void PressSkipPuzzle() { ServerSkipPuzzle(); }
+	void PressLeaveDen() { ServerLeaveDen(); }
+
+	UFUNCTION(Server, Reliable)
+	void ServerSkipPuzzle();
+
+	UFUNCTION(Server, Reliable)
+	void ServerLeaveDen();
+
 	void ShowPlayerList();
 	void HidePlayerList();
 

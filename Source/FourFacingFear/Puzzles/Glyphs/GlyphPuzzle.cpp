@@ -143,9 +143,28 @@ void AGlyphPuzzle::HandleKeyPressed(AGlyphTile* Key)
 		return;
 	}
 
+	Finish();
+}
+
+void AGlyphPuzzle::Skip()
+{
+	if (!IsSolved())
+	{
+		Finish();
+	}
+}
+
+void AGlyphPuzzle::Finish()
+{
+	GetWorldTimerManager().ClearTimer(RoundTimerHandle);
+	bAcceptsInput = false;
+
 	for (AGlyphPanel* Panel : Panels)
 	{
-		Panel->SetProgressText(TEXT("OPEN"));
+		if (IsValid(Panel))
+		{
+			Panel->SetProgressText(TEXT("OPEN"));
+		}
 	}
 	Solve();
 }

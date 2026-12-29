@@ -31,6 +31,9 @@ public:
 	/** False if the puzzle needs more players than those, or players somewhere else */
 	virtual bool CanBeSolvedBy(const TArray<AFourFacingFearCharacter*>& Players) const { return true; }
 
+	/** Solves the puzzle at once, to test what comes next (server only) */
+	virtual void Skip() { Solve(); }
+
 protected:
 
 	/** Marks the puzzle as solved and opens the linked doors (server only) */
