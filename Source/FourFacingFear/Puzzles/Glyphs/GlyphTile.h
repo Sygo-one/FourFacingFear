@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/NetSerialization.h"
 #include "GameFramework/Actor.h"
 #include "Interaction/Interactable.h"
 #include "GlyphTile.generated.h"
@@ -21,6 +22,24 @@ enum class EGlyphTileState : uint8
 	Normal,
 	Correct,
 	Wrong
+};
+
+/** Silly behavior of the tiles during a round */
+UENUM()
+enum class EGlyphTwist : uint8
+{
+	None,
+
+	/** The keys swap places each time the music stops */
+	Chairs,
+
+	/** The tiles sway */
+	Drunk,
+	UpsideDown,
+
+	/** The tiles turn away and only peek from time to time */
+	Shy,
+	Count UMETA(Hidden)
 };
 
 /**
@@ -54,12 +73,24 @@ public:
 	void SetState(EGlyphTileState NewState);
 	EGlyphTileState GetState() const { return State; }
 
+	/** Changes how the tile behaves (server only) */
+	void SetTwist(EGlyphTwist NewTwist);
+
+	/** Where the tile lives. It slides there when it changes (server only) */
+	void SetHome(const FVector& NewHome);
+	FVector GetHome() const { return Home; }
+
 	/** Broadcast on the server when a player presses the tile */
 	FOnGlyphTilePressed OnPressed;
 
 protected:
 
 	virtual void BeginPlay() override;
+
+	void UpdateGlow(float DeltaSeconds);
+
+	/** Moves the tile, on every machine. Always on the wall, or close to it */
+	void UpdateMotion(float DeltaSeconds);
 
 	/** Flash and sound when the tile becomes right or wrong */
 	void PlayFeedback();
@@ -85,7 +116,25 @@ protected:
 	UPROPERTY(ReplicatedUsing=RefreshVisuals)
 	EGlyphTileState State = EGlyphTileState::Normal;
 
+	UPROPERTY(Replicated)
+	EGlyphTwist Twist = EGlyphTwist::None;
+
+	/** In world space */
+	UPROPERTY(Replicated)
+	FVector_NetQuantize10 Home;
+
+	UPROPERTY(Replicated)
+	float HomeYaw = 0.0f;
+
 private:
+
+	/** Motion, on this machine */
+	FQuat BaseRotation = FQuat::Identity;
+	FVector ShownHome = FVector::ZeroVector;
+	float ShownRoll = 0.0f;
+	float ShownYaw = 0.0f;
+	float MotionTime = 0.0f;
+	bool bPeeking = true;
 
 	/** Last state shown on this machine */
 	EGlyphTileState ShownState = EGlyphTileState::Normal;

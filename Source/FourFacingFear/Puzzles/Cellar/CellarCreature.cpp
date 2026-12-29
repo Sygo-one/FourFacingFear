@@ -4,12 +4,14 @@
 #include "CellarPuzzle.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Den/DenActor.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "FourFacingFearCharacter.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Horror/HouseAmbience.h"
 #include "Net/UnrealNetwork.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace FourFacingFearCreature
 {
@@ -32,6 +34,21 @@ namespace FourFacingFearCreature
 	constexpr float CatchRest = 10.0f;
 
 	constexpr double StepLength = 105.0;
+
+	/** Time spent chasing before it trips */
+	constexpr float MinTimeToTrip = 4.0f;
+	constexpr float MaxTimeToTrip = 13.0f;
+	constexpr float TripDuration = 2.4f;
+
+	/** Rooms that it accepts to cross rather than breaking a gate */
+	constexpr int32 MaxDetour = 1;
+
+	/** Between the middle of a room and the place where it breaks a gate */
+	constexpr double GateDistance = 185.0;
+	constexpr float BreakDuration = 4.2f;
+	constexpr float BreakDurationPerLever = 0.5f;
+	constexpr float FirstHit = 0.5f;
+	constexpr float HitInterval = 0.9f;
 }
 
 ACellarCreature::ACellarCreature()
@@ -57,6 +74,17 @@ ACellarCreature::ACellarCreature()
 	LeftArm = AddPart(TEXT("LeftArm"), Figure, FVector(-4.0, -20.5, 149.0));
 	RightArm = AddPart(TEXT("RightArm"), Figure, FVector(-4.0, 20.5, 149.0));
 	RightArm->SetRelativeScale3D(FVector(1.0, -1.0, 1.0));
+
+	// Party hat, a bit on the side
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	HatParts.Add(AddPart(TEXT("HatCone"), Head, FVector(-2.0, 3.0, 23.0)));
+	HatParts[0]->SetStaticMesh(ConeMesh.Object);
+	HatParts[0]->SetRelativeScale3D(FVector(0.15, 0.15, 0.26));
+	HatParts[0]->SetRelativeRotation(FRotator(8.0, 0.0, 14.0));
+	HatParts.Add(AddPart(TEXT("HatPompom"), Head, FVector(-3.8, 6.1, 35.5)));
+	HatParts[1]->SetStaticMesh(SphereMesh.Object);
+	HatParts[1]->SetRelativeScale3D(FVector(0.055));
 
 	// Barely enough to guess its face in the dark
 	FaceLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("FaceLight"));
@@ -85,6 +113,8 @@ void ACellarCreature::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(ACellarCreature, NetLocation);
 	DOREPLIFETIME(ACellarCreature, NetYaw);
 	DOREPLIFETIME(ACellarCreature, bChasing);
+	DOREPLIFETIME(ACellarCreature, Act);
+	DOREPLIFETIME(ACellarCreature, GateToBreak);
 }
 
 void ACellarCreature::SetCellar(ACellarPuzzle* NewCellar)
@@ -103,8 +133,12 @@ void ACellarCreature::BeginPlay()
 		Arm->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Monster/SM_MonsterArm.SM_MonsterArm")));
 	}
 
+	HatParts[0]->SetMaterial(0, ADenActor::LoadMaterial(TEXT("ChipRed")));
+	HatParts[1]->SetMaterial(0, ADenActor::LoadMaterial(TEXT("White")));
+
 	if (HasAuthority())
 	{
+		TimeToTrip = FMath::FRandRange(FourFacingFearCreature::MinTimeToTrip, FourFacingFearCreature::MaxTimeToTrip);
 		Rest(FourFacingFearCreature::FirstRest);
 	}
 }
@@ -126,6 +160,7 @@ void ACellarCreature::Rest(float Duration)
 	RestTime = Duration;
 	Target = nullptr;
 	bChasing = false;
+	SetAct(ECreatureAct::None, 0.0f);
 	SetActorHiddenInGame(true);
 }
 
@@ -176,6 +211,45 @@ void ACellarCreature::HearNoise(const FIntPoint& Cell)
 	PauseTime = 0.0f;
 }
 
+bool ACellarCreature::Dance(float Duration)
+{
+	if (RestTime > 0.0f)
+	{
+		return false;
+	}
+
+	Target = nullptr;
+	if (bChasing)
+	{
+		bChasing = false;
+		OnRep_Chasing();
+	}
+	SetAct(ECreatureAct::Dance, Duration);
+	return true;
+}
+
+void ACellarCreature::SetAct(ECreatureAct NewAct, float Duration)
+{
+	ActTime = Duration;
+	if (Act != NewAct)
+	{
+		Act = NewAct;
+		OnRep_Act();
+		ForceNetUpdate();
+	}
+}
+
+void ACellarCreature::OnRep_Act()
+{
+	ActAge = 0.0f;
+	NumHits = 0;
+	if (Act == ECreatureAct::Trip && HasActorBegunPlay())
+	{
+		AHouseAmbience::PlayWorldSound(this, TEXT("S_SlideDown"), GetActorLocation());
+		AHouseAmbience::PlayWorldSound(this, TEXT("S_Splat"), GetActorLocation());
+	}
+}
+
 void ACellarCreature::UpdateBrain(float DeltaSeconds)
 {
 	using namespace FourFacingFearCreature;
@@ -194,6 +268,25 @@ void ACellarCreature::UpdateBrain(float DeltaSeconds)
 		return;
 	}
 
+	// Harmless until it is done
+	if (Act != ECreatureAct::None)
+	{
+		ActTime -= DeltaSeconds;
+
+		// The guides may open the gate in front of it
+		const bool bBreaking = Act == ECreatureAct::Break;
+		const bool bStillClosed = bBreaking && Cellar->GetClosedGates().Contains(GateToBreak);
+		if (ActTime > 0.0f && (!bBreaking || bStillClosed))
+		{
+			return;
+		}
+		if (bStillClosed)
+		{
+			Cellar->BreakGate(GateToBreak, BreakStep);
+		}
+		SetAct(ECreatureAct::None, 0.0f);
+	}
+
 	FIntPoint Cell;
 	if (!Cellar->FindCell(LocalLocation, Cell))
 	{
@@ -205,6 +298,17 @@ void ACellarCreature::UpdateBrain(float DeltaSeconds)
 	const TArray<int32> Distances = Cellar->GetGrid().GetDistances(Cell, [this](const FIntPoint& From, const FIntPoint& Step) { return Cellar->CanCreaturePass(From, Step); });
 	UpdateTarget(DeltaSeconds, Cell, Distances, Explorers);
 
+	if (bChasing)
+	{
+		TimeToTrip -= DeltaSeconds;
+		if (TimeToTrip <= 0.0f)
+		{
+			TimeToTrip = FMath::FRandRange(MinTimeToTrip, MaxTimeToTrip);
+			SetAct(ECreatureAct::Trip, TripDuration);
+			return;
+		}
+	}
+
 	// Gets faster with each lever
 	const int32 NumPulled = Cellar->GetNumPulled();
 	const AFourFacingFearCharacter* Player = Target.Get();
@@ -213,8 +317,15 @@ void ACellarCreature::UpdateBrain(float DeltaSeconds)
 	FIntPoint TargetCell;
 	if (Player && FindCellOf(Player, TargetCell) && Distances[Cellar->GetGrid().GetIndex(TargetCell)] >= 0)
 	{
-		const FVector Destination = TargetCell == Cell ? GetLocalLocation(Player) : GetWaypoint(Cell, TargetCell);
-		MoveTowards(Destination, PlayerSpeed * (ChaseSpeed + ChaseSpeedPerLever * NumPulled), DeltaSeconds);
+		const float Speed = PlayerSpeed * (ChaseSpeed + ChaseSpeedPerLever * NumPulled);
+		if (TargetCell == Cell)
+		{
+			MoveTowards(GetLocalLocation(Player), Speed, DeltaSeconds);
+		}
+		else
+		{
+			TravelTo(Cell, TargetCell, Speed, DeltaSeconds);
+		}
 	}
 	else
 	{
@@ -227,7 +338,15 @@ void ACellarCreature::UpdateBrain(float DeltaSeconds)
 		if (Cell != Goal || FVector::Dist2D(LocalLocation, Center) > 20.0)
 		{
 			const bool bReachable = Distances[Cellar->GetGrid().GetIndex(Goal)] >= 0;
-			MoveTowards(Cell == Goal || !bReachable ? Center : GetWaypoint(Cell, Goal), DefaultPlayerSpeed * (WanderSpeed + WanderSpeedPerLever * NumPulled), DeltaSeconds);
+			const float Speed = DefaultPlayerSpeed * (WanderSpeed + WanderSpeedPerLever * NumPulled);
+			if (Cell == Goal || !bReachable)
+			{
+				MoveTowards(Center, Speed, DeltaSeconds);
+			}
+			else
+			{
+				TravelTo(Cell, Goal, Speed, DeltaSeconds);
+			}
 			PauseTime = FMath::FRandRange(1.0f, 2.5f);
 		}
 		else
@@ -318,31 +437,50 @@ void ACellarCreature::PickGoal(const TArray<AFourFacingFearCharacter*>& Explorer
 	PauseTime = 1.0f;
 }
 
-FVector ACellarCreature::GetWaypoint(const FIntPoint& Cell, const FIntPoint& Destination) const
+void ACellarCreature::TravelTo(const FIntPoint& Cell, const FIntPoint& Destination, float Speed, float DeltaSeconds)
 {
-	const FMazeGrid& Grid = Cellar->GetGrid();
-	const TArray<int32> Distances = Grid.GetDistances(Destination, [this](const FIntPoint& From, const FIntPoint& Step) { return Cellar->CanCreaturePass(From, Step); });
+	using namespace FourFacingFearCreature;
 
-	const FVector Center = ACellarPuzzle::GetCellCenter(Cell);
+	const FMazeGrid& Grid = Cellar->GetGrid();
+	const TArray<int32> Direct = Grid.GetDistances(Destination, [this](const FIntPoint& From, const FIntPoint& Step) { return Cellar->CanCreaturePass(From, Step); });
+	const TArray<int32> Around = Grid.GetDistances(Destination, [this](const FIntPoint& From, const FIntPoint& Step) { return Cellar->CanCreaturePass(From, Step) && !Cellar->IsGateClosed(From, Step); });
+
+	const int32 Index = Grid.GetIndex(Cell);
+	const bool bGoAround = Around[Index] >= 0 && Around[Index] <= Direct[Index] + MaxDetour;
+	const TArray<int32>& Distances = bGoAround ? Around : Direct;
+
 	int32 BestDistance = MAX_int32;
-	FVector Direction = FVector::ZeroVector;
+	FIntPoint BestStep = FIntPoint::ZeroValue;
 	for (const FIntPoint& Step : FMazeGrid::Steps)
 	{
-		if (Cellar->CanCreaturePass(Cell, Step))
+		if (Cellar->CanCreaturePass(Cell, Step) && !(bGoAround && Cellar->IsGateClosed(Cell, Step)))
 		{
 			const int32 Distance = Distances[Grid.GetIndex(Cell + Step)];
 			if (Distance >= 0 && Distance < BestDistance)
 			{
 				BestDistance = Distance;
-				Direction = FVector(Step.X, Step.Y, 0.0);
+				BestStep = Step;
 			}
 		}
 	}
 
 	// In front of the passage first, so that it does not go through the wall
+	const FVector Center = ACellarPuzzle::GetCellCenter(Cell);
+	const FVector Direction(BestStep.X, BestStep.Y, 0.0);
 	const FVector Offset = LocalLocation - Center;
 	const double Sideways = (Offset - Direction * (Offset | Direction)).Size2D();
-	return Center + Direction * (Sideways > 40.0 ? 150.0 : ACellarPuzzle::CellSize * 0.5 + 40.0);
+	const bool bBlocked = Cellar->IsGateClosed(Cell, BestStep);
+	const double Along = Sideways > 40.0 ? 150.0 : (bBlocked ? GateDistance : ACellarPuzzle::CellSize * 0.5 + 40.0);
+	const FVector Waypoint = Center + Direction * Along;
+	MoveTowards(Waypoint, Speed, DeltaSeconds);
+
+	if (bBlocked && Sideways <= 40.0 && FVector::Dist2D(LocalLocation, Waypoint) < 5.0)
+	{
+		NetYaw = static_cast<float>(Cellar->GetActorTransform().TransformVectorNoScale(Direction).Rotation().Yaw);
+		GateToBreak = Grid.GetGate(Cell, BestStep);
+		BreakStep = BestStep;
+		SetAct(ECreatureAct::Break, BreakDuration - BreakDurationPerLever * Cellar->GetNumPulled());
+	}
 }
 
 void ACellarCreature::MoveTowards(const FVector& Destination, float Speed, float DeltaSeconds)
@@ -369,7 +507,7 @@ bool ACellarCreature::TryCatch(const FIntPoint& Cell, const TArray<AFourFacingFe
 
 		// Never through a wall or a gate
 		const FIntPoint Step = PlayerCell - Cell;
-		if (PlayerCell == Cell || (FMath::Abs(Step.X) + FMath::Abs(Step.Y) == 1 && Cellar->CanCreaturePass(Cell, Step)))
+		if (PlayerCell == Cell || (FMath::Abs(Step.X) + FMath::Abs(Step.Y) == 1 && Cellar->CanCreaturePass(Cell, Step) && !Cellar->IsGateClosed(Cell, Step)))
 		{
 			Rest(FourFacingFearCreature::CatchRest);
 			ForceNetUpdate();
@@ -421,9 +559,29 @@ void ACellarCreature::UpdateSounds(float DeltaSeconds, double Movement)
 	{
 		WalkedDistance = 0.0;
 		AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(TEXT("S_CreatureStep")), GetActorLocation(), bChasing ? 1.0f : 0.75f, FMath::FRandRange(0.9f, 1.1f));
+
+		// The shoes are brand new
+		AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(TEXT("S_Squeak")), GetActorLocation(), 0.4f, FMath::FRandRange(0.75f, 1.3f));
 	}
 
-	TimeToNextGrowl -= DeltaSeconds;
+	// One polite knock, then the forehead
+	ActAge += DeltaSeconds;
+	if (Act == ECreatureAct::Break && ActAge >= FourFacingFearCreature::FirstHit + FourFacingFearCreature::HitInterval * NumHits)
+	{
+		const FVector Front = GetActorLocation() + GetActorForwardVector() * 60.0 + FVector(0.0, 0.0, 140.0);
+		if (NumHits == 0)
+		{
+			AHouseAmbience::PlayWorldSound(this, TEXT("S_Knock"), Front);
+		}
+		else
+		{
+			AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(TEXT("S_ArmSlam")), Front, 1.0f, FMath::FRandRange(1.1f, 1.3f));
+			AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(TEXT("S_ArmBlock")), Front, 1.0f, 0.7f);
+		}
+		++NumHits;
+	}
+
+	TimeToNextGrowl -= Act == ECreatureAct::None ? DeltaSeconds : 0.0f;
 	if (TimeToNextGrowl <= 0.0f)
 	{
 		TimeToNextGrowl = FMath::FRandRange(8.0f, 16.0f);
@@ -447,6 +605,46 @@ void ACellarCreature::UpdatePose(float DeltaSeconds)
 
 	// Limps: one side goes down at each step
 	const float Stride = static_cast<float>(WalkedDistance / FourFacingFearCreature::StepLength) * UE_PI;
+	DanceWeight = FMath::FInterpTo(DanceWeight, Act == ECreatureAct::Dance ? 1.0f : 0.0f, DeltaSeconds, 6.0f);
+	TripWeight = FMath::FInterpTo(TripWeight, Act == ECreatureAct::Trip ? 1.0f : 0.0f, DeltaSeconds, Act == ECreatureAct::Trip ? 11.0f : 4.0f);
+
+	// On the beat of S_Party
+	const float Beat = GetWorld()->GetTimeSeconds() * UE_PI / 0.215f;
+	if (Act == ECreatureAct::Dance || DanceWeight > 0.02f)
+	{
+		Figure->SetRelativeLocation(FVector(0.0, 14.0f * FMath::Sin(Beat * 0.5f), 9.0f * FMath::Abs(FMath::Sin(Beat * 0.5f))) * DanceWeight);
+		Figure->SetRelativeRotation(FRotator(0.0f, FMath::Fmod(Beat * 28.0f, 360.0f), 13.0f * FMath::Sin(Beat * 0.5f)) * DanceWeight);
+		Neck->SetRelativeRotation(FRotator(20.0f * FMath::Sin(Beat), 0.0f, 16.0f * FMath::Sin(Beat * 0.5f)) * DanceWeight);
+		LeftArm->SetRelativeRotation(FRotator(FMath::Lerp(-72.0f, 55.0f + 40.0f * FMath::Sin(Beat * 0.5f), DanceWeight), -20.0f, 0.0f));
+		RightArm->SetRelativeRotation(FRotator(FMath::Lerp(-72.0f, 55.0f - 40.0f * FMath::Sin(Beat * 0.5f), DanceWeight), 20.0f, 0.0f));
+		return;
+	}
+	if (TripWeight > 0.02f)
+	{
+		// Flat on its face, with the arms still trying
+		const float Struggle = FMath::Sin(GetWorld()->GetTimeSeconds() * 17.0f) * TripWeight;
+		Figure->SetRelativeLocation(FVector(-55.0, 0.0, 16.0) * TripWeight);
+		Figure->SetRelativeRotation(FRotator(-86.0f * TripWeight, 0.0f, 3.0f * Struggle));
+		Neck->SetRelativeRotation(FRotator(35.0f * TripWeight, 12.0f * Struggle, 0.0f));
+		LeftArm->SetRelativeRotation(FRotator(FMath::Lerp(12.0f, 75.0f, TripWeight) + 20.0f * Struggle, -25.0f * TripWeight, 0.0f));
+		RightArm->SetRelativeRotation(FRotator(FMath::Lerp(12.0f, 75.0f, TripWeight) - 20.0f * Struggle, 25.0f * TripWeight, 0.0f));
+		return;
+	}
+
+	if (Act == ECreatureAct::Break)
+	{
+		// Leans back, then hits the bars with its forehead. Hands on the bars
+		const float Phase = FMath::Frac((ActAge - FourFacingFearCreature::FirstHit) / FourFacingFearCreature::HitInterval + 1.0f);
+		const float Swing = Phase < 0.2f ? 1.0f - Phase / 0.2f : -FMath::Sin((Phase - 0.2f) / 0.8f * UE_PI) * 0.6f;
+		const float Strength = NumHits <= 1 && ActAge < FourFacingFearCreature::FirstHit + 0.3f ? 0.2f : 1.0f;
+		Figure->SetRelativeLocation(FVector(10.0f * Swing * Strength, 0.0f, 0.0f));
+		Figure->SetRelativeRotation(FRotator(-16.0f * Swing * Strength, 0.0f, 0.0f));
+		Neck->SetRelativeRotation(FRotator(-30.0f * Swing * Strength, 0.0f, 10.0f));
+		LeftArm->SetRelativeRotation(FRotator(8.0f + 10.0f * Swing, 6.0f, 0.0f));
+		RightArm->SetRelativeRotation(FRotator(8.0f + 10.0f * Swing, -6.0f, 0.0f));
+		return;
+	}
+
 	Figure->SetRelativeLocation(FVector(0.0, 0.0, -5.0f * FMath::Sin(Stride)));
 	Figure->SetRelativeRotation(FMath::RInterpTo(Figure->GetRelativeRotation(), FRotator(-4.0f - 14.0f * ChaseWeight, 0.0f, 5.0f * FMath::Sin(Stride)), DeltaSeconds, 12.0f));
 	Neck->SetRelativeRotation(FMath::RInterpTo(Neck->GetRelativeRotation(), HeadJerk + FRotator(10.0f * ChaseWeight, 0.0f, 12.0f), DeltaSeconds, 22.0f));

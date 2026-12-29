@@ -7,8 +7,11 @@
 #include "GlyphPanel.generated.h"
 
 class AGlyphTile;
+class UAudioComponent;
 class USceneComponent;
+class USoundAttenuation;
 class UTextRenderComponent;
+enum class EGlyphTwist : uint8;
 
 /**
  *  Wall panel of the glyph puzzle: a grid of keys, with a row of displays above it.
@@ -46,6 +49,20 @@ public:
 	/** Turns a display green, so that the player describing it knows it was found (server only) */
 	void SetDisplayCorrect(int32 Index);
 
+	/** Changes how the tiles behave (server only) */
+	void SetTwists(EGlyphTwist DisplayTwist, EGlyphTwist KeyTwist);
+
+	/** Every key goes to the place of another one (server only) */
+	void ShuffleKeys();
+
+	/** Heard by the players around the panel */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlaySound(const FString& SoundName, float Volume);
+
+	/** Music of the musical chairs */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastSetMusic(bool bPlaying);
+
 	/** Text above the panel (server only) */
 	void SetProgressText(const FString& NewText);
 
@@ -68,6 +85,12 @@ protected:
 	FString ProgressText;
 
 private:
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> Music;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundAttenuation> MusicAttenuation;
 
 	/** Only filled on the server */
 	UPROPERTY(Transient)

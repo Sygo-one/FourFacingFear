@@ -21,20 +21,61 @@
 
 namespace FourFacingFearCellar
 {
+	/** What happens when an object is used, on top of its sound and its line */
+	enum class EObjectEffect : uint8
+	{
+		None,
+
+		/** The creature comes to see */
+		Noise,
+		Spin,
+		Launch,
+		Teleport,
+
+		/** The creature cannot help it */
+		Dance
+	};
+
 	/** SM_Cellar followed by the first name. The second one is on the map */
 	struct FLandmark
 	{
 		const TCHAR* Mesh;
 		const TCHAR* Name;
+		const TCHAR* Prompt;
+		const TCHAR* Sound;
+		EObjectEffect Effect;
+		const TCHAR* Lines[2];
 	};
 	const FLandmark Landmarks[] = {
-		{ TEXT("Clock"), TEXT("CLOCK") }, { TEXT("Piano"), TEXT("PIANO") }, { TEXT("Bathtub"), TEXT("BATHTUB") },
-		{ TEXT("Wheelchair"), TEXT("WHEELCHAIR") }, { TEXT("Crib"), TEXT("CRIB") }, { TEXT("Mirror"), TEXT("MIRROR") },
-		{ TEXT("Coffin"), TEXT("COFFIN") }, { TEXT("Barrels"), TEXT("BARRELS") }, { TEXT("Washer"), TEXT("WASHER") },
-		{ TEXT("Wardrobe"), TEXT("WARDROBE") }, { TEXT("Cage"), TEXT("CAGE") }, { TEXT("Fridge"), TEXT("FRIDGE") },
-		{ TEXT("Gramophone"), TEXT("GRAMOPHONE") }, { TEXT("Boiler"), TEXT("BOILER") }, { TEXT("Candles"), TEXT("CANDLES") },
-		{ TEXT("Dummy"), TEXT("DUMMY") }, { TEXT("TV"), TEXT("TV") }, { TEXT("Well"), TEXT("WELL") }, { TEXT("Bed"), TEXT("BED") }
+		{ TEXT("Clock"), TEXT("CLOCK"), TEXT("Ask what time it is"), TEXT("S_Cuckoo"), EObjectEffect::Noise, { TEXT("CLOCK: Midnight. It is always midnight."), TEXT("CLOCK: Time to run.") } },
+		{ TEXT("Piano"), TEXT("PIANO"), TEXT("Play something"), TEXT("S_BadPiano"), EObjectEffect::Noise, { TEXT("A masterpiece. Sadly, IT heard it."), TEXT("IT hates jazz. IT is coming.") } },
+		{ TEXT("Bathtub"), TEXT("BATHTUB"), TEXT("Look for the plug"), TEXT("S_Duck"), EObjectEffect::None, { TEXT("A rubber duck. It judges you."), TEXT("The duck was here before the house.") } },
+		{ TEXT("Wheelchair"), TEXT("WHEELCHAIR"), TEXT("Spin it"), TEXT("S_SlideUp"), EObjectEffect::Spin, { TEXT("WHEEEEE!"), TEXT("World record!") } },
+		{ TEXT("Crib"), TEXT("CRIB"), TEXT("Rock the crib"), TEXT("S_BabyCry"), EObjectEffect::Noise, { TEXT("BABY: One more hour, please."), TEXT("BABY: You woke me up. I am telling IT.") } },
+		{ TEXT("Mirror"), TEXT("MIRROR"), TEXT("Look at yourself"), TEXT("S_LaughTrack"), EObjectEffect::None, { TEXT("MIRROR: Are you really going out like that?"), TEXT("MIRROR: I have seen worse. Once.") } },
+		{ TEXT("Coffin"), TEXT("COFFIN"), TEXT("Knock"), TEXT("S_Knock"), EObjectEffect::None, { TEXT("COFFIN: OCCUPIED!"), TEXT("COFFIN: Two minutes, I am getting dressed.") } },
+		{ TEXT("Barrels"), TEXT("BARRELS"), TEXT("Taste it"), TEXT("S_Burp"), EObjectEffect::None, { TEXT("Vintage 1742. Notes of foot."), TEXT("This was not wine.") } },
+		{ TEXT("Washer"), TEXT("WASHER"), TEXT("Start it"), TEXT("S_Boing"), EObjectEffect::Noise, { TEXT("It ate your left sock. IT heard that."), TEXT("Spin cycle! Very loud spin cycle!") } },
+		{ TEXT("Wardrobe"), TEXT("WARDROBE"), TEXT("Hide inside"), TEXT("S_Pop"), EObjectEffect::Teleport, { TEXT("Wait. This is not the same room."), TEXT("You came out of somewhere else.") } },
+		{ TEXT("Cage"), TEXT("CAGE"), TEXT("Say hello"), TEXT("S_Cluck"), EObjectEffect::None, { TEXT("CHICKEN: What are YOU looking at?"), TEXT("CHICKEN: I am not locked in. You are.") } },
+		{ TEXT("Fridge"), TEXT("FRIDGE"), TEXT("Have a snack"), TEXT("S_Burp"), EObjectEffect::None, { TEXT("The cheese says hello."), TEXT("That yogurt expired before you were born.") } },
+		{ TEXT("Gramophone"), TEXT("GRAMOPHONE"), TEXT("Play the record"), TEXT("S_Pop"), EObjectEffect::Dance, { TEXT("IT LOVES THIS SONG!"), TEXT("PARTY TIME!") } },
+		{ TEXT("Boiler"), TEXT("BOILER"), TEXT("Kick it"), TEXT("S_Steam"), EObjectEffect::Noise, { TEXT("BOILER: TOOOT! Everybody heard that."), TEXT("It kicks back. Loudly.") } },
+		{ TEXT("Candles"), TEXT("CANDLES"), TEXT("Blow"), TEXT("S_Raspberry"), EObjectEffect::None, { TEXT("That was not a blow."), TEXT("Happy birthday! Nobody knows whose.") } },
+		{ TEXT("Dummy"), TEXT("DUMMY"), TEXT("Shake its hand"), TEXT("S_Honk"), EObjectEffect::None, { TEXT("DUMMY: Finally, someone with manners."), TEXT("DUMMY: Your hand is wet.") } },
+		{ TEXT("TV"), TEXT("TV"), TEXT("Change the channel"), TEXT("S_LaughTrack"), EObjectEffect::None, { TEXT("TV: And our big winner is... not you!"), TEXT("TV: Next: a documentary about your death.") } },
+		{ TEXT("Well"), TEXT("WELL"), TEXT("Shout in the well"), TEXT("S_SlideDown"), EObjectEffect::None, { TEXT("WELL: ...no."), TEXT("WELL: Stop shouting, I live here.") } },
+		{ TEXT("Bed"), TEXT("BED"), TEXT("Jump on it"), TEXT("S_Boing"), EObjectEffect::Launch, { TEXT("BOING!"), TEXT("Mind the ceiling!") } },
 	};
+
+	/** How long an object shakes, and time before it can be used again, in seconds */
+	constexpr float ShakeDuration = 1.1f;
+	constexpr float ObjectCooldown = 4.0f;
+
+	/** The creature dances for the first duration, and the gramophones stay silent for the second one */
+	constexpr float DanceDuration = 10.0f;
+	constexpr double DanceCooldown = 45.0;
+
 	constexpr int32 NumLandmarks = UE_ARRAY_COUNT(Landmarks);
 
 	constexpr int32 NumLoops = 10;
@@ -66,6 +107,8 @@ ACellarPuzzle::ACellarPuzzle()
 	ClosedGates.Init(INDEX_NONE, MaxClosedGates);
 	ShownGates.Init(INDEX_NONE, MaxClosedGates);
 	GateTimes.Init(0.0f, MaxClosedGates);
+	FallAges.Init(-1.0f, MaxClosedGates);
+	FallAngles.Init(0.0, MaxClosedGates);
 }
 
 void ACellarPuzzle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -355,11 +398,13 @@ void ACellarPuzzle::BuildMaze()
 			(bCorridor || Grid.IsPassage(Cell, Step) ? Arches : Walls)->AddInstance(WallTransform);
 		}
 
+		ObjectMeshes.Add(nullptr);
+		ObjectAges.Add(100.0f);
 		if (Landmarks[Index] != INDEX_NONE)
 		{
 			// Against the wall, turned towards the middle of the room
 			const FVector Side = FourFacingFearCellar::GetCornerSide(Corners[Index]);
-			AddMesh(FourFacingFearCellar::Landmarks[Landmarks[Index]].Mesh, Center + Side * FVector(168.0, 160.0, 0.0), Side.X > 0.0 ? 180.0 : 0.0);
+			ObjectMeshes[Index] = AddMesh(FourFacingFearCellar::Landmarks[Landmarks[Index]].Mesh, Center + Side * FVector(168.0, 160.0, 0.0), Side.X > 0.0 ? 180.0 : 0.0);
 		}
 	}
 
@@ -403,6 +448,17 @@ void ACellarPuzzle::SpawnSpots()
 		AInteractiveSpot* Spot = AInteractiveSpot::SpawnOn(this, Location, FVector(90.0, 60.0, 70.0), TEXT("Pull the lever"));
 		Spot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleLeverUsed);
 		LeverSpots.Add(Spot);
+	}
+
+	for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
+	{
+		if (Landmarks[Index] != INDEX_NONE)
+		{
+			const FVector Location = ObjectMeshes[Index]->GetRelativeLocation() + FVector(0.0, 0.0, 85.0);
+			AInteractiveSpot* Spot = AInteractiveSpot::SpawnOn(this, Location, FVector(110.0, 135.0, 170.0), FourFacingFearCellar::Landmarks[Landmarks[Index]].Prompt);
+			Spot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleObjectUsed);
+			ObjectSpots.Add(Index, Spot);
+		}
 	}
 
 	for (int32 Gate = 0; Gate < Grid.GetNumGates(); ++Gate)
@@ -470,7 +526,50 @@ void ACellarPuzzle::CatchPlayer(AFourFacingFearCharacter* Player)
 
 bool ACellarPuzzle::CanCreaturePass(const FIntPoint& Cell, const FIntPoint& Step) const
 {
-	return Grid.IsPassage(Cell, Step) && Cell != GetEntrance() && Cell + Step != GetEntrance() && !ClosedGates.Contains(Grid.GetGate(Cell, Step));
+	return Grid.IsPassage(Cell, Step) && Cell != GetEntrance() && Cell + Step != GetEntrance();
+}
+
+bool ACellarPuzzle::IsGateClosed(const FIntPoint& Cell, const FIntPoint& Step) const
+{
+	return ClosedGates.Contains(Grid.GetGate(Cell, Step));
+}
+
+void ACellarPuzzle::BreakGate(int32 Gate, const FIntPoint& Step)
+{
+	const int32 Slot = ClosedGates.IndexOfByKey(Gate);
+	if (Slot == INDEX_NONE)
+	{
+		return;
+	}
+
+	ClosedGates[Slot] = INDEX_NONE;
+	BrokenGates.Add(Gate, RepairDuration);
+	RefreshGatePrompts();
+
+	const FVector GateAxis = GetGateTransform(Gate).TransformVectorNoScale(FVector::RightVector);
+	MulticastBreakGate(Slot, Gate, (GateAxis | FVector(Step.X, Step.Y, 0.0)) > 0.0);
+	ForceNetUpdate();
+}
+
+void ACellarPuzzle::MulticastBreakGate_Implementation(int32 Slot, int32 Gate, bool bForwards)
+{
+	if (!bBuilt || !GateMeshes.IsValidIndex(Slot))
+	{
+		return;
+	}
+
+	// The gate may already be going up on this machine
+	const FTransform Transform = GetGateTransform(Gate);
+	ShownGates[Slot] = Gate;
+	FallAges[Slot] = 0.0f;
+	FallAngles[Slot] = bForwards ? 88.0 : -88.0;
+	GateMeshes[Slot]->SetRelativeLocationAndRotation(Transform.GetLocation(), Transform.GetRotation());
+	GateMeshes[Slot]->SetVisibility(true);
+	GateMeshes[Slot]->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	const FVector Location = GetActorTransform().TransformPosition(Transform.GetLocation() + FVector(0.0, 0.0, 100.0));
+	AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(TEXT("S_Gate")), Location, 1.0f, 0.75f);
+	AHouseAmbience::PlayWorldSound(this, TEXT("S_ArmSlam"), Location);
 }
 
 void ACellarPuzzle::ShowMessage(const FString& Text, const FLinearColor& Color) const
@@ -546,11 +645,146 @@ void ACellarPuzzle::OnRep_PulledLevers(uint8 OldLevers)
 	}
 }
 
+void ACellarPuzzle::HandleObjectUsed(AInteractiveSpot* Spot, APawn* Player)
+{
+	using namespace FourFacingFearCellar;
+
+	const TObjectPtr<AInteractiveSpot> SpotPtr = Spot;
+	const int32* IndexPtr = ObjectSpots.FindKey(SpotPtr);
+	AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(Player);
+	if (!IndexPtr || !Character || ObjectAges[*IndexPtr] < ObjectCooldown)
+	{
+		return;
+	}
+
+	const FIntPoint Cell = Grid.GetCell(*IndexPtr);
+	const EObjectEffect Effect = FourFacingFearCellar::Landmarks[Landmarks[*IndexPtr]].Effect;
+	if (Effect == EObjectEffect::Dance)
+	{
+		const double Time = GetWorld()->GetTimeSeconds();
+		if (Time < NextDanceTime)
+		{
+			if (AFourFacingFearPlayerController* PlayerController = Character->GetController<AFourFacingFearPlayerController>())
+			{
+				PlayerController->ClientShowMessage(TEXT("THE RECORD NEEDS SOME REST."), FLinearColor(1.0f, 0.8f, 0.45f));
+			}
+			return;
+		}
+		NextDanceTime = Time + DanceCooldown;
+	}
+
+	MulticastUseObject(*IndexPtr, FMath::RandBool(), Player);
+
+	switch (Effect)
+	{
+	case EObjectEffect::Noise:
+		if (Creature)
+		{
+			Creature->HearNoise(Cell);
+		}
+		break;
+	case EObjectEffect::Teleport:
+		Teleport(Character, Cell);
+		break;
+	case EObjectEffect::Dance:
+		if (Creature && Creature->Dance(DanceDuration))
+		{
+			ShowMessage(TEXT("IT IS DANCING! GO, GO, GO!"), FLinearColor(1.0f, 0.5f, 0.9f));
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void ACellarPuzzle::Teleport(AFourFacingFearCharacter* Player, const FIntPoint& From) const
+{
+	// The other wardrobe if there is one, or anywhere
+	TArray<int32> Choices;
+	for (int32 Index = 0; Index < Landmarks.Num(); ++Index)
+	{
+		if (Grid.GetCell(Index) != From && Landmarks[Index] == Landmarks[Grid.GetIndex(From)])
+		{
+			Choices.Add(Index);
+		}
+	}
+	while (Choices.IsEmpty())
+	{
+		const int32 Index = FMath::RandHelper(Grid.GetNumCells());
+		if (Grid.GetCell(Index) != From && Grid.GetCell(Index) != GetEntrance())
+		{
+			Choices.Add(Index);
+		}
+	}
+
+	const FVector Destination = GetCellCenter(Grid.GetCell(Choices[0])) + FVector(0.0, 0.0, 100.0);
+	Player->TeleportTo(GetActorTransform().TransformPosition(Destination), Player->GetActorRotation(), false, true);
+}
+
+void ACellarPuzzle::MulticastUseObject_Implementation(int32 CellIndex, bool bSecondLine, APawn* Player)
+{
+	if (!bBuilt || !ObjectMeshes.IsValidIndex(CellIndex) || !ObjectMeshes[CellIndex])
+	{
+		return;
+	}
+
+	ObjectAges[CellIndex] = 0.0f;
+	const FourFacingFearCellar::FLandmark& Object = FourFacingFearCellar::Landmarks[Landmarks[CellIndex]];
+	const FVector Location = ObjectMeshes[CellIndex]->GetComponentLocation() + FVector(0.0, 0.0, 90.0);
+	AHouseAmbience::PlayWorldSound(this, Object.Sound, Location);
+	if (Object.Effect == FourFacingFearCellar::EObjectEffect::Dance)
+	{
+		AHouseAmbience::PlayWorldSound(this, TEXT("S_Party"), Location);
+	}
+
+	ACharacter* Character = Cast<ACharacter>(Player);
+	if (Character && Object.Effect == FourFacingFearCellar::EObjectEffect::Launch && (HasAuthority() || Character->IsLocallyControlled()))
+	{
+		Character->LaunchCharacter(FVector(0.0, 0.0, 620.0), false, true);
+	}
+
+	// Everyone in the room reads the line
+	AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetWorld()->GetFirstPlayerController());
+	const APawn* LocalPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+	if (LocalPawn && (LocalPawn == Player || FVector::Dist(LocalPawn->GetActorLocation(), Location) < 450.0))
+	{
+		PlayerController->ShowSubtitle(Object.Lines[bSecondLine ? 1 : 0]);
+	}
+}
+
+void ACellarPuzzle::UpdateObjects(float DeltaSeconds)
+{
+	using namespace FourFacingFearCellar;
+
+	for (int32 Index = 0; Index < ObjectMeshes.Num(); ++Index)
+	{
+		ObjectAges[Index] += DeltaSeconds;
+		if (!ObjectMeshes[Index] || ObjectAges[Index] > ShakeDuration + 0.2f)
+		{
+			continue;
+		}
+
+		// Squashed and stretched like in a cartoon
+		const float Strength = FMath::Max(0.0f, 1.0f - ObjectAges[Index] / ShakeDuration);
+		const float Wave = FMath::Sin(ObjectAges[Index] * 26.0f) * Strength;
+		const double BaseYaw = GetCornerSide(Corners[Index]).X > 0.0 ? 180.0 : 0.0;
+		const bool bSpin = FourFacingFearCellar::Landmarks[Landmarks[Index]].Effect == EObjectEffect::Spin;
+		const double SpinYaw = bSpin ? 1080.0 * (1.0 - FMath::Square(Strength)) : 0.0;
+		ObjectMeshes[Index]->SetRelativeRotation(FRotator(3.0 * Wave, BaseYaw + SpinYaw, 5.0 * Wave));
+		ObjectMeshes[Index]->SetRelativeScale3D(FVector(1.0 - 0.07 * Wave, 1.0 - 0.07 * Wave, 1.0 + 0.14 * Wave));
+	}
+}
+
 void ACellarPuzzle::HandleGateUsed(AInteractiveSpot* Spot, APawn* Player)
 {
 	const TObjectPtr<AInteractiveSpot> SpotPtr = Spot;
 	const int32* GatePtr = GateSpots.FindKey(SpotPtr);
 	if (!GatePtr)
+	{
+		return;
+	}
+
+	if (BrokenGates.Contains(*GatePtr))
 	{
 		return;
 	}
@@ -583,6 +817,16 @@ void ACellarPuzzle::HandleGateUsed(AInteractiveSpot* Spot, APawn* Player)
 
 void ACellarPuzzle::UpdateGateTimers(float DeltaSeconds)
 {
+	for (auto It = BrokenGates.CreateIterator(); It; ++It)
+	{
+		It.Value() -= DeltaSeconds;
+		if (It.Value() <= 0.0f)
+		{
+			It.RemoveCurrent();
+			RefreshGatePrompts();
+		}
+	}
+
 	for (int32 Index = 0; Index < MaxClosedGates; ++Index)
 	{
 		GateTimes[Index] -= DeltaSeconds;
@@ -599,7 +843,14 @@ void ACellarPuzzle::RefreshGatePrompts()
 {
 	for (const TPair<int32, TObjectPtr<AInteractiveSpot>>& Pair : GateSpots)
 	{
-		Pair.Value->SetPrompt(ClosedGates.Contains(Pair.Key) ? TEXT("Open this gate") : TEXT("Close this gate for 20 seconds"));
+		if (BrokenGates.Contains(Pair.Key))
+		{
+			Pair.Value->SetPrompt(TEXT("Broken. It needs some time"));
+		}
+		else
+		{
+			Pair.Value->SetPrompt(ClosedGates.Contains(Pair.Key) ? TEXT("Open this gate") : TEXT("Close this gate"));
+		}
 	}
 }
 
@@ -624,6 +875,7 @@ void ACellarPuzzle::OnRep_ClosedGates()
 		{
 			// Falls from above the passage
 			ShownGates[Index] = ClosedGates[Index];
+			FallAges[Index] = -1.0f;
 			const FTransform Transform = GetGateTransform(ShownGates[Index]);
 			GateMeshes[Index]->SetRelativeLocationAndRotation(Transform.GetLocation() + FVector(0.0, 0.0, FourFacingFearCellar::OpenHeight), Transform.GetRotation());
 			GateMeshes[Index]->SetVisibility(true);
@@ -643,10 +895,31 @@ void ACellarPuzzle::UpdateMovingParts(float DeltaSeconds)
 			continue;
 		}
 
+		if (FallAges[Index] >= 0.0f)
+		{
+			// Falls faster and faster, stays there for a moment, then goes away
+			FallAges[Index] += DeltaSeconds;
+			const FTransform Transform = GetGateTransform(ShownGates[Index]);
+			const double Angle = FallAngles[Index] * FMath::Square(FMath::Min(1.0, FallAges[Index] / 0.45));
+			GateMeshes[Index]->SetRelativeRotation(Transform.GetRotation() * FRotator(0.0, 0.0, Angle).Quaternion());
+			if (FallAges[Index] > 5.0f)
+			{
+				FallAges[Index] = -1.0f;
+				ShownGates[Index] = INDEX_NONE;
+				GateMeshes[Index]->SetVisibility(false);
+			}
+			continue;
+		}
+
 		const bool bClosed = ClosedGates[Index] == ShownGates[Index];
 		FVector Location = GateMeshes[Index]->GetRelativeLocation();
 		Location.Z = bClosed ? FMath::Max(0.0, Location.Z - Step) : FMath::Min(FourFacingFearCellar::OpenHeight, Location.Z + Step);
 		GateMeshes[Index]->SetRelativeLocation(Location);
+
+		// Rattles under the blows of the creature
+		const bool bRattles = Creature && Creature->GetGateToBreak() == ShownGates[Index];
+		const double Rattle = bRattles ? 2.0 * FMath::Sin(GetWorld()->GetTimeSeconds() * 45.0) : 0.0;
+		GateMeshes[Index]->SetRelativeRotation(GetGateTransform(ShownGates[Index]).GetRotation() * FRotator(0.0, 0.0, Rattle).Quaternion());
 
 		if (!bClosed && Location.Z >= FourFacingFearCellar::OpenHeight)
 		{
@@ -690,5 +963,6 @@ void ACellarPuzzle::Tick(float DeltaSeconds)
 		UpdateGateTimers(DeltaSeconds);
 	}
 	UpdateMovingParts(DeltaSeconds);
+	UpdateObjects(DeltaSeconds);
 	Map->Refresh(*this, DeltaSeconds);
 }

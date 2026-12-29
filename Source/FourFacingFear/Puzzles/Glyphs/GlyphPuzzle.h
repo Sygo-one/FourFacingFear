@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GlyphTile.h"
 #include "Puzzles/PuzzleBase.h"
 #include "GlyphPuzzle.generated.h"
 
@@ -14,6 +15,7 @@ class AGlyphTile;
  *  Each round, one panel shows a sequence of glyphs that the players of the other zone must
  *  press in the same order. The panels swap roles every round, each one adds a glyph to the
  *  sequence and more keys look alike. A mistake sends the team one round back.
+ *  After the first round, the tiles also misbehave, in a different way each time.
  */
 UCLASS()
 class FOURFACINGFEAR_API AGlyphPuzzle : public APuzzleBase
@@ -32,6 +34,16 @@ protected:
 	virtual void BeginPlay() override;
 
 	void StartRound();
+
+	/** Never the same twice in a row */
+	EGlyphTwist PickTwist();
+
+	/** Musical chairs: the music plays, stops, and the keys run to another place */
+	void StartMusic();
+	void StopMusic();
+
+	/** The tiles behave again */
+	void EndTwist();
 
 	/** Stops the rounds and solves the puzzle */
 	void Finish();
@@ -67,4 +79,10 @@ private:
 	bool bAcceptsInput = false;
 
 	FTimerHandle RoundTimerHandle;
+
+	EGlyphTwist Twist = EGlyphTwist::None;
+
+	/** The ones that were not used yet */
+	TArray<EGlyphTwist> TwistBag;
+	FTimerHandle MusicTimerHandle;
 };

@@ -65,7 +65,10 @@ DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_
               "S_BoarTell", "S_BoarPant", "S_Tick", "S_BoarStrain1", "S_BoarStrain2", "S_BoarStrain3",
               "S_BoarSnort", "S_BoarPush", "S_BoarSqueal", "S_Chip",
               "S_RadioOn", "S_RadioOff", "S_RadioStatic", "S_CreatureStep", "S_CreatureGrowl", "S_CreatureChase",
-              "S_Lever", "S_Gate", "S_Blip"]
+              "S_Lever", "S_Gate", "S_Blip",
+              "S_Cuckoo", "S_BadPiano", "S_Duck", "S_SlideUp", "S_SlideDown", "S_BabyCry", "S_Burp", "S_Cluck", "S_Honk",
+              "S_LaughTrack", "S_Raspberry", "S_Boing", "S_Splat", "S_Squeak", "S_Tada", "S_Hiccup", "S_Giggle", "S_Steam",
+              "S_Chairs", "S_Party", "S_Pop"]
 
 # Only one of each in the whole house: they are in Lvl_House
 SHARED_ACTORS = {"HouseAmbience", "DirectionalLight", "SkyLight", "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog"}

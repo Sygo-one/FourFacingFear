@@ -89,7 +89,11 @@ void AGlyphPuzzle::StartRound()
 		KeyGlyphs.Swap(Index, FMath::RandRange(0, Index));
 	}
 
-	const FString NewProgressText = FString::Printf(TEXT("%d / %d"), Round + 1, NumRounds);
+	Twist = Round == 0 ? EGlyphTwist::None : PickTwist();
+	const TCHAR* const TwistNames[] = { TEXT(""), TEXT("<br>MUSICAL CHAIRS!"), TEXT("<br>DRUNK SYMBOLS!"), TEXT("<br>UPSIDE DOWN!"), TEXT("<br>SHY SYMBOLS!") };
+	static_assert(UE_ARRAY_COUNT(TwistNames) == static_cast<int32>(EGlyphTwist::Count), "One name for each twist");
+
+	const FString NewProgressText = FString::Printf(TEXT("%d / %d%s"), Round + 1, NumRounds, TwistNames[static_cast<int32>(Twist)]);
 	for (AGlyphPanel* Panel : Panels)
 	{
 		Panel->Clear();
@@ -99,8 +103,69 @@ void AGlyphPuzzle::StartRound()
 	GetDisplayPanel()->ShowDisplays(Sequence);
 	GetInputPanel()->ShowKeys(KeyGlyphs);
 
+	// Only the keys play musical chairs, and only the sequence is hard to read
+	GetDisplayPanel()->SetTwists(Twist == EGlyphTwist::Chairs ? EGlyphTwist::None : Twist, EGlyphTwist::None);
+	GetInputPanel()->SetTwists(EGlyphTwist::None, Twist == EGlyphTwist::Chairs || Twist == EGlyphTwist::Drunk ? Twist : EGlyphTwist::None);
+
+	if (Twist == EGlyphTwist::Chairs)
+	{
+		StartMusic();
+	}
+	else if (Twist != EGlyphTwist::None)
+	{
+		for (AGlyphPanel* Panel : Panels)
+		{
+			Panel->MulticastPlaySound(Twist == EGlyphTwist::UpsideDown ? TEXT("S_SlideDown") : Twist == EGlyphTwist::Shy ? TEXT("S_Giggle") : TEXT("S_Hiccup"), 0.7f);
+		}
+	}
+
 	NumPressed = 0;
 	bAcceptsInput = true;
+}
+
+EGlyphTwist AGlyphPuzzle::PickTwist()
+{
+	if (TwistBag.IsEmpty())
+	{
+		for (int32 Index = 1; Index < static_cast<int32>(EGlyphTwist::Count); ++Index)
+		{
+			if (static_cast<EGlyphTwist>(Index) != Twist)
+			{
+				TwistBag.Add(static_cast<EGlyphTwist>(Index));
+			}
+		}
+	}
+
+	const int32 Index = FMath::RandHelper(TwistBag.Num());
+	const EGlyphTwist Picked = TwistBag[Index];
+	TwistBag.RemoveAt(Index);
+	return Picked;
+}
+
+void AGlyphPuzzle::StartMusic()
+{
+	GetInputPanel()->MulticastSetMusic(true);
+	GetWorldTimerManager().SetTimer(MusicTimerHandle, this, &AGlyphPuzzle::StopMusic, 6.0f, false);
+}
+
+void AGlyphPuzzle::StopMusic()
+{
+	GetInputPanel()->ShuffleKeys();
+	GetInputPanel()->MulticastPlaySound(TEXT("S_SlideUp"), 0.6f);
+	GetWorldTimerManager().SetTimer(MusicTimerHandle, this, &AGlyphPuzzle::StartMusic, 1.5f, false);
+}
+
+void AGlyphPuzzle::EndTwist()
+{
+	GetWorldTimerManager().ClearTimer(MusicTimerHandle);
+	for (AGlyphPanel* Panel : Panels)
+	{
+		if (IsValid(Panel))
+		{
+			Panel->MulticastSetMusic(false);
+			Panel->SetTwists(EGlyphTwist::None, EGlyphTwist::None);
+		}
+	}
 }
 
 void AGlyphPuzzle::HandleKeyPressed(AGlyphTile* Key)
@@ -114,9 +179,11 @@ void AGlyphPuzzle::HandleKeyPressed(AGlyphTile* Key)
 	if (Key->GetGlyph() != Sequence[NumPressed])
 	{
 		bAcceptsInput = false;
+		EndTwist();
 		for (AGlyphPanel* Panel : Panels)
 		{
 			Panel->SetWrong();
+			Panel->MulticastPlaySound(TEXT("S_Honk"), 0.8f);
 		}
 		Round = FMath::Max(0, Round - 1);
 		Fail();
@@ -136,6 +203,11 @@ void AGlyphPuzzle::HandleKeyPressed(AGlyphTile* Key)
 
 	bAcceptsInput = false;
 	++Round;
+	EndTwist();
+	for (AGlyphPanel* Panel : Panels)
+	{
+		Panel->MulticastPlaySound(TEXT("S_Tada"), 0.6f);
+	}
 
 	if (Round < NumRounds)
 	{
@@ -157,6 +229,7 @@ void AGlyphPuzzle::Skip()
 void AGlyphPuzzle::Finish()
 {
 	GetWorldTimerManager().ClearTimer(RoundTimerHandle);
+	EndTwist();
 	bAcceptsInput = false;
 
 	for (AGlyphPanel* Panel : Panels)

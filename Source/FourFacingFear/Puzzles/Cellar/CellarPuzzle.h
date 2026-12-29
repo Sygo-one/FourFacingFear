@@ -21,6 +21,7 @@ class UStaticMeshComponent;
  *  The guides stay in front of a map that shows the rooms, the levers and the creature, but not the
  *  explorers, and close gates in front of it. A long corridor keeps them too far apart to hear each
  *  other without the walkie-talkies, and anybody can walk through it to change roles.
+ *  The objects of the rooms can be used, and all of them do something stupid.
  *
  *  Along the X axis: the way out, the map room, the corridor, then the maze. The pivot is on the floor,
  *  between the map room and the corridor. Every machine builds the same cellar from the same seed.
@@ -40,6 +41,9 @@ public:
 	static constexpr int32 NumLevers = 3;
 	static constexpr int32 MaxClosedGates = 2;
 	static constexpr float GateDuration = 20.0f;
+
+	/** Time to repair a gate broken by the creature */
+	static constexpr float RepairDuration = 30.0f;
 
 	/** Pulls every lever */
 	virtual void Skip() override;
@@ -73,8 +77,12 @@ public:
 	/** Gates closed by the guides. -1 for the ones that are not used */
 	const TArray<int32>& GetClosedGates() const { return ClosedGates; }
 
-	/** True if the creature can go from a room to the next one */
+	/** True if there is a way from a room to the next one, even behind a gate. Never through the entrance */
 	bool CanCreaturePass(const FIntPoint& Cell, const FIntPoint& Step) const;
+	bool IsGateClosed(const FIntPoint& Cell, const FIntPoint& Step) const;
+
+	/** The gate falls in the direction of the step, and cannot be used for a while (server only) */
+	void BreakGate(int32 Gate, const FIntPoint& Step);
 
 	/** Players who are in the maze, except in the entrance (server only) */
 	TArray<AFourFacingFearCharacter*> GetExplorers() const;
@@ -114,6 +122,20 @@ protected:
 
 	void HandleLeverUsed(AInteractiveSpot* Spot, APawn* Player);
 	void HandleGateUsed(AInteractiveSpot* Spot, APawn* Player);
+	void HandleObjectUsed(AInteractiveSpot* Spot, APawn* Player);
+
+	/** The wardrobes lead to another room, nobody knows which one */
+	void Teleport(AFourFacingFearCharacter* Player, const FIntPoint& From) const;
+
+	/** Shakes the object, with its sound and one of its two lines */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastUseObject(int32 CellIndex, bool bSecondLine, APawn* Player);
+
+	void UpdateObjects(float DeltaSeconds);
+
+	/** The gate mesh falls on the floor. Forwards is along its Y axis */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastBreakGate(int32 Slot, int32 Gate, bool bForwards);
 
 	/** Opens the gates that were closed for too long (server only) */
 	void UpdateGateTimers(float DeltaSeconds);
@@ -159,6 +181,11 @@ private:
 	TArray<int32> Corners;
 	bool bBuilt = false;
 
+	/** Objects by cell, and time since each one was used */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> ObjectMeshes;
+	TArray<float> ObjectAges;
+
 	/** Keeps the parts made in game in memory */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USceneComponent>> Parts;
@@ -174,6 +201,10 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> GateMeshes;
 	TArray<int32> ShownGates;
 
+	/** Time since each gate mesh fell, or -1, and angle on the floor */
+	TArray<float> FallAges;
+	TArray<double> FallAngles;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> ExitGate;
 
@@ -187,6 +218,15 @@ private:
 	UPROPERTY(Transient)
 	TMap<int32, TObjectPtr<AInteractiveSpot>> GateSpots;
 
+	UPROPERTY(Transient)
+	TMap<int32, TObjectPtr<AInteractiveSpot>> ObjectSpots;
+
+	/** The gramophones need some rest between two songs */
+	double NextDanceTime = 0.0;
+
 	TArray<float> GateTimes;
+
+	/** Broken gates, and time left before they can be used again */
+	TMap<int32, float> BrokenGates;
 	bool bOpen = false;
 };

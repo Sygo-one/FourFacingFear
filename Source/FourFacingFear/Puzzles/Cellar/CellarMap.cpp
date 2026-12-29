@@ -151,6 +151,7 @@ void UCellarMap::Build(const ACellarPuzzle& Cellar)
 	AddLabel(TEXT("GOLD: A GATE TO CLOSE"), FVector(0.0, Right, Top - 80.0), 9.0f, FColor(220, 170, 70), false);
 	AddLabel(TEXT("BLUE: A CLOSED GATE"), FVector(0.0, Right, Top - 100.0), 9.0f, FColor(90, 150, 255), false);
 	AddLabel(TEXT("ONLY 2 AT A TIME"), FVector(0.0, Right, Top - 120.0), 9.0f, FColor(90, 150, 255), false);
+	AddLabel(TEXT("FLASHING: IT IS BREAKING IT!"), FVector(0.0, Right, Top - 140.0), 9.0f, FColor(255, 60, 40), false);
 }
 
 void UCellarMap::Refresh(const ACellarPuzzle& Cellar, float DeltaSeconds)
@@ -171,7 +172,9 @@ void UCellarMap::Refresh(const ACellarPuzzle& Cellar, float DeltaSeconds)
 	for (int32 Index = 0; Index < GateMarkers.Num() && Index < ClosedGates.Num(); ++Index)
 	{
 		const bool bClosed = ClosedGates[Index] != INDEX_NONE;
-		GateMarkers[Index]->SetVisibility(bClosed);
+		// Flashes while the creature is breaking it
+		const bool bBreaking = bClosed && Cellar.GetCreature() && Cellar.GetCreature()->GetGateToBreak() == ClosedGates[Index];
+		GateMarkers[Index]->SetVisibility(bClosed && (!bBreaking || FMath::Fmod(GetWorld()->GetTimeSeconds(), 0.3) < 0.15));
 		if (bClosed)
 		{
 			// Turned like the gate

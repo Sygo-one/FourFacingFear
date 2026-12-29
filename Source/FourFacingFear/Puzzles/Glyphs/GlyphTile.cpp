@@ -20,9 +20,7 @@ AGlyphTile::AGlyphTile()
 	Board->SetMobility(EComponentMobility::Movable);
 	SetRootComponent(Board);
 
-	// Only ticks while the glow is changing
 	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
 	Glow->SetupAttachment(Board);
@@ -50,6 +48,22 @@ AGlyphTile::AGlyphTile()
 void AGlyphTile::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (HasAuthority())
+	{
+		Home = GetActorLocation();
+		HomeYaw = GetActorRotation().Yaw;
+	}
+	else if (!Home.IsNearlyZero())
+	{
+		// The tile may be moving when a player joins
+		SetActorLocationAndRotation(Home, FRotator(0.0f, HomeYaw, 0.0f));
+	}
+	BaseRotation = GetActorQuat();
+	ShownHome = GetActorLocation();
+
+	// The tiles never move together
+	MotionTime = FMath::Abs(static_cast<float>(ShownHome.X * 0.37 + ShownHome.Y * 0.53 + ShownHome.Z * 0.71));
 
 	const float BoardThickness = 4.0f;
 	Board->SetWorldScale3D(FVector(BoardThickness, TileSize, TileSize) / 100.0f);
@@ -95,6 +109,59 @@ void AGlyphTile::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	UpdateGlow(DeltaSeconds);
+	UpdateMotion(DeltaSeconds);
+}
+
+void AGlyphTile::UpdateMotion(float DeltaSeconds)
+{
+	MotionTime += DeltaSeconds;
+
+	float TargetRoll = 0.0f;
+	float TargetYaw = 0.0f;
+	double Bob = 0.0;
+	const bool bBlank = Glyph == 0;
+
+	if (Twist == EGlyphTwist::Drunk && !bBlank)
+	{
+		TargetRoll = 32.0f * FMath::Sin(MotionTime * 1.9f) + 9.0f * FMath::Sin(MotionTime * 4.7f);
+		Bob = 3.0 * FMath::Sin(MotionTime * 2.6f);
+		if (FMath::FRand() < 0.025f * DeltaSeconds)
+		{
+			AHouseAmbience::PlayWorldSound(this, TEXT("S_Hiccup"), GetActorLocation(), 0.5f);
+		}
+	}
+	else if (Twist == EGlyphTwist::UpsideDown)
+	{
+		TargetRoll = 180.0f;
+	}
+	else if (Twist == EGlyphTwist::Shy && !bBlank)
+	{
+		const bool bNewPeeking = FMath::Fmod(MotionTime, 5.0f) < 2.4f;
+		if (bPeeking && !bNewPeeking && FMath::FRand() < 0.35f)
+		{
+			AHouseAmbience::PlayWorldSound(this, TEXT("S_Giggle"), GetActorLocation(), 0.35f);
+		}
+		bPeeking = bNewPeeking;
+		TargetYaw = bPeeking ? 0.0f : 180.0f;
+	}
+
+	ShownRoll = FMath::FInterpTo(ShownRoll, TargetRoll, DeltaSeconds, 5.0f);
+	ShownYaw = FMath::FInterpTo(ShownYaw, TargetYaw, DeltaSeconds, 9.0f);
+
+	// The other machines may not know the place yet
+	const FVector Target = Home.IsNearlyZero() ? ShownHome : FVector(Home);
+	const double Distance = FVector::Dist(ShownHome, Target);
+	ShownHome = FMath::VInterpTo(ShownHome, Target, DeltaSeconds, 5.0f);
+
+	// Away from the wall while it turns or slides
+	const double Forward = 20.0 * FMath::Abs(FMath::Sin(FMath::DegreesToRadians(ShownYaw))) + FMath::Min(Distance * 0.4, 18.0);
+	const FQuat Rotation = BaseRotation * FRotator(0.0f, ShownYaw, ShownRoll).Quaternion();
+	SetActorLocationAndRotation(ShownHome + BaseRotation.RotateVector(FVector(Forward, 0.0, Bob)), Rotation);
+}
+
+void AGlyphTile::UpdateGlow(float DeltaSeconds)
+{
 	// Quick flash that settles on a dim light
 	const float Target = ShownState == EGlyphTileState::Normal ? 0.0f : 0.4f;
 	GlowIntensity = FMath::FInterpTo(GlowIntensity, Target, DeltaSeconds, 5.0f);
@@ -102,7 +169,6 @@ void AGlyphTile::Tick(float DeltaSeconds)
 	if (FMath::IsNearlyEqual(GlowIntensity, Target, 0.02f))
 	{
 		GlowIntensity = Target;
-		SetActorTickEnabled(false);
 	}
 
 	Glow->SetIntensity(GlowIntensity);
@@ -111,8 +177,6 @@ void AGlyphTile::Tick(float DeltaSeconds)
 
 void AGlyphTile::PlayFeedback()
 {
-	SetActorTickEnabled(true);
-
 	if (ShownState == EGlyphTileState::Correct)
 	{
 		GlowIntensity = 6.0f;
@@ -133,6 +197,9 @@ void AGlyphTile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 
 	DOREPLIFETIME(AGlyphTile, Glyph);
 	DOREPLIFETIME(AGlyphTile, State);
+	DOREPLIFETIME(AGlyphTile, Twist);
+	DOREPLIFETIME(AGlyphTile, Home);
+	DOREPLIFETIME(AGlyphTile, HomeYaw);
 }
 
 void AGlyphTile::Interact_Implementation(APawn* InstigatorPawn)
@@ -160,6 +227,24 @@ void AGlyphTile::SetState(EGlyphTileState NewState)
 	{
 		State = NewState;
 		RefreshVisuals();
+		ForceNetUpdate();
+	}
+}
+
+void AGlyphTile::SetTwist(EGlyphTwist NewTwist)
+{
+	if (HasAuthority() && Twist != NewTwist)
+	{
+		Twist = NewTwist;
+		ForceNetUpdate();
+	}
+}
+
+void AGlyphTile::SetHome(const FVector& NewHome)
+{
+	if (HasAuthority())
+	{
+		Home = NewHome;
 		ForceNetUpdate();
 	}
 }
