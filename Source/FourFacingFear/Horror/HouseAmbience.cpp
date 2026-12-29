@@ -16,12 +16,15 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FourFacingFear.h"
+#include "Den/CaptivityComponent.h"
 #include "FourFacingFearCharacter.h"
+#include "FourFacingFearPlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
+#include "TimerManager.h"
 #include "World/GreyboxRoom.h"
 
 AHouseAmbience::AHouseAmbience()
@@ -53,6 +56,14 @@ void AHouseAmbience::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 void AHouseAmbience::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Two of them would keep turning the lamps back on
+	if (Get(GetWorld()) != this)
+	{
+		UE_LOG(LogFourFacingFear, Warning, TEXT("There is more than one House Ambience: '%s' does nothing."), *GetNameSafe(this));
+		SetActorTickEnabled(false);
+		return;
+	}
 
 	HideDaylight();
 	LoadSounds();
@@ -141,6 +152,13 @@ void AHouseAmbience::PlayWorldSound(const UObject* WorldContext, USoundWave* Sou
 USoundWave* AHouseAmbience::LoadSound(const TCHAR* Name)
 {
 	const FString Path = FString::Printf(TEXT("/Game/Audio/%s.%s"), Name, Name);
+
+	// Looking for the file each time could make the game stutter
+	if (USoundWave* LoadedSound = FindObject<USoundWave>(nullptr, *Path))
+	{
+		return LoadedSound;
+	}
+
 	USoundWave* Sound = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 
 	if (!Sound)
@@ -192,17 +210,33 @@ void AHouseAmbience::ReactToMistake()
 	--MistakesBeforeApparition;
 
 	EHouseReaction NewReaction = EHouseReaction::LightsOut;
+	AFourFacingFearCharacter* NewVictim = nullptr;
 	if (NumMistakes == 1)
 	{
 		NewReaction = EHouseReaction::Flicker;
 	}
 	else if (MistakesBeforeApparition <= 0)
 	{
-		NewReaction = EHouseReaction::Apparition;
+		// Someone is taken every time
+		UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld());
+		NewVictim = Captivity ? Captivity->PickVictim() : nullptr;
+		if (NewVictim)
+		{
+			NewReaction = EHouseReaction::Apparition;
+			GetWorldTimerManager().SetTimer(VictimTimerHandle, this, &AHouseAmbience::TakeVictim, 4.2f, false);
+		}
 		MistakesBeforeApparition = FMath::RandRange(MistakesPerApparition.X, MistakesPerApparition.Y);
 	}
 
-	MulticastReact(NewReaction);
+	MulticastReact(NewReaction, NewVictim);
+}
+
+void AHouseAmbience::TakeVictim()
+{
+	if (UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld()))
+	{
+		Captivity->TakePlayer(Cast<AFourFacingFearCharacter>(Victim.Get()), TEXT("YOU HAVE BEEN TAKEN."));
+	}
 }
 
 void AHouseAmbience::UpdateFalseSilence(float DeltaSeconds)
@@ -211,7 +245,7 @@ void AHouseAmbience::UpdateFalseSilence(float DeltaSeconds)
 	if (TimeToFalseSilence <= 0.0f && Reaction == EHouseReaction::None)
 	{
 		TimeToFalseSilence = FMath::FRandRange(FalseSilenceInterval.X, FalseSilenceInterval.Y);
-		MulticastReact(EHouseReaction::Silence);
+		MulticastReact(EHouseReaction::Silence, nullptr);
 	}
 }
 
@@ -220,8 +254,17 @@ bool AHouseAmbience::IsSilent() const
 	return Reaction == EHouseReaction::Silence || (Reaction == EHouseReaction::Apparition && ReactionTime < 6.0f);
 }
 
-void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction)
+void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, APawn* NewVictim)
 {
+	if (NewReaction == EHouseReaction::Apparition)
+	{
+		Victim = NewVictim;
+	}
+	if (!IsLocalPlayerHome())
+	{
+		return;
+	}
+
 	HideApparition();
 
 	Reaction = NewReaction;
@@ -249,6 +292,18 @@ void AHouseAmbience::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	// Nothing of this happens in the den or in the burrow
+	const EPlayerPlace LocalPlace = AFourFacingFearPlayerState::GetLocalPlace(GetWorld());
+	if (LocalPlace != EPlayerPlace::House && Reaction != EHouseReaction::None)
+	{
+		HideApparition();
+		Reaction = EHouseReaction::None;
+	}
+
+	// The den is ugly, but not as grey as the house
+	const float Saturation = FMath::FInterpTo(static_cast<float>(PostProcess->Settings.ColorSaturation.X), LocalPlace == EPlayerPlace::Den ? 1.0f : 0.7f, DeltaSeconds, 2.0f);
+	PostProcess->Settings.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.0);
+
 	float Lamps = 1.0f;
 	float Flashlights = 1.0f;
 	UpdateReaction(DeltaSeconds, Lamps, Flashlights);
@@ -270,12 +325,12 @@ void AHouseAmbience::Tick(float DeltaSeconds)
 	{
 		DroneFade = IsSilent()
 			? FMath::FInterpConstantTo(DroneFade, 0.0f, DeltaSeconds, 6.0f)
-			: FMath::FInterpConstantTo(DroneFade, 1.0f, DeltaSeconds, 0.25f);
+			: FMath::FInterpConstantTo(DroneFade, LocalPlace == EPlayerPlace::Den ? 0.12f : 1.0f, DeltaSeconds, 0.25f);
 
 		Drone->SetVolumeMultiplier(DroneVolume * (1.0f + Anger) * DroneFade);
 	}
 
-	if (!IsSilent())
+	if (!IsSilent() && LocalPlace != EPlayerPlace::Den)
 	{
 		UpdateRandomNoises(DeltaSeconds);
 	}
@@ -336,10 +391,8 @@ void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& 
 				bApparitionDone = true;
 				ShowApparition();
 			}
-			if (Apparition)
-			{
-				OutFlashlights = Apparition->GetFlashlightMultiplier();
-			}
+			// Everyone else stays in the dark
+			OutFlashlights = Apparition ? Apparition->GetFlashlightMultiplier() : 0.0f;
 		}
 		else
 		{
@@ -365,6 +418,11 @@ void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& 
 	}
 }
 
+bool AHouseAmbience::IsLocalPlayerHome() const
+{
+	return AFourFacingFearPlayerState::GetLocalPlace(GetWorld()) == EPlayerPlace::House;
+}
+
 APawn* AHouseAmbience::GetLocalPawn() const
 {
 	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
@@ -379,7 +437,21 @@ void AHouseAmbience::ShowApparition()
 		return;
 	}
 
-	// Every player sees it right in front of them, as far as the wall allows
+	// The others only hear the scream, and find out when the light is back
+	if (Pawn != Victim.Get())
+	{
+		if (Victim.IsValid())
+		{
+			PlayWorldSound(this, StingerSound, Victim->GetActorLocation());
+		}
+		if (DreadSound)
+		{
+			UGameplayStatics::PlaySound2D(this, DreadSound, 0.5f);
+		}
+		return;
+	}
+
+	// Right in front of the player, as far as the wall allows
 	const FVector ViewLocation = Pawn->GetPawnViewLocation();
 	const FVector Forward = FRotator(0.0, Pawn->GetBaseAimRotation().Yaw, 0.0).Vector();
 

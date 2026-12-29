@@ -8,9 +8,11 @@
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Den/ArmWrestling.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "Interaction/Interactable.h"
+#include "Interaction/InteractiveSpot.h"
 #include "FourFacingFearGameState.h"
 #include "Horror/FootstepComponent.h"
 #include "Voice/ProximityVoiceComponent.h"
@@ -129,6 +131,8 @@ void AFourFacingFearCharacter::SetupPlayerInputComponent(UInputComponent* Player
 		if (const UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>())
 		{
 			EnhancedInputComponent->BindAction(GameSettings->GetFlashlightAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::ToggleFlashlight);
+			EnhancedInputComponent->BindAction(GameSettings->GetBetFiftyAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoBetFifty);
+			EnhancedInputComponent->BindAction(GameSettings->GetTakeBackAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoTakeBack);
 		}
 
 		// Interacting
@@ -190,6 +194,13 @@ void AFourFacingFearCharacter::DoMove(float Right, float Forward)
 
 void AFourFacingFearCharacter::DoJumpStart()
 {
+	// The key is used to fight during a match
+	if (AArmWrestling* Match = AArmWrestling::GetMatchOf(this))
+	{
+		Match->PressLocally();
+		return;
+	}
+
 	// pass Jump to the character
 	Jump();
 }
@@ -200,11 +211,11 @@ void AFourFacingFearCharacter::DoJumpEnd()
 	StopJumping();
 }
 
-void AFourFacingFearCharacter::DoInteract()
+AActor* AFourFacingFearCharacter::FindInteractable() const
 {
 	if (!GetController())
 	{
-		return;
+		return nullptr;
 	}
 
 	// trace from the center of the player's view
@@ -223,32 +234,87 @@ void AFourFacingFearCharacter::DoInteract()
 
 		if (HitActor && HitActor->Implements<UInteractable>())
 		{
-			ServerInteract(HitActor);
+			return HitActor;
 		}
+	}
+	return nullptr;
+}
+
+void AFourFacingFearCharacter::DoInteract()
+{
+	// Nothing else can be used during a match
+	if (AArmWrestling::GetMatchOf(this))
+	{
+		return;
+	}
+
+	if (AActor* Target = FindInteractable())
+	{
+		ServerInteract(Target);
 	}
 }
 
-void AFourFacingFearCharacter::ServerInteract_Implementation(AActor* Target)
+bool AFourFacingFearCharacter::CanUse(const AActor* Target) const
 {
 	// never trust the client: check the target again on the server
 	if (!IsValid(Target) || !Target->Implements<UInteractable>())
 	{
-		return;
+		return false;
 	}
 
 	// nothing can be used once the run is over
 	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
 	if (EscapeState && !EscapeState->IsRunInProgress())
 	{
-		return;
+		return false;
 	}
 
 	// small tolerance to absorb network latency
 	const float MaxDistance = InteractDistance + 100.0f;
 	const double DistanceSquared = Target->GetComponentsBoundingBox().ComputeSquaredDistanceToPoint(GetPawnViewLocation());
+	return DistanceSquared <= FMath::Square(MaxDistance);
+}
 
-	if (DistanceSquared <= FMath::Square(MaxDistance))
+void AFourFacingFearCharacter::ServerInteract_Implementation(AActor* Target)
+{
+	if (CanUse(Target))
 	{
 		IInteractable::Execute_Interact(Target, this);
+	}
+}
+
+void AFourFacingFearCharacter::DoBet(int32 Amount)
+{
+	AInteractiveSpot* Spot = AArmWrestling::GetMatchOf(this) ? nullptr : Cast<AInteractiveSpot>(FindInteractable());
+	if (Spot && Spot->IsBetting())
+	{
+		ServerBet(Spot, Amount);
+	}
+}
+
+void AFourFacingFearCharacter::DoBetFifty()
+{
+	AInteractiveSpot* Spot = AArmWrestling::GetMatchOf(this) ? nullptr : Cast<AInteractiveSpot>(FindInteractable());
+	if (Spot && Spot->IsAlternating())
+	{
+		ServerPressSecondKey(Spot);
+		return;
+	}
+	DoBet(50);
+}
+
+void AFourFacingFearCharacter::ServerPressSecondKey_Implementation(AInteractiveSpot* Spot)
+{
+	if (CanUse(Spot))
+	{
+		Spot->PressKey(this, true);
+	}
+}
+
+void AFourFacingFearCharacter::ServerBet_Implementation(AInteractiveSpot* Spot, int32 Amount)
+{
+	if (CanUse(Spot))
+	{
+		Spot->Bet(this, Amount);
 	}
 }

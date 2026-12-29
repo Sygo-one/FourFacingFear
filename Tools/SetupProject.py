@@ -1,0 +1,341 @@
+"""Creates the meshes, textures, materials, sounds and levels made outside of Unreal. Run it with SetupProject.bat."""
+
+import os
+import traceback
+
+import unreal
+
+PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+RESULT = os.path.join(PROJECT, "Saved", "SetupProject.txt")
+MESHES = os.path.join(PROJECT, "RawMesh")
+SOUNDS = os.path.join(PROJECT, "RawAudio")
+
+# Folder, then longest side of each sculpted part in centimeters
+SCULPTED = {
+    "Monster": {"MonsterHead": 60, "MonsterBody": 170, "MonsterArm": 81},
+    "Den": {"BoarHead": 78, "BoarBody": 205, "BoarUpperArm": 54, "BoarForearm": 70,
+            "PlayerGrip": 58, "PlayerSleeve": 66, "BoarGrip": 78,
+            "BoarTorso": 129, "BoarLegs": 80, "PlayerScrub": 55},
+}
+HAIR_COLORS = {"Monster": (0.006, 0.005, 0.005), "Den": (0.035, 0.022, 0.015)}
+
+# Material of the den: texture used twice, or color, roughness and metal
+DEN_TEXTURES = {"Wood": "Planks", "Earth": "Earth", "Felt": "Felt"}
+DEN_COLORS = {
+    "Beam": ((0.045, 0.027, 0.015), 0.75, 0.0),
+    "Red": ((0.22, 0.012, 0.012), 0.85, 0.0),
+    "Black": ((0.012, 0.012, 0.013), 0.7, 0.0),
+    "Green": ((0.01, 0.16, 0.05), 0.7, 0.0),
+    "Gold": ((0.62, 0.40, 0.12), 0.32, 1.0),
+    "Iron": ((0.09, 0.085, 0.08), 0.5, 1.0),
+    "White": ((0.62, 0.58, 0.50), 0.3, 0.0),
+    "Bottle": ((0.015, 0.06, 0.02), 0.12, 0.0),
+    "Bottle2": ((0.12, 0.04, 0.008), 0.12, 0.0),
+    "Bottle3": ((0.05, 0.012, 0.012), 0.12, 0.0),
+    "ChipBlue": ((0.012, 0.05, 0.22), 0.4, 0.0),
+    "ChipRed": ((0.35, 0.015, 0.015), 0.4, 0.0),
+    "Water": ((0.03, 0.045, 0.04), 0.05, 0.0),
+    "Root": ((0.05, 0.032, 0.02), 0.85, 0.0),
+    "Glow": ((1.0, 0.55, 0.2), 0.5, 0.0),
+}
+
+DEN_MESHES = ["DenRoom", "Roulette", "RouletteWheel", "BoarTable", "DenSink", "Plate", "DenDoor", "Padlock", "Key",
+              "Hatch", "BurrowWall", "BurrowFloor", "BurrowCeiling", "BurrowPost", "Chip10", "Chip50", "Chair"]
+
+DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_Lose", "S_RouletteSpin", "S_Key",
+              "S_Scrub", "S_Plate", "S_Unlock", "S_DenMusic", "S_ArmSlam", "S_ArmBlock", "S_ArmPush",
+              "S_BoarTell", "S_BoarPant", "S_Tick", "S_BoarStrain1", "S_BoarStrain2", "S_BoarStrain3",
+              "S_BoarSnort", "S_BoarPush", "S_BoarSqueal", "S_Chip"]
+
+# Only one of each in the whole house: they are in Lvl_House
+SHARED_ACTORS = {"HouseAmbience", "DirectionalLight", "SkyLight", "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog"}
+
+# The den and the burrow share the same doorstep, far enough from the house to hear nothing from it
+DOORSTEP = unreal.Vector(20000.0, 500.0, 0.0)
+
+tools = unreal.AssetToolsHelpers.get_asset_tools()
+materials = unreal.MaterialEditingLibrary
+assets = unreal.EditorAssetLibrary
+report = []
+imported = set()
+
+
+def import_file(path, folder, options=None):
+    name = os.path.splitext(os.path.basename(path))[0]
+
+    # Nothing to do if the file has not changed since the last time
+    saved = os.path.join(PROJECT, "Content", folder[len("/Game/"):], name + ".uasset")
+    if os.path.exists(saved) and os.path.getmtime(saved) > os.path.getmtime(path):
+        return unreal.load_asset(f"{folder}/{name}")
+
+    imported.add(name)
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", path)
+    task.set_editor_property("destination_path", folder)
+    task.set_editor_property("destination_name", name)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", False)
+    if options:
+        task.set_editor_property("options", options)
+    tools.import_asset_tasks([task])
+
+    asset = unreal.load_asset(f"{folder}/{name}")
+    if not asset:
+        raise RuntimeError(f"{path} was not imported")
+    return asset
+
+
+def import_texture(folder, name, never_stream):
+    is_normal = name.endswith("_Normal")
+    texture = import_file(os.path.join(MESHES, folder, name + ".png"), f"/Game/{folder}")
+    if name not in imported:
+        return texture
+    texture.set_editor_property("srgb", not is_normal)
+    if is_normal:
+        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+    # The monster is only seen for a second: it must be sharp right away
+    texture.set_editor_property("never_stream", never_stream)
+    return texture
+
+
+def import_mesh(folder, name, solid):
+    options = unreal.FbxImportUI()
+    options.set_editor_property("automated_import_should_detect_type", False)
+    options.set_editor_property("mesh_type_to_import", unreal.FBXImportType.FBXIT_STATIC_MESH)
+    options.set_editor_property("import_as_skeletal", False)
+    options.set_editor_property("import_mesh", True)
+    options.set_editor_property("import_materials", False)
+    options.set_editor_property("import_textures", False)
+    data = options.get_editor_property("static_mesh_import_data")
+    data.set_editor_property("combine_meshes", True)
+    data.set_editor_property("auto_generate_collision", False)
+    data.set_editor_property("generate_lightmap_u_vs", False)
+    data.set_editor_property("normal_import_method", unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
+    mesh = import_file(os.path.join(MESHES, folder, f"SM_{name}.fbx"), f"/Game/{folder}", options)
+
+    if solid and mesh.get_name() in imported:
+        body = mesh.get_editor_property("body_setup")
+        body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+    return mesh
+
+
+def assign_materials(mesh, get_slot_material):
+    slots = [str(slot.get_editor_property("material_slot_name")) for slot in mesh.get_editor_property("static_materials")]
+    if mesh.get_name() not in imported:
+        return slots
+    for index, slot in enumerate(slots):
+        mesh.set_material(index, get_slot_material(slot))
+    return slots
+
+
+def get_material(folder, name):
+    """New material, or None if there is already one with this name"""
+    path = f"/Game/{folder}/{name}"
+    if assets.does_asset_exist(path):
+        return None
+    return tools.create_asset(name, f"/Game/{folder}", unreal.Material, unreal.MaterialFactoryNew())
+
+
+def finish_material(material):
+    # The walls of the burrow are instances
+    material.set_editor_property("used_with_instanced_static_meshes", True)
+    materials.recompile_material(material)
+    return material
+
+
+def create_textured(folder, name, color, normal):
+    material = get_material(folder, name)
+    if not material:
+        return unreal.load_asset(f"/Game/{folder}/{name}")
+
+    sample = materials.create_material_expression(material, unreal.MaterialExpressionTextureSample, -400, 0)
+    sample.set_editor_property("texture", color)
+    materials.connect_material_property(sample, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    materials.connect_material_property(sample, "A", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    sample = materials.create_material_expression(material, unreal.MaterialExpressionTextureSample, -400, 300)
+    sample.set_editor_property("texture", normal)
+    sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    materials.connect_material_property(sample, "RGB", unreal.MaterialProperty.MP_NORMAL)
+    return finish_material(material)
+
+
+def create_plain(folder, name, color, roughness, metallic=0.0, glow=0.0):
+    material = get_material(folder, name)
+    if not material:
+        return unreal.load_asset(f"/Game/{folder}/{name}")
+
+    def add_constant(value, target, y):
+        node = materials.create_material_expression(material, unreal.MaterialExpressionConstant, -400, y)
+        node.set_editor_property("r", value)
+        materials.connect_material_property(node, "", target)
+
+    def add_color(scale, target, y):
+        node = materials.create_material_expression(material, unreal.MaterialExpressionConstant3Vector, -400, y)
+        node.set_editor_property("constant", unreal.LinearColor(color[0] * scale, color[1] * scale, color[2] * scale, 1.0))
+        materials.connect_material_property(node, "", target)
+
+    add_color(1.0, unreal.MaterialProperty.MP_BASE_COLOR, 0)
+    add_constant(roughness, unreal.MaterialProperty.MP_ROUGHNESS, 200)
+    add_constant(metallic, unreal.MaterialProperty.MP_METALLIC, 300)
+    if glow > 0.0:
+        add_color(glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR, 400)
+    return finish_material(material)
+
+
+def create_sculpted():
+    for folder, parts in SCULPTED.items():
+        hair = create_plain(folder, f"M_{'Monster' if folder == 'Monster' else 'Boar'}Hair", HAIR_COLORS[folder], 0.32 if folder == "Monster" else 0.7)
+
+        for part, expected_size in parts.items():
+            color = import_texture(folder, f"T_{part}_Color", folder == "Monster")
+            normal = import_texture(folder, f"T_{part}_Normal", folder == "Monster")
+            skin = create_textured(folder, f"M_{part}", color, normal)
+            mesh = import_mesh(folder, part, part == "BoarBody")
+            slots = assign_materials(mesh, lambda slot: hair if "Hair" in slot else skin)
+
+            box = mesh.get_bounding_box()
+            size = box.max - box.min
+            longest = max(size.x, size.y, size.z)
+            report.append(f"{part}: {longest:.0f} cm, {slots}")
+            if abs(longest / expected_size - 1.0) > 0.2:
+                raise RuntimeError(f"Wrong size. {report[-1]}")
+
+
+def create_den():
+    den_materials = {}
+    for name, texture in DEN_TEXTURES.items():
+        color = import_texture("Den", f"T_{texture}_Color", False)
+        normal = import_texture("Den", f"T_{texture}_Normal", False)
+        den_materials[name] = create_textured("Den", f"M_{name}", color, normal)
+    for name, (color, roughness, metallic) in DEN_COLORS.items():
+        den_materials[name] = create_plain("Den", f"M_{name}", color, roughness, metallic, 8.0 if name == "Glow" else 0.0)
+
+    for name in DEN_MESHES:
+        mesh = import_mesh("Den", name, True)
+        slots = assign_materials(mesh, lambda slot: den_materials[slot])
+        report.append(f"{name}: {slots}")
+
+    for name in DEN_SOUNDS:
+        import_file(os.path.join(SOUNDS, name + ".wav"), "/Game/Audio")
+
+
+def spawn(class_name, location, yaw=0.0):
+    actor_class = unreal.load_class(None, class_name)
+    actor = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).spawn_actor_from_class(
+        actor_class, location, unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw))
+    if not actor:
+        raise RuntimeError(f"{class_name} was not spawned")
+    return actor
+
+
+def get_world():
+    return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+
+
+def create_level(name, fill):
+    """Never touches a level that already exists"""
+    path = f"/Game/Maps/{name}"
+    if assets.does_asset_exist(path):
+        report.append(f"{name}: kept")
+        return
+
+    editor = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    if not editor.new_level(path):
+        raise RuntimeError(f"{path} was not created")
+    try:
+        fill()
+        if not editor.save_current_level():
+            raise RuntimeError(f"{path} was not saved")
+    except Exception:
+        # A half made level would be kept the next time
+        editor.load_level("/Game/Maps/Lvl_MainMenu")
+        assets.delete_asset(path)
+        raise
+    report.append(f"{name}: created")
+
+
+def create_glyph_level():
+    """Copy of the first level, without what belongs to the whole house"""
+    path = "/Game/Maps/Lvl_Puzzle_Glyphs"
+    editor = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    is_new = not assets.does_asset_exist(path)
+
+    if is_new:
+        if not editor.load_level("/Game/Maps/Lvl_Greybox"):
+            raise RuntimeError("Lvl_Greybox was not found")
+        if not unreal.EditorLoadingAndSavingUtils.save_map(get_world(), path):
+            raise RuntimeError(f"{path} was not created")
+
+    # Saving a copy does not open it: without this, the original would be changed instead
+    if not editor.load_level(path):
+        raise RuntimeError(f"{path} was not opened")
+
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    shared = [actor for actor in actors.get_all_level_actors()
+              if actor.get_class().get_name() in SHARED_ACTORS or "SkySphere" in actor.get_actor_label()]
+    for actor in shared:
+        actors.destroy_actor(actor)
+    if shared and not editor.save_current_level():
+        raise RuntimeError(f"{path} was not saved")
+    report.append(f"Lvl_Puzzle_Glyphs: {'created' if is_new else 'kept'}, {len(shared)} shared actors removed")
+
+
+def fill_den():
+    spawn("/Script/FourFacingFear.BoarDen", DOORSTEP)
+    spawn("/Script/FourFacingFear.RouletteTable", DOORSTEP + unreal.Vector(330.0, -250.0, 0.0))
+    spawn("/Script/FourFacingFear.BoarTable", DOORSTEP + unreal.Vector(760.0, 0.0, 0.0))
+    spawn("/Script/FourFacingFear.Boar", DOORSTEP + unreal.Vector(846.0, 0.0, 0.0), 180.0)
+    spawn("/Script/FourFacingFear.DenSink", DOORSTEP + unreal.Vector(430.0, 400.0, 0.0), 90.0)
+
+
+def fill_burrow():
+    spawn("/Script/FourFacingFear.Burrow", DOORSTEP)
+
+
+def fill_house():
+    spawn("/Script/FourFacingFear.HouseAmbience", unreal.Vector(0.0, 500.0, 0.0))
+
+    # Only used in the editor, the ambience removes them in game
+    sun = spawn("/Script/Engine.DirectionalLight", unreal.Vector(0.0, 0.0, 800.0))
+    sun.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=-50.0, yaw=30.0), False)
+    spawn("/Script/Engine.SkyAtmosphere", unreal.Vector(0.0, 0.0, 0.0))
+    spawn("/Script/Engine.SkyLight", unreal.Vector(0.0, 0.0, 900.0))
+
+    world = get_world()
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+    for name in ("Lvl_Puzzle_Glyphs", "Lvl_Burrow", "Lvl_BoarDen"):
+        if not unreal.EditorLevelUtils.add_level_to_world(world, f"/Game/Maps/{name}", unreal.LevelStreamingAlwaysLoaded):
+            raise RuntimeError(f"{name} was not added to Lvl_House")
+    if not unreal.EditorLoadingAndSavingUtils.save_map(world, "/Game/Maps/Lvl_House"):
+        raise RuntimeError("Lvl_House was not saved")
+
+
+def save_folder(folder):
+    if not assets.save_directory(folder, only_if_is_dirty=True):
+        raise RuntimeError(f"{folder} was not saved")
+
+
+def run():
+    create_sculpted()
+    create_den()
+    save_folder("/Game/Monster")
+    save_folder("/Game/Den")
+    save_folder("/Game/Audio")
+
+    create_glyph_level()
+    create_level("Lvl_BoarDen", fill_den)
+    create_level("Lvl_Burrow", fill_burrow)
+    create_level("Lvl_House", fill_house)
+
+
+try:
+    run()
+    result = "OK\n" + "\n".join(report)
+except Exception:
+    result = "FAILED\n" + traceback.format_exc() + "\n".join(report)
+
+unreal.log(result)
+with open(RESULT, "w", encoding="utf-8") as file:
+    file.write(result)

@@ -1,0 +1,72 @@
+// Four Facing Fear
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerState.h"
+#include "FourFacingFearPlayerState.generated.h"
+
+/** Where a player is. Each place is a level of its own */
+UENUM()
+enum class EPlayerPlace : uint8
+{
+	House,
+
+	/** Held by the boar */
+	Den,
+
+	/** On the way to save the others */
+	Burrow
+};
+
+/**
+ *  Where the player is, and their own wallet.
+ */
+UCLASS()
+class FOURFACINGFEAR_API AFourFacingFearPlayerState : public APlayerState
+{
+	GENERATED_BODY()
+
+public:
+
+	/** What the boar asks to let someone go */
+	static constexpr int32 ReleasePrice = 200;
+
+	/** Nobody starts in the den with less than that */
+	static constexpr int32 StartMoney = 50;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	static AFourFacingFearPlayerState* Get(const APawn* Pawn);
+
+	/** Place of the player of this machine */
+	static EPlayerPlace GetLocalPlace(const UWorld* World);
+
+	EPlayerPlace GetPlace() const { return Place; }
+	void SetPlace(EPlayerPlace NewPlace);
+
+	int32 GetMoney() const { return Money; }
+
+	/** Gives money, or takes it if negative (server only) */
+	void AddMoney(int32 Amount);
+
+	/** Last change of the wallet and when it happened, for the HUD */
+	int32 GetLastChange() const { return LastChange; }
+	float GetLastChangeTime() const { return LastChangeTime; }
+
+protected:
+
+	UFUNCTION()
+	void OnRep_Money(int32 OldMoney);
+
+	UPROPERTY(Replicated)
+	EPlayerPlace Place = EPlayerPlace::House;
+
+	UPROPERTY(ReplicatedUsing=OnRep_Money)
+	int32 Money = 0;
+
+private:
+
+	int32 LastChange = 0;
+	float LastChangeTime = -100.0f;
+};

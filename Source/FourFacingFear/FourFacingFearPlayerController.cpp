@@ -2,6 +2,7 @@
 
 
 #include "FourFacingFearPlayerController.h"
+#include "Den/ArmWrestling.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
@@ -12,9 +13,11 @@
 #include "Components/InputComponent.h"
 #include "Engine/GameInstance.h"
 #include "EnhancedInputComponent.h"
+#include "Horror/HouseAmbience.h"
 #include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
 #include "Settings/FourFacingFearSettings.h"
-#include "TimerManager.h"
+#include "Sound/SoundWave.h"
 #include "UI/PauseMenuWidget.h"
 #include "UI/PlayerListWidget.h"
 
@@ -163,34 +166,43 @@ void AFourFacingFearPlayerController::HidePlayerList()
 	}
 }
 
-void AFourFacingFearPlayerController::MuteVoiceFor(float Seconds)
+void AFourFacingFearPlayerController::ServerAnswerBoar_Implementation(int32 MoveId, EWrestlingAnswer Answer)
 {
-	if (!HasAuthority() || Seconds <= 0.0f)
+	if (AArmWrestling* Match = AArmWrestling::GetMatchOf(GetPawn()))
 	{
-		return;
-	}
-
-	// a shorter mute never replaces a longer one
-	if (GetWorldTimerManager().GetTimerRemaining(MuteTimerHandle) < Seconds)
-	{
-		ClientSetVoiceEnabled(false);
-		GetWorldTimerManager().SetTimer(MuteTimerHandle, this, &AFourFacingFearPlayerController::RestoreVoice, Seconds, false);
+		Match->HandleAnswer(GetPawn(), MoveId, Answer);
 	}
 }
 
-void AFourFacingFearPlayerController::RestoreVoice()
+void AFourFacingFearPlayerController::ClientShowMessage_Implementation(const FString& Text, FLinearColor Color)
 {
-	if (HasAuthority())
+	Message = Text;
+	MessageColor = Color;
+	MessageEndTime = GetWorld()->GetTimeSeconds() + 4.5f;
+}
+
+void AFourFacingFearPlayerController::ClientPlaySoundByName_Implementation(const FString& SoundName, float Volume)
+{
+	if (USoundWave* Sound = AHouseAmbience::LoadSound(*SoundName))
 	{
-		GetWorldTimerManager().ClearTimer(MuteTimerHandle);
-		ClientSetVoiceEnabled(true);
+		UGameplayStatics::PlaySound2D(this, Sound, Volume);
 	}
 }
 
-void AFourFacingFearPlayerController::ClientSetVoiceEnabled_Implementation(bool bEnabled)
+void AFourFacingFearPlayerController::ShowSubtitle(const FString& Text)
 {
-	UE_LOG(LogFourFacingFear, Log, TEXT("Voice of the local player: %s"), bEnabled ? TEXT("on") : TEXT("off"));
-	ToggleSpeaking(bEnabled);
+	Subtitle = Text;
+	SubtitleEndTime = GetWorld()->GetTimeSeconds() + 4.0f;
+}
+
+FString AFourFacingFearPlayerController::GetMessage() const
+{
+	return GetWorld()->GetTimeSeconds() < MessageEndTime ? Message : FString();
+}
+
+FString AFourFacingFearPlayerController::GetSubtitle() const
+{
+	return GetWorld()->GetTimeSeconds() < SubtitleEndTime ? Subtitle : FString();
 }
 
 void AFourFacingFearPlayerController::TogglePauseMenu()

@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "EscapeZone.generated.h"
 
+class AFourFacingFearCharacter;
 class UBoxComponent;
 class UMaterialInterface;
 class UPrimitiveComponent;
@@ -14,6 +15,7 @@ class UStaticMeshComponent;
 
 /**
  *  Exit of the house: the run is won once every connected player stands inside.
+ *  If some of them are held by the boar, the others are sent to save them first.
  *  The pivot is at the center of the floor.
  */
 UCLASS()
@@ -32,8 +34,8 @@ protected:
 	UFUNCTION()
 	void HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
-	/** True if every connected player stands in the zone */
-	bool AreAllPlayersInside() const;
+	/** True if all of them stand in the zone */
+	bool AreInside(const TArray<AFourFacingFearCharacter*>& Players) const;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<USceneComponent> ZoneRoot;

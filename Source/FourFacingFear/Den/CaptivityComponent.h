@@ -1,0 +1,87 @@
+// Four Facing Fear
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "CaptivityComponent.generated.h"
+
+class ABurrowHatch;
+class AFourFacingFearCharacter;
+class AFourFacingFearPlayerState;
+class AInteractiveSpot;
+enum class EPlayerPlace : uint8;
+
+/**
+ *  Decides who is taken by the monster, who is released and who goes to save the others.
+ *  Lives in the game mode, so it only exists on the server.
+ */
+UCLASS()
+class FOURFACINGFEAR_API UCaptivityComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+
+	UCaptivityComponent();
+
+	static UCaptivityComponent* Get(const UWorld* World);
+
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	/** Next player for the monster, or null if the house is empty. Avoids the previous one */
+	AFourFacingFearCharacter* PickVictim();
+
+	/** Sends a player to the den */
+	void TakePlayer(AFourFacingFearCharacter* Character, const FString& Message);
+
+	/** Sends a player of the den back to the house */
+	void ReleasePlayer(AFourFacingFearCharacter* Character, const FString& Message);
+
+	/** Sends every player of the house to the burrow */
+	void StartRescue();
+
+	/** The rescuers have opened the door: everybody goes home soon */
+	void HandleDenOpened();
+
+	bool IsAnyoneHeld() const;
+
+	/** Characters of the players who are in a place */
+	TArray<AFourFacingFearCharacter*> GetPlayers(EPlayerPlace Place) const;
+
+protected:
+
+	/** Fades to black, moves the player, then shows the message */
+	void MovePlayer(AFourFacingFearCharacter* Character, const FTransform& Destination, EPlayerPlace NewPlace, const FString& Message, const FLinearColor& Color);
+
+	/** Everybody goes back to where they were in the house */
+	void SendEveryoneHome();
+	void SendHome(AFourFacingFearCharacter* Character, const FString& Message);
+
+	/** True if the players who are left cannot go on without the others */
+	bool IsHouseStuck(const TArray<AFourFacingFearCharacter*>& Players) const;
+
+	void UpdateHatch(float DeltaTime);
+	void HandleHatchUsed(AInteractiveSpot* Spot, APawn* Player);
+
+	/** Time between the moment the players are stuck and the hatch */
+	UPROPERTY(EditDefaultsOnly, Category="Captivity", meta=(Units="s"))
+	float HatchDelay = 8.0f;
+
+	/** Time to enjoy the anger of the boar once the door is open */
+	UPROPERTY(EditDefaultsOnly, Category="Captivity", meta=(Units="s"))
+	float EscapeDelay = 8.0f;
+
+private:
+
+	/** Where each player was in the house */
+	TMap<TWeakObjectPtr<AFourFacingFearPlayerState>, FTransform> HomeTransforms;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ABurrowHatch> Hatch;
+
+	TWeakObjectPtr<AFourFacingFearCharacter> LastVictim;
+	float StuckDuration = 0.0f;
+	bool bDenOpened = false;
+	FTimerHandle EscapeTimerHandle;
+};

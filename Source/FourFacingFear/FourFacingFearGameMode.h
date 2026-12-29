@@ -7,6 +7,7 @@
 #include "FourFacingFearGameMode.generated.h"
 
 class APlayerStart;
+class UCaptivityComponent;
 
 /**
  *  GameMode of an escape run.
@@ -33,9 +34,6 @@ public:
 	/** Removes time from the countdown, typically when a puzzle is failed */
 	void ApplyTimePenalty(float Seconds);
 
-	/** Cuts the microphone of one random player for a while */
-	void MuteRandomPlayer(float Seconds);
-
 	/** Plunges every player into darkness, then slowly brings the light back */
 	void BlackoutAllPlayers(float Seconds);
 
@@ -46,6 +44,10 @@ protected:
 
 	/** Ends the run, won or lost, and freezes every player */
 	void EndRun(bool bEscaped);
+
+	/** Players taken by the monster, and their rescue */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UCaptivityComponent> Captivity;
 
 	/** Time limit of a run, in seconds. 0 means no limit */
 	UPROPERTY(EditDefaultsOnly, Category="Escape", meta=(ClampMin="0", Units="s"))

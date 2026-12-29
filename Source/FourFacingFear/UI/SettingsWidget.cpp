@@ -48,7 +48,7 @@ void USettingsWidget::BuildMenu()
 	Pages = WidgetTree->ConstructWidget<UWidgetSwitcher>();
 	USizeBox* PageSize = WidgetTree->ConstructWidget<USizeBox>();
 	PageSize->SetWidthOverride(660.0f);
-	PageSize->SetHeightOverride(500.0f);
+	PageSize->SetHeightOverride(590.0f);
 	PageSize->AddChild(Pages);
 	Column->AddChildToVerticalBox(PageSize)->SetPadding(FMargin(0.0f, 16.0f));
 

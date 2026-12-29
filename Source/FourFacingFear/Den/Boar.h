@@ -1,0 +1,106 @@
+// Four Facing Fear
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "DenActor.h"
+#include "Boar.generated.h"
+
+UENUM()
+enum class EBoarEmote : uint8
+{
+	None,
+	Grunt,
+	Laugh,
+	Angry
+};
+
+/**
+ *  Owner of the den. Stands behind his table, watches the players and comments on their luck.
+ *  The pivot is at his feet and he faces the X axis.
+ */
+UCLASS()
+class FOURFACINGFEAR_API ABoar : public ADenActor
+{
+	GENERATED_BODY()
+
+public:
+
+	ABoar();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Plays an emote, and shows what he says to the players of the den (server only) */
+	void React(EBoarEmote NewEmote, const FString& Line);
+
+	/** Plays one of his sounds with his low voice */
+	void PlayVoice(const TCHAR* SoundName, float Volume = 1.0f) const;
+
+	/** Sits down and leans over the table, with the right elbow on it. Must be called at every frame, on every machine */
+	void SetWrestling(bool bNewWrestling, const FVector& NewElbowLocation, const FRotator& NewHeadPose);
+
+	/** True once he is in place, and the hands can be shown */
+	bool IsReadyToWrestle() const { return WrestlingWeight > 0.98f; }
+
+protected:
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastReact(EBoarEmote NewEmote, const FString& Line);
+
+	/** Turns the head towards the closest player */
+	FRotator GetLookRotation() const;
+
+	/** Side is -1 for the left arm, 1 for the right one */
+	void AddArm(int32 Side);
+
+	/** Moves the left arm so that the hand goes to a place, in world space */
+	void PlaceLeftHand(const FVector& HandLocation, float Weight);
+
+	/** The upper body is attached to it. Pivots around the hips */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<USceneComponent> Torso;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> Body;
+
+	/** Same body without the legs, used with the bent ones when he sits */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> SeatedBody;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> SeatedLegs;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> Chair;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> Head;
+
+	/** Left then right */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TArray<TObjectPtr<USceneComponent>> Shoulders;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TArray<TObjectPtr<USceneComponent>> Elbows;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TArray<TObjectPtr<UStaticMeshComponent>> UpperArms;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TArray<TObjectPtr<UStaticMeshComponent>> Forearms;
+
+private:
+
+	EBoarEmote Emote = EBoarEmote::None;
+	float EmoteTime = 0.0f;
+
+	/** Time since the last sound of an emote */
+	float VoiceAge = 100.0f;
+	FRotator LookRotation = FRotator::ZeroRotator;
+
+	/** From 0, standing, to 1, sitting and leaning over the table */
+	float WrestlingWeight = 0.0f;
+	bool bWrestling = false;
+	FVector ElbowLocation = FVector::ZeroVector;
+	FRotator WrestlingHeadPose = FRotator::ZeroRotator;
+};

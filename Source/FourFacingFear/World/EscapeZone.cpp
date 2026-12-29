@@ -6,11 +6,11 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
+#include "Den/CaptivityComponent.h"
 #include "Engine/World.h"
+#include "FourFacingFearCharacter.h"
 #include "FourFacingFearGameMode.h"
-#include "GameFramework/GameStateBase.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerState.h"
+#include "FourFacingFearPlayerState.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
@@ -62,35 +62,32 @@ void AEscapeZone::BeginPlay()
 
 void AEscapeZone::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (!AreAllPlayersInside())
+	AFourFacingFearGameMode* GameMode = GetWorld()->GetAuthGameMode<AFourFacingFearGameMode>();
+	UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld());
+	if (!GameMode || !Captivity || !AreInside(Captivity->GetPlayers(EPlayerPlace::House)))
 	{
 		return;
 	}
 
-	if (AFourFacingFearGameMode* GameMode = GetWorld()->GetAuthGameMode<AFourFacingFearGameMode>())
+	// Nobody leaves without the others
+	if (Captivity->IsAnyoneHeld())
+	{
+		Captivity->StartRescue();
+	}
+	else if (Captivity->GetPlayers(EPlayerPlace::Burrow).IsEmpty())
 	{
 		GameMode->NotifyEscaped();
 	}
 }
 
-bool AEscapeZone::AreAllPlayersInside() const
+bool AEscapeZone::AreInside(const TArray<AFourFacingFearCharacter*>& Players) const
 {
-	const AGameStateBase* GameState = GetWorld()->GetGameState();
-
-	if (!GameState || GameState->PlayerArray.IsEmpty())
+	for (const AFourFacingFearCharacter* Player : Players)
 	{
-		return false;
-	}
-
-	for (const APlayerState* PlayerState : GameState->PlayerArray)
-	{
-		const APawn* Pawn = PlayerState ? PlayerState->GetPawn() : nullptr;
-
-		if (!Pawn || !Trigger->IsOverlappingActor(Pawn))
+		if (!Trigger->IsOverlappingActor(Player))
 		{
 			return false;
 		}
 	}
-
-	return true;
+	return !Players.IsEmpty();
 }

@@ -22,7 +22,8 @@ class FOURFACINGFEAR_API AGlyphPuzzle : public APuzzleBase
 
 public:
 
-	AGlyphPuzzle();
+	/** Someone must stand in front of each panel */
+	virtual bool CanBeSolvedBy(const TArray<AFourFacingFearCharacter*>& Players) const override;
 
 protected:
 

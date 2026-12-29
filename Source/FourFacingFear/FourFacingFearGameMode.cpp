@@ -1,9 +1,10 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "FourFacingFearGameMode.h"
+#include "Den/CaptivityComponent.h"
 #include "FourFacingFearGameState.h"
 #include "FourFacingFearHUD.h"
-#include "FourFacingFearPlayerController.h"
+#include "FourFacingFearPlayerState.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
@@ -13,6 +14,9 @@ AFourFacingFearGameMode::AFourFacingFearGameMode()
 {
 	GameStateClass = AFourFacingFearGameState::StaticClass();
 	HUDClass = AFourFacingFearHUD::StaticClass();
+	PlayerStateClass = AFourFacingFearPlayerState::StaticClass();
+
+	Captivity = CreateDefaultSubobject<UCaptivityComponent>(TEXT("Captivity"));
 }
 
 void AFourFacingFearGameMode::StartPlay()
@@ -120,29 +124,6 @@ void AFourFacingFearGameMode::ApplyTimePenalty(float Seconds)
 	}
 }
 
-void AFourFacingFearGameMode::MuteRandomPlayer(float Seconds)
-{
-	const AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>();
-	if (!EscapeState || !EscapeState->IsRunInProgress() || Seconds <= 0.0f)
-	{
-		return;
-	}
-
-	TArray<AFourFacingFearPlayerController*> Candidates;
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		if (AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(It->Get()))
-		{
-			Candidates.Add(PlayerController);
-		}
-	}
-
-	if (!Candidates.IsEmpty())
-	{
-		Candidates[FMath::RandHelper(Candidates.Num())]->MuteVoiceFor(Seconds);
-	}
-}
-
 void AFourFacingFearGameMode::BlackoutAllPlayers(float Seconds)
 {
 	if (Seconds <= 0.0f)
@@ -177,12 +158,6 @@ void AFourFacingFearGameMode::EndRun(bool bEscaped)
 		if (APlayerController* PlayerController = It->Get())
 		{
 			PlayerController->ClientIgnoreMoveInput(true);
-		}
-
-		// Everyone can talk about it once the run is over
-		if (AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(It->Get()))
-		{
-			PlayerController->RestoreVoice();
 		}
 	}
 }

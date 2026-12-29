@@ -10,6 +10,7 @@ class UInputMappingContext;
 class UPauseMenuWidget;
 class UPlayerListWidget;
 class UUserWidget;
+enum class EWrestlingAnswer : uint8;
 
 /**
  *  Simple first person Player Controller
@@ -29,11 +30,25 @@ public:
 	/** Opens or closes the in-game menu */
 	void TogglePauseMenu();
 
-	/** Cuts the microphone of this player for a while. The player is not told about it (server only) */
-	void MuteVoiceFor(float Seconds);
+	/** Tells the server how the player dealt with a move of the boar */
+	UFUNCTION(Server, Reliable)
+	void ServerAnswerBoar(int32 MoveId, EWrestlingAnswer Answer);
 
-	/** Gives the voice back right away (server only) */
-	void RestoreVoice();
+	/** Shows a big text in the middle of the screen for a few seconds */
+	UFUNCTION(Client, Reliable)
+	void ClientShowMessage(const FString& Text, FLinearColor Color);
+
+	/** Plays a sound of the Audio folder for this player only */
+	UFUNCTION(Client, Unreliable)
+	void ClientPlaySoundByName(const FString& SoundName, float Volume);
+
+	/** Shows what someone says at the bottom of the screen. Local to this machine */
+	void ShowSubtitle(const FString& Text);
+
+	/** Empty once it has been shown long enough */
+	FString GetMessage() const;
+	FString GetSubtitle() const;
+	FLinearColor GetMessageColor() const { return MessageColor; }
 
 protected:
 
@@ -68,11 +83,12 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UPauseMenuWidget> PauseMenu;
 
-	/** Turns the microphone of the owning player on or off */
-	UFUNCTION(Client, Reliable)
-	void ClientSetVoiceEnabled(bool bEnabled);
+	FString Message;
+	FLinearColor MessageColor = FLinearColor::White;
+	float MessageEndTime = 0.0f;
 
-	FTimerHandle MuteTimerHandle;
+	FString Subtitle;
+	float SubtitleEndTime = 0.0f;
 
 	/** Gameplay initialization */
 	virtual void BeginPlay() override;

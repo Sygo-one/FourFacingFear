@@ -62,9 +62,12 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** Every player sees and hears the reaction */
+	/** Every player of the house sees and hears the reaction. The victim is only used by the apparition */
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastReact(EHouseReaction NewReaction);
+	void MulticastReact(EHouseReaction NewReaction, APawn* NewVictim);
+
+	/** The monster leaves with the victim (server only) */
+	void TakeVictim();
 
 	/** Breaks the drone from time to time (server only) */
 	void UpdateFalseSilence(float DeltaSeconds);
@@ -83,6 +86,9 @@ protected:
 	void HideApparition();
 
 	APawn* GetLocalPawn() const;
+
+	/** True if the player of this machine is in the house */
+	bool IsLocalPlayerHome() const;
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UPostProcessComponent> PostProcess;
@@ -153,7 +159,11 @@ private:
 	/** From 0 to 1, cut quickly and brought back slowly */
 	float DroneFade = 1.0f;
 
+	/** Player that the monster is after */
+	TWeakObjectPtr<APawn> Victim;
+
 	/** Server only */
+	FTimerHandle VictimTimerHandle;
 	int32 NumMistakes = 0;
 	int32 MistakesBeforeApparition = 0;
 	float TimeToFalseSilence = 0.0f;

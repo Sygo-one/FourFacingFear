@@ -27,4 +27,7 @@ public:
 	/** Called on the server only, after the request has been validated */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")
 	void Interact(APawn* InstigatorPawn);
+
+	/** What the interact key does, shown to the players. Empty to show nothing */
+	virtual FString GetPrompt() const { return FString(); }
 };

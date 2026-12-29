@@ -13,7 +13,7 @@ class UStaticMeshComponent;
 /**
  *  Figure that shows up in front of a player and lunges at their face.
  *  Spawned locally, never replicated. The pivot is at its feet and it faces the X axis.
- *  The meshes are created by Tools/ImportMonster.bat.
+ *  The meshes are created by Tools/SetupProject.bat.
  */
 UCLASS(NotPlaceable)
 class FOURFACINGFEAR_API AApparition : public AActor

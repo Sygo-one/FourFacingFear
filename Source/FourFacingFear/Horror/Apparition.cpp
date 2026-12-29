@@ -24,7 +24,7 @@ namespace FourFacingFearApparition
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Path);
 		if (!Mesh)
 		{
-			UE_LOG(LogFourFacingFear, Warning, TEXT("Missing mesh: %s. Run Tools/ImportMonster.bat"), Path);
+			UE_LOG(LogFourFacingFear, Warning, TEXT("Missing mesh: %s. Run Tools/SetupProject.bat"), Path);
 		}
 		return Mesh;
 	}

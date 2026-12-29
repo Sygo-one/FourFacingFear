@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "PuzzleBase.generated.h"
 
+class AFourFacingFearCharacter;
 class AInteractiveDoor;
 class USceneComponent;
 
@@ -26,6 +27,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Puzzle")
 	bool IsSolved() const { return bIsSolved; }
+
+	/** False if the puzzle needs more players than those, or players somewhere else */
+	virtual bool CanBeSolvedBy(const TArray<AFourFacingFearCharacter*>& Players) const { return true; }
 
 protected:
 
@@ -54,10 +58,6 @@ protected:
 	/** Time removed from the countdown at each failure. Ignored without a time limit */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
 	float FailTimePenalty = 10.0f;
-
-	/** How long a random player loses their voice at each failure. 0 disables it */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))
-	float FailMuteDuration = 0.0f;
 
 	/** How long the darkness takes to fade at each failure. Only used in levels without a House Ambience */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Puzzle", meta=(ClampMin="0", Units="s"))

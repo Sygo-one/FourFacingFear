@@ -12,6 +12,7 @@ class USkeletalMeshComponent;
 class UCameraComponent;
 class UFootstepComponent;
 class UInputAction;
+class AInteractiveSpot;
 class USpotLightComponent;
 class UProximityVoiceComponent;
 struct FInputActionValue;
@@ -87,6 +88,9 @@ public:
 	/** Dims the flashlight, from 0 (off) to 1. Local to this machine */
 	void SetFlashlightMultiplier(float Multiplier);
 
+	/** What the player can use right now, or null */
+	AActor* FindInteractable() const;
+
 protected:
 
 	/** Called from Input Actions for movement input */
@@ -127,6 +131,22 @@ protected:
 	/** Validates the request, then triggers the interaction on the server */
 	UFUNCTION(Server, Reliable)
 	void ServerInteract(AActor* Target);
+
+	/** Bets on what the player is looking at. 0 takes the bet back */
+	void DoBet(int32 Amount);
+
+	/** Second key: bets 50, or does the other half of a gesture */
+	void DoBetFifty();
+	void DoTakeBack() { DoBet(0); }
+
+	UFUNCTION(Server, Reliable)
+	void ServerBet(AInteractiveSpot* Spot, int32 Amount);
+
+	UFUNCTION(Server, Reliable)
+	void ServerPressSecondKey(AInteractiveSpot* Spot);
+
+	/** Checks again on the server that a player can use something */
+	bool CanUse(const AActor* Target) const;
 
 protected:
 

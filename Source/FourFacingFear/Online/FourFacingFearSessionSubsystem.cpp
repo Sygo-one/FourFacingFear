@@ -16,7 +16,7 @@
 
 namespace FourFacingFearSession
 {
-	const FName GameLevel(TEXT("/Game/Maps/Lvl_Greybox"));
+	const FName GameLevel(TEXT("/Game/Maps/Lvl_House"));
 	const FName MenuLevel(TEXT("/Game/Maps/Lvl_MainMenu"));
 
 	// The Steam test app is shared by many developers: this key tells our games apart

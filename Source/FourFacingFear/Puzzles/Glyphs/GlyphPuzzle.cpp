@@ -2,14 +2,25 @@
 
 #include "GlyphPuzzle.h"
 #include "FourFacingFear.h"
+#include "FourFacingFearCharacter.h"
 #include "GlyphPanel.h"
 #include "GlyphTile.h"
 #include "TimerManager.h"
 
-AGlyphPuzzle::AGlyphPuzzle()
+bool AGlyphPuzzle::CanBeSolvedBy(const TArray<AFourFacingFearCharacter*>& Players) const
 {
-	// Describing the glyphs is the whole point: never take the voice away here
-	FailMuteDuration = 0.0f;
+	if (Panels.Num() != 2 || !IsValid(Panels[0]) || !IsValid(Panels[1]))
+	{
+		return true;
+	}
+
+	// The players cannot leave their zone, which is the one of the closest panel
+	int32 NumOnFirst = 0;
+	for (const AFourFacingFearCharacter* Player : Players)
+	{
+		NumOnFirst += Player->GetDistanceTo(Panels[0]) < Player->GetDistanceTo(Panels[1]) ? 1 : 0;
+	}
+	return NumOnFirst > 0 && NumOnFirst < Players.Num();
 }
 
 void AGlyphPuzzle::BeginPlay()

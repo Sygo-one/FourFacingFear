@@ -30,6 +30,8 @@ enum class EGameKey : uint8
 	Interact,
 	Flashlight,
 	PlayerList,
+	BetFifty,
+	TakeBack,
 	Count UMETA(Hidden)
 };
 
@@ -73,6 +75,8 @@ public:
 
 	UInputAction* GetFlashlightAction() const { return FlashlightAction; }
 	UInputAction* GetPlayerListAction() const { return PlayerListAction; }
+	UInputAction* GetBetFiftyAction() const { return BetFiftyAction; }
+	UInputAction* GetTakeBackAction() const { return TakeBackAction; }
 
 	FSimpleMulticastDelegate OnKeysChanged;
 
@@ -95,4 +99,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> PlayerListAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> BetFiftyAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> TakeBackAction;
 };
