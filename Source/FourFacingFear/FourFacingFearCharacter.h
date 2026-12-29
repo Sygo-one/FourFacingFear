@@ -78,6 +78,16 @@ protected:
 
 	UPROPERTY(ReplicatedUsing=OnRep_FlashlightOn)
 	bool bFlashlightOn = true;
+
+	UPROPERTY(ReplicatedUsing=OnRep_Hiding)
+	bool bHiding = false;
+
+	/** Where the player is while they hide, then where they come out. Zero if they stay where they are */
+	UPROPERTY(Replicated)
+	FVector HidingPlace = FVector::ZeroVector;
+
+	UPROPERTY(Replicated)
+	FVector HidingExit = FVector::ZeroVector;
 	
 public:
 	AFourFacingFearCharacter();
@@ -87,6 +97,13 @@ public:
 
 	/** Dims the flashlight, from 0 (off) to 1. Local to this machine */
 	void SetFlashlightMultiplier(float Multiplier);
+
+	/** Puts the player inside an object, where nobody sees them. They come out at the exit (server only) */
+	void StartHiding(const FVector& Place, const FVector& Exit);
+
+	/** Without moving if the player is sent somewhere else (server only) */
+	void StopHiding(bool bGoToExit = true);
+	bool IsHiding() const { return bHiding; }
 
 	/** What the player can use right now, or null */
 	AActor* FindInteractable() const;
@@ -124,6 +141,12 @@ protected:
 	UFUNCTION()
 	void OnRep_FlashlightOn();
 
+	UFUNCTION()
+	void OnRep_Hiding();
+
+	UFUNCTION(Server, Reliable)
+	void ServerStopHiding();
+
 	/** Looks for an interactable in front of the player and asks the server to use it */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoInteract();
@@ -135,8 +158,8 @@ protected:
 	/** Bets on what the player is looking at. 0 takes the bet back */
 	void DoBet(int32 Amount);
 
-	/** Second key: bets 50, or does the other half of a gesture */
-	void DoBetFifty();
+	/** Second key: bets everything, or does the other half of a gesture */
+	void DoAllIn();
 	void DoTakeBack() { DoBet(0); }
 
 	UFUNCTION(Server, Reliable)

@@ -3,7 +3,9 @@
 #include "GlyphPanel.h"
 #include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Den/DenActor.h"
 #include "Engine/World.h"
 #include "GlyphTile.h"
 #include "Horror/HouseAmbience.h"
@@ -27,6 +29,17 @@ AGlyphPanel::AGlyphPanel()
 	ProgressLabel->SetVerticalAlignment(EVRTA_TextCenter);
 	ProgressLabel->SetWorldSize(18.0f);
 	ProgressLabel->SetText(FText::FromString(TEXT("GLYPH PANEL")));
+
+	Frame = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Frame"));
+	Frame->SetupAttachment(PanelRoot);
+	Frame->SetRelativeLocation(FVector(-5.0f, 0.0f, 0.0f));
+}
+
+void AGlyphPanel::BeginPlay()
+{
+	Super::BeginPlay();
+
+	Frame->SetStaticMesh(ADenActor::LoadMesh(TEXT("GlyphFrame")));
 }
 
 void AGlyphPanel::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -51,6 +64,7 @@ void AGlyphPanel::SpawnTiles()
 		const int32 Row = Index / 3;
 		const int32 Column = Index % 3;
 		Keys.Add(SpawnTile((1 - Column) * Spacing, 115.0f + (1 - Row) * Spacing));
+		Keys.Last()->SetIsKey();
 	}
 
 	// One row of displays, from the left

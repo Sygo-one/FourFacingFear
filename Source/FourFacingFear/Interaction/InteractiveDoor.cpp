@@ -3,6 +3,7 @@
 #include "InteractiveDoor.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Den/DenActor.h"
 #include "Engine/StaticMesh.h"
 #include "Horror/HouseAmbience.h"
 #include "Net/UnrealNetwork.h"
@@ -40,6 +41,14 @@ void AInteractiveDoor::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// Replaces the placeholder. The hinge is on the edge of this mesh
+	if (UStaticMesh* Mesh = ADenActor::LoadMesh(TEXT("ManorDoor")))
+	{
+		DoorMesh->SetStaticMesh(Mesh);
+		DoorMesh->SetRelativeLocation(FVector::ZeroVector);
+		DoorMesh->SetRelativeScale3D(FVector::OneVector);
+	}
+
 	// Snap to the initial state without playing the rotation
 	Hinge->SetRelativeRotation(FRotator(0.0f, GetTargetYaw(), 0.0f));
 }
@@ -65,6 +74,7 @@ void AInteractiveDoor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AInteractiveDoor, bIsOpen);
+	DOREPLIFETIME(AInteractiveDoor, bIsLocked);
 }
 
 void AInteractiveDoor::Interact_Implementation(APawn* InstigatorPawn)
@@ -78,6 +88,11 @@ void AInteractiveDoor::Interact_Implementation(APawn* InstigatorPawn)
 
 	// OnRep functions are not called automatically on the server
 	OnRep_IsOpen();
+}
+
+FString AInteractiveDoor::GetPrompt() const
+{
+	return bIsLocked ? FString() : FString(bIsOpen ? TEXT("Close") : TEXT("Open"));
 }
 
 void AInteractiveDoor::UnlockAndOpen()

@@ -64,6 +64,12 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
+	virtual bool IsUsable() const override { return bIsKey && Glyph != 0 && State == EGlyphTileState::Normal; }
+	virtual bool HasMarker() const override { return false; }
+	virtual FVector GetMarkerOffset() const override { return FVector(0.0, 0.0, -TileSize * 0.5); }
+
+	/** The other tiles are only there to be read (server only) */
+	void SetIsKey() { bIsKey = true; }
 
 	/** Shows a glyph, or a blank tile if it is 0 (server only) */
 	void SetGlyph(int32 NewGlyph);
@@ -115,6 +121,9 @@ protected:
 
 	UPROPERTY(ReplicatedUsing=RefreshVisuals)
 	EGlyphTileState State = EGlyphTileState::Normal;
+
+	UPROPERTY(Replicated)
+	bool bIsKey = false;
 
 	UPROPERTY(Replicated)
 	EGlyphTwist Twist = EGlyphTwist::None;

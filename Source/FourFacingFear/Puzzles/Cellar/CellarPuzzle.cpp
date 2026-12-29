@@ -22,64 +22,113 @@
 
 namespace FourFacingFearCellar
 {
-	/** What happens when an object is used, on top of its sound and its line */
+	/** What an object is for */
 	enum class EObjectEffect : uint8
 	{
-		None,
+		/** Makes noise after a few seconds: the creature goes there and forgets the players */
+		Decoy,
 
-		/** The creature comes to see */
-		Noise,
-		Spin,
-		Launch,
-		Teleport,
+		/** The creature loses the players inside, unless it saw them go in */
+		Hide,
 
-		/** The creature cannot help it */
-		Dance
+		/** Leads to another room */
+		Passage,
+
+		/** Traps. The first one works from anywhere, and the others when the creature comes in the room */
+		Dance,
+		Trip,
+		Scare
 	};
 
-	/** SM_Cellar followed by the first name. The second one is on the map */
+	/** SM_Cellar followed by the name of the mesh, which is also the one of the picture on the map */
 	struct FLandmark
 	{
 		const TCHAR* Mesh;
-		const TCHAR* Name;
 		const TCHAR* Prompt;
 		const TCHAR* Sound;
 		EObjectEffect Effect;
+
+		/** Height of the eyes of the player who hides in it */
+		double HideHeight;
+
+		/** When someone uses it, then when it works or when it throws the player out */
 		const TCHAR* Lines[2];
 	};
 	const FLandmark Landmarks[] = {
-		{ TEXT("Clock"), TEXT("CLOCK"), TEXT("Ask what time it is"), TEXT("S_Cuckoo"), EObjectEffect::Noise, { TEXT("CLOCK: Midnight. It is always midnight."), TEXT("CLOCK: Time to run.") } },
-		{ TEXT("Piano"), TEXT("PIANO"), TEXT("Play something"), TEXT("S_BadPiano"), EObjectEffect::Noise, { TEXT("A masterpiece. Sadly, IT heard it."), TEXT("IT hates jazz. IT is coming.") } },
-		{ TEXT("Bathtub"), TEXT("BATHTUB"), TEXT("Look for the plug"), TEXT("S_Duck"), EObjectEffect::None, { TEXT("A rubber duck. It judges you."), TEXT("The duck was here before the house.") } },
-		{ TEXT("Wheelchair"), TEXT("WHEELCHAIR"), TEXT("Spin it"), TEXT("S_SlideUp"), EObjectEffect::Spin, { TEXT("WHEEEEE!"), TEXT("World record!") } },
-		{ TEXT("Crib"), TEXT("CRIB"), TEXT("Rock the crib"), TEXT("S_BabyCry"), EObjectEffect::Noise, { TEXT("BABY: One more hour, please."), TEXT("BABY: You woke me up. I am telling IT.") } },
-		{ TEXT("Mirror"), TEXT("MIRROR"), TEXT("Look at yourself"), TEXT("S_LaughTrack"), EObjectEffect::None, { TEXT("MIRROR: Are you really going out like that?"), TEXT("MIRROR: I have seen worse. Once.") } },
-		{ TEXT("Coffin"), TEXT("COFFIN"), TEXT("Knock"), TEXT("S_Knock"), EObjectEffect::None, { TEXT("COFFIN: OCCUPIED!"), TEXT("COFFIN: Two minutes, I am getting dressed.") } },
-		{ TEXT("Barrels"), TEXT("BARRELS"), TEXT("Taste it"), TEXT("S_Burp"), EObjectEffect::None, { TEXT("Vintage 1742. Notes of foot."), TEXT("This was not wine.") } },
-		{ TEXT("Washer"), TEXT("WASHER"), TEXT("Start it"), TEXT("S_Boing"), EObjectEffect::Noise, { TEXT("It ate your left sock. IT heard that."), TEXT("Spin cycle! Very loud spin cycle!") } },
-		{ TEXT("Wardrobe"), TEXT("WARDROBE"), TEXT("Hide inside"), TEXT("S_Pop"), EObjectEffect::Teleport, { TEXT("Wait. This is not the same room."), TEXT("You came out of somewhere else.") } },
-		{ TEXT("Cage"), TEXT("CAGE"), TEXT("Say hello"), TEXT("S_Cluck"), EObjectEffect::None, { TEXT("CHICKEN: What are YOU looking at?"), TEXT("CHICKEN: I am not locked in. You are.") } },
-		{ TEXT("Fridge"), TEXT("FRIDGE"), TEXT("Have a snack"), TEXT("S_Burp"), EObjectEffect::None, { TEXT("The cheese says hello."), TEXT("That yogurt expired before you were born.") } },
-		{ TEXT("Gramophone"), TEXT("GRAMOPHONE"), TEXT("Play the record"), TEXT("S_Pop"), EObjectEffect::Dance, { TEXT("IT LOVES THIS SONG!"), TEXT("PARTY TIME!") } },
-		{ TEXT("Boiler"), TEXT("BOILER"), TEXT("Kick it"), TEXT("S_Steam"), EObjectEffect::Noise, { TEXT("BOILER: TOOOT! Everybody heard that."), TEXT("It kicks back. Loudly.") } },
-		{ TEXT("Candles"), TEXT("CANDLES"), TEXT("Blow"), TEXT("S_Raspberry"), EObjectEffect::None, { TEXT("That was not a blow."), TEXT("Happy birthday! Nobody knows whose.") } },
-		{ TEXT("Dummy"), TEXT("DUMMY"), TEXT("Shake its hand"), TEXT("S_Honk"), EObjectEffect::None, { TEXT("DUMMY: Finally, someone with manners."), TEXT("DUMMY: Your hand is wet.") } },
-		{ TEXT("TV"), TEXT("TV"), TEXT("Change the channel"), TEXT("S_LaughTrack"), EObjectEffect::None, { TEXT("TV: And our big winner is... not you!"), TEXT("TV: Next: a documentary about your death.") } },
-		{ TEXT("Well"), TEXT("WELL"), TEXT("Shout in the well"), TEXT("S_SlideDown"), EObjectEffect::None, { TEXT("WELL: ...no."), TEXT("WELL: Stop shouting, I live here.") } },
-		{ TEXT("Bed"), TEXT("BED"), TEXT("Jump on it"), TEXT("S_Boing"), EObjectEffect::Launch, { TEXT("BOING!"), TEXT("Mind the ceiling!") } },
+		{ TEXT("Clock"), TEXT("Set the alarm"), TEXT("S_Cuckoo"), EObjectEffect::Decoy, 0.0, { TEXT("It rings in 5 seconds. RUN!"), TEXT("CUCKOO!") } },
+		{ TEXT("Piano"), TEXT("Leave a brick on the keys"), TEXT("S_BadPiano"), EObjectEffect::Decoy, 0.0, { TEXT("The brick slides... 5 seconds. RUN!"), TEXT("A masterpiece.") } },
+		{ TEXT("Bathtub"), TEXT("Dive in"), TEXT("S_SlideDown"), EObjectEffect::Passage, 0.0, { TEXT("You came out of another drain. With the duck."), TEXT("") } },
+		{ TEXT("Wheelchair"), TEXT("Set a trap"), TEXT("S_SlideUp"), EObjectEffect::Trip, 0.0, { TEXT("The wheelchair waits for a victim."), TEXT("IT RAN INTO THE WHEELCHAIR!") } },
+		{ TEXT("Crib"), TEXT("Pinch the baby"), TEXT("S_BabyCry"), EObjectEffect::Decoy, 0.0, { TEXT("It cries in 5 seconds. RUN!"), TEXT("WAAAAAH!") } },
+		{ TEXT("Mirror"), TEXT("Turn it towards the door"), TEXT("S_LaughTrack"), EObjectEffect::Scare, 0.0, { TEXT("IT never saw itself. Not yet."), TEXT("IT SAW ITSELF IN THE MIRROR! IT RUNS AWAY!") } },
+		{ TEXT("Coffin"), TEXT("Hide in the coffin"), TEXT("S_Creak"), EObjectEffect::Hide, 42.0, { TEXT("COFFIN: Hey! OCCUPIED! Fine, 15 seconds."), TEXT("COFFIN: Time is up. OUT.") } },
+		{ TEXT("Barrels"), TEXT("Hide in a barrel"), TEXT("S_Pop"), EObjectEffect::Hide, 62.0, { TEXT("It smells like feet in here."), TEXT("You could not breathe anymore.") } },
+		{ TEXT("Washer"), TEXT("Start a cycle with bricks"), TEXT("S_Boing"), EObjectEffect::Decoy, 0.0, { TEXT("It starts in 5 seconds. RUN!"), TEXT("CLONK CLONK CLONK!") } },
+		{ TEXT("Wardrobe"), TEXT("Go through the wardrobe"), TEXT("S_Pop"), EObjectEffect::Passage, 0.0, { TEXT("Wait. This is not the same room."), TEXT("") } },
+		{ TEXT("Cage"), TEXT("Free the chicken"), TEXT("S_Cluck"), EObjectEffect::Scare, 0.0, { TEXT("The chicken guards this room now."), TEXT("THE CHICKEN ATTACKS! IT RUNS AWAY!") } },
+		{ TEXT("Fridge"), TEXT("Hide in the fridge"), TEXT("S_Pop"), EObjectEffect::Hide, 120.0, { TEXT("The cheese makes some room."), TEXT("You are too cold to stay.") } },
+		{ TEXT("Gramophone"), TEXT("Play the record"), TEXT("S_Party"), EObjectEffect::Dance, 0.0, { TEXT("IT LOVES THIS SONG!"), TEXT("IT IS DANCING! GO, GO, GO!") } },
+		{ TEXT("Boiler"), TEXT("Close the valve"), TEXT("S_Steam"), EObjectEffect::Decoy, 0.0, { TEXT("It whistles in 5 seconds. RUN!"), TEXT("TOOOOT!") } },
+		{ TEXT("Candles"), TEXT("Burn the beans"), TEXT("S_Raspberry"), EObjectEffect::Decoy, 0.0, { TEXT("5 seconds before... you will see. RUN!"), TEXT("That was not a candle.") } },
+		{ TEXT("Dummy"), TEXT("Put banana peels around it"), TEXT("S_Honk"), EObjectEffect::Trip, 0.0, { TEXT("DUMMY: Good evening. Mind your step."), TEXT("IT SLIPPED ON A BANANA!") } },
+		{ TEXT("TV"), TEXT("Turn up the volume"), TEXT("S_LaughTrack"), EObjectEffect::Decoy, 0.0, { TEXT("The show starts in 5 seconds. RUN!"), TEXT("HA HA HA HA!") } },
+		{ TEXT("Well"), TEXT("Jump in the well"), TEXT("S_SlideDown"), EObjectEffect::Passage, 0.0, { TEXT("WELL: Wrong floor."), TEXT("") } },
+		{ TEXT("Bed"), TEXT("Hide under the bed"), TEXT("S_Creak"), EObjectEffect::Hide, 24.0, { TEXT("There is already a sock down here."), TEXT("The sock wants to be alone.") } },
 	};
 
-	/** How long an object shakes, and time before it can be used again, in seconds */
-	constexpr float ShakeDuration = 1.1f;
-	constexpr float ObjectCooldown = 4.0f;
+	/** Same colors as the discs of the map */
+	FLinearColor GetEffectColor(EObjectEffect Effect)
+	{
+		switch (Effect)
+		{
+		case EObjectEffect::Decoy:
+			return FLinearColor(1.0f, 0.38f, 0.04f);
+		case EObjectEffect::Hide:
+			return FLinearColor(0.08f, 1.0f, 0.2f);
+		case EObjectEffect::Passage:
+			return FLinearColor(0.08f, 0.3f, 1.0f);
+		default:
+			return FLinearColor(1.0f, 0.08f, 0.45f);
+		}
+	}
 
-	/** The creature dances for the first duration, and the gramophones stay silent for the second one */
+	/** Times in seconds: before a decoy, inside a hiding place, before a trap gives up, and for the traps themselves */
+	constexpr float DecoyDelay = 5.0f;
+	constexpr float HideDuration = 15.0f;
+	constexpr float TrapDuration = 60.0f;
+	constexpr float TripDuration = 4.0f;
+	constexpr float ScareDuration = 8.0f;
+
+	/** Time before an object can be used again */
+	float GetRestDuration(EObjectEffect Effect)
+	{
+		switch (Effect)
+		{
+		case EObjectEffect::Hide:
+		case EObjectEffect::Passage:
+			return 5.0f;
+		case EObjectEffect::Dance:
+			return 45.0f;
+		default:
+			return 25.0f;
+		}
+	}
+
+	constexpr float ObjectLight = 0.45f;
+
+	/** The objects move a little when a player is closer than this */
+	constexpr double IdleDistance = 430.0;
+
+	/** How long an object shakes, in seconds */
+	constexpr float ShakeDuration = 1.1f;
 	constexpr float DanceDuration = 10.0f;
-	constexpr double DanceCooldown = 45.0;
 
 	constexpr int32 NumLandmarks = UE_ARRAY_COUNT(Landmarks);
 
 	constexpr int32 NumLoops = 10;
+
+	/** Fewest rooms between the entrance and a lever, plus one */
+	constexpr int32 MinLeverDistance = 3;
 
 	/** Last stage: fewer loops, and never more than three rooms in a line */
 	constexpr int32 NumLastLoops = 8;
@@ -88,6 +137,9 @@ namespace FourFacingFearCellar
 	/** Time between a lever and the walls, then time for the walls to move, in seconds */
 	constexpr float MazeDelay = 2.0f;
 	constexpr float WallDuration = 1.4f;
+
+	/** The creature waits until the walls stop */
+	constexpr float FreezeDuration = MazeDelay + WallDuration;
 
 	/** Enough to be hidden in the floor or above the ceiling */
 	constexpr double WallTravel = 281.0;
@@ -117,6 +169,9 @@ ACellarPuzzle::ACellarPuzzle()
 	Map->SetRelativeLocationAndRotation(FVector(-500.0, 236.0, 40.0), FRotator(0.0, -90.0, 0.0));
 
 	Grids.Init(FMazeGrid(GridSizeX, GridSizeY), NumLevers + 1);
+	ObjectStates.Init(EObjectState::Ready, GridSizeX * GridSizeY);
+	ObjectTimes.Init(0.0f, GridSizeX * GridSizeY);
+	ObjectIdleTimes.Init(3.0f, GridSizeX * GridSizeY);
 	ClosedGates.Init(INDEX_NONE, MaxClosedGates);
 	ShownGates.Init(INDEX_NONE, MaxClosedGates);
 	GateTimes.Init(0.0f, MaxClosedGates);
@@ -133,6 +188,7 @@ void ACellarPuzzle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(ACellarPuzzle, ClosedGates);
 	DOREPLIFETIME(ACellarPuzzle, Creature);
 	DOREPLIFETIME(ACellarPuzzle, MazeStage);
+	DOREPLIFETIME(ACellarPuzzle, ObjectStates);
 	DOREPLIFETIME(ACellarPuzzle, KeyHolder);
 	DOREPLIFETIME(ACellarPuzzle, KeyLocation);
 }
@@ -169,8 +225,8 @@ void ACellarPuzzle::Build()
 
 	const FRandomStream Random(Seed);
 	DigMazes(Random);
-	PickLandmarks(Random);
 	PickLeverCells(Random);
+	PickLandmarks(Random);
 	BuildRooms();
 	BuildMaze();
 	BuildLevers();
@@ -212,9 +268,17 @@ void ACellarPuzzle::PickLandmarks(const FRandomStream& Random)
 {
 	const FMazeGrid& Grid = GetGrid();
 
+	// Nothing else in the rooms of the levers and of the key
+	const auto IsPlain = [this](const FIntPoint& Cell) { return Cell == GetEntrance() || Cell == VaultCell || LeverCells.Contains(Cell); };
+	int32 NumObjects = 0;
+	for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
+	{
+		NumObjects += IsPlain(Grid.GetCell(Index)) ? 0 : 1;
+	}
+
 	// Every object is used once before any of them comes back: two rooms can look alike, but never three
 	TArray<int32> Objects;
-	while (Objects.Num() < Grid.GetNumCells())
+	while (Objects.Num() < NumObjects)
 	{
 		TArray<int32> Shuffled;
 		for (int32 Index = 0; Index < FourFacingFearCellar::NumLandmarks; ++Index)
@@ -223,15 +287,14 @@ void ACellarPuzzle::PickLandmarks(const FRandomStream& Random)
 		}
 		Objects.Append(Shuffled);
 	}
-	Objects.SetNum(Grid.GetNumCells() - 1);
+	Objects.SetNum(NumObjects);
 	for (int32 Index = Objects.Num() - 1; Index > 0; --Index)
 	{
 		Objects.Swap(Index, Random.RandHelper(Index + 1));
 	}
 	for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
 	{
-		const bool bEntrance = Grid.GetCell(Index) == GetEntrance();
-		Landmarks.Add(bEntrance ? INDEX_NONE : Objects.Pop());
+		Landmarks.Add(IsPlain(Grid.GetCell(Index)) ? INDEX_NONE : Objects.Pop());
 		Corners.Add(Random.RandHelper(4));
 	}
 }
@@ -251,6 +314,13 @@ void ACellarPuzzle::PickLeverCells(const FRandomStream& Random)
 		double BestScore = -1.0;
 		for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
 		{
+			// The walls move: the distance without them matters too
+			const FIntPoint Offset = Grid.GetCell(Index) - GetEntrance();
+			if (FMath::Abs(Offset.X) + FMath::Abs(Offset.Y) < FourFacingFearCellar::MinLeverDistance)
+			{
+				continue;
+			}
+
 			int32 Closest = MAX_int32;
 			for (const TArray<int32>& DistancesFrom : Distances)
 			{
@@ -281,10 +351,27 @@ bool ACellarPuzzle::FindCell(const FVector& LocalLocation, FIntPoint& OutCell) c
 	return GetGrid().IsInside(OutCell);
 }
 
-FString ACellarPuzzle::GetLandmark(const FIntPoint& Cell) const
+FString ACellarPuzzle::GetObjectName(const FIntPoint& Cell) const
 {
-	const int32 Landmark = Landmarks.IsValidIndex(GetGrid().GetIndex(Cell)) ? Landmarks[GetGrid().GetIndex(Cell)] : INDEX_NONE;
-	return Landmark == INDEX_NONE ? FString() : FString(FourFacingFearCellar::Landmarks[Landmark].Name);
+	const int32 Landmark = Landmarks[GetGrid().GetIndex(Cell)];
+	return Landmark == INDEX_NONE ? FString() : FString(FourFacingFearCellar::Landmarks[Landmark].Mesh);
+}
+
+FString ACellarPuzzle::GetObjectDisc(const FIntPoint& Cell) const
+{
+	using namespace FourFacingFearCellar;
+
+	switch (FourFacingFearCellar::Landmarks[Landmarks[GetGrid().GetIndex(Cell)]].Effect)
+	{
+	case EObjectEffect::Decoy:
+		return TEXT("DiscDecoy");
+	case EObjectEffect::Hide:
+		return TEXT("DiscHide");
+	case EObjectEffect::Passage:
+		return TEXT("DiscPassage");
+	default:
+		return TEXT("DiscTrap");
+	}
 }
 
 FTransform ACellarPuzzle::GetArrival(int32 Index) const
@@ -459,11 +546,14 @@ void ACellarPuzzle::BuildMaze()
 
 		ObjectMeshes.Add(nullptr);
 		ObjectAges.Add(100.0f);
+		ObjectStrengths.Add(1.0f);
+		ObjectLights.Add(nullptr);
 		if (Landmarks[Index] != INDEX_NONE)
 		{
 			// Against the wall, turned towards the middle of the room
 			const FVector Side = FourFacingFearCellar::GetCornerSide(Corners[Index]);
 			ObjectMeshes[Index] = AddMesh(FourFacingFearCellar::Landmarks[Landmarks[Index]].Mesh, Center + Side * FVector(168.0, 160.0, 0.0), Side.X > 0.0 ? 180.0 : 0.0);
+			ObjectLights[Index] = AddLight(Center + Side * 105.0 + FVector(0.0, 0.0, 95.0), FourFacingFearCellar::GetEffectColor(FourFacingFearCellar::Landmarks[Landmarks[Index]].Effect), FourFacingFearCellar::ObjectLight, 330.0f, false);
 		}
 	}
 
@@ -494,7 +584,6 @@ void ACellarPuzzle::BuildLevers()
 {
 	for (const FIntPoint& Cell : LeverCells)
 	{
-		// In the corner that is opposite to the object of the room
 		const FVector Side = -FourFacingFearCellar::GetCornerSide(Corners[GetGrid().GetIndex(Cell)]);
 		const FVector Location = GetCellCenter(Cell) + Side * 185.0;
 		const double Yaw = Side.X > 0.0 ? 180.0 : 0.0;
@@ -537,13 +626,14 @@ void ACellarPuzzle::SpawnSpots()
 			const FVector Location = Map->GetRelativeTransform().TransformPosition(Map->GetGateLocation(*this, Gate));
 			const FVector SpotSize = Step.X != 0 ? FVector(28.0, 10.0, 13.0) : FVector(13.0, 10.0, 28.0);
 			AInteractiveSpot* Spot = AInteractiveSpot::SpawnOn(this, Location, SpotSize, FString());
+			Spot->SetQuiet();
 			Spot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleGateUsed);
 			GateSpots.Add(Gate, Spot);
 		}
 	}
 	RefreshGatePrompts();
 
-	ExitSpot = AInteractiveSpot::SpawnOn(this, FVector(-2.0 * CellSize, 0.0, 115.0), FVector(40.0, 160.0, 225.0), TEXT("Open with the key"));
+	ExitSpot = AInteractiveSpot::SpawnOn(this, FVector(-2.0 * CellSize, 0.0, 115.0), FVector(40.0, 160.0, 225.0), TEXT("!Locked: find the key"));
 	ExitSpot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleExitUsed);
 	DropKey(GetCellCenter(VaultCell));
 }
@@ -551,6 +641,7 @@ void ACellarPuzzle::SpawnSpots()
 void ACellarPuzzle::DropKey(const FVector& LocalLocation)
 {
 	KeyHolder = nullptr;
+	ExitSpot->SetPrompt(TEXT("!Locked: find the key"));
 	KeyLocation = FVector(LocalLocation.X, LocalLocation.Y, 0.0);
 	KeySpot = AInteractiveSpot::SpawnOn(this, KeyLocation + FVector(0.0, 0.0, 45.0), FVector(80.0, 80.0, 90.0), TEXT("Take the key"));
 	KeySpot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleKeyTaken);
@@ -569,6 +660,7 @@ void ACellarPuzzle::HandleKeyTaken(AInteractiveSpot* Spot, APawn* Player)
 	KeySpot = nullptr;
 	KeyHolder = Character;
 	HolderLocation = GetActorTransform().InverseTransformPosition(Character->GetActorLocation());
+	ExitSpot->SetPrompt(TEXT("Open with the key"));
 	OnRep_KeyHolder();
 	ForceNetUpdate();
 
@@ -724,6 +816,11 @@ void ACellarPuzzle::PushPlayersAway(int32 Gate) const
 	const FTransform GateTransform = GetGateTransform(Gate) * GetActorTransform();
 	for (AFourFacingFearCharacter* Player : Captivity->GetPlayers(EPlayerPlace::House))
 	{
+		if (Player->IsHiding())
+		{
+			continue;
+		}
+
 		// The Y axis of a gate goes through it
 		FVector Location = GateTransform.InverseTransformPosition(Player->GetActorLocation());
 		if (FMath::Abs(Location.X) < CellSize * 0.5 && FMath::Abs(Location.Y) < 55.0 && FMath::Abs(Location.Z) < 400.0)
@@ -763,7 +860,8 @@ TArray<AFourFacingFearCharacter*> ACellarPuzzle::GetExplorers() const
 	{
 		FIntPoint Cell;
 		const FVector Location = GetActorTransform().InverseTransformPosition(Player->GetActorLocation());
-		if (Contains(Player->GetActorLocation()) && FindCell(Location, Cell) && Cell != GetEntrance())
+		const bool bOutOfSight = Player->IsHiding() && !SeenPlayers.Contains(Player);
+		if (!bOutOfSight && Contains(Player->GetActorLocation()) && FindCell(Location, Cell) && Cell != GetEntrance())
 		{
 			Explorers.Add(Player);
 		}
@@ -773,6 +871,7 @@ TArray<AFourFacingFearCharacter*> ACellarPuzzle::GetExplorers() const
 
 void ACellarPuzzle::CatchPlayer(AFourFacingFearCharacter* Player)
 {
+	Player->StopHiding();
 	if (KeyHolder && KeyHolder == Player)
 	{
 		DropKey(GetActorTransform().InverseTransformPosition(Player->GetActorLocation()));
@@ -868,6 +967,11 @@ void ACellarPuzzle::HandleLeverUsed(AInteractiveSpot* Spot, APawn* Player)
 	if (Creature)
 	{
 		Creature->HearNoise(LeverCells[Index]);
+		Creature->Freeze(FourFacingFearCellar::FreezeDuration);
+	}
+	if (AHouseAmbience* Ambience = AHouseAmbience::Get(GetWorld()))
+	{
+		Ambience->StartBlackout();
 	}
 }
 
@@ -913,6 +1017,17 @@ void ACellarPuzzle::OnRep_PulledLevers(uint8 OldLevers)
 	}
 }
 
+void ACellarPuzzle::SetObjectState(int32 Index, EObjectState NewState, float Duration)
+{
+	ObjectStates[Index] = NewState;
+	ObjectTimes[Index] = Duration;
+	if (const TObjectPtr<AInteractiveSpot>* Spot = ObjectSpots.Find(Index))
+	{
+		(*Spot)->SetPrompt(NewState == EObjectState::Ready ? FourFacingFearCellar::Landmarks[Landmarks[Index]].Prompt : TEXT(""));
+	}
+	ForceNetUpdate();
+}
+
 void ACellarPuzzle::HandleObjectUsed(AInteractiveSpot* Spot, APawn* Player)
 {
 	using namespace FourFacingFearCellar;
@@ -920,59 +1035,165 @@ void ACellarPuzzle::HandleObjectUsed(AInteractiveSpot* Spot, APawn* Player)
 	const TObjectPtr<AInteractiveSpot> SpotPtr = Spot;
 	const int32* IndexPtr = ObjectSpots.FindKey(SpotPtr);
 	AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(Player);
-	if (!IndexPtr || !Character || ObjectAges[*IndexPtr] < ObjectCooldown)
+	if (!IndexPtr || !Character || ObjectStates[*IndexPtr] != EObjectState::Ready)
 	{
 		return;
 	}
 
-	const FIntPoint Cell = GetGrid().GetCell(*IndexPtr);
-	const EObjectEffect Effect = FourFacingFearCellar::Landmarks[Landmarks[*IndexPtr]].Effect;
-	if (Effect == EObjectEffect::Dance)
-	{
-		const double Time = GetWorld()->GetTimeSeconds();
-		if (Time < NextDanceTime)
-		{
-			if (AFourFacingFearPlayerController* PlayerController = Character->GetController<AFourFacingFearPlayerController>())
-			{
-				PlayerController->ClientShowMessage(TEXT("THE RECORD NEEDS SOME REST."), FLinearColor(1.0f, 0.8f, 0.45f));
-			}
-			return;
-		}
-		NextDanceTime = Time + DanceCooldown;
-	}
+	const int32 Index = *IndexPtr;
+	const FIntPoint Cell = GetGrid().GetCell(Index);
+	const FLandmark& Object = FourFacingFearCellar::Landmarks[Landmarks[Index]];
 
-	MulticastUseObject(*IndexPtr, FMath::RandBool(), Player);
-
-	switch (Effect)
+	switch (Object.Effect)
 	{
-	case EObjectEffect::Noise:
-		if (Creature)
-		{
-			Creature->HearNoise(Cell);
-		}
+	case EObjectEffect::Decoy:
+		SetObjectState(Index, EObjectState::Armed, DecoyDelay);
+		MulticastUseObject(Index, false, Player);
 		break;
-	case EObjectEffect::Teleport:
-		Teleport(Character, Cell);
+
+	case EObjectEffect::Trip:
+	case EObjectEffect::Scare:
+		SetObjectState(Index, EObjectState::Armed, TrapDuration);
+		MulticastUseObject(Index, false, Player);
 		break;
+
 	case EObjectEffect::Dance:
+		SetObjectState(Index, EObjectState::Resting, GetRestDuration(Object.Effect));
+		MulticastUseObject(Index, false, Player);
 		if (Creature && Creature->Dance(DanceDuration))
 		{
-			ShowMessage(TEXT("IT IS DANCING! GO, GO, GO!"), FLinearColor(1.0f, 0.5f, 0.9f));
+			ShowMessage(Object.Lines[1], FLinearColor(1.0f, 0.5f, 0.9f));
 		}
 		break;
+
+	case EObjectEffect::Passage:
+		SetObjectState(Index, EObjectState::Resting, GetRestDuration(Object.Effect));
+		MulticastUseObject(Index, false, Player);
+		Teleport(Character, Cell);
+		break;
+
+	case EObjectEffect::Hide:
+	{
+		SetObjectState(Index, EObjectState::Armed, HideDuration);
+		MulticastUseObject(Index, false, Player);
+
+		const bool bSeen = Creature && Creature->IsWatching(Character);
+		if (bSeen)
+		{
+			SeenPlayers.AddUnique(Character);
+			if (AFourFacingFearPlayerController* PlayerController = Character->GetController<AFourFacingFearPlayerController>())
+			{
+				PlayerController->ClientShowMessage(TEXT("IT SAW YOU GO IN!"), FLinearColor(1.0f, 0.25f, 0.2f));
+			}
+		}
+		HiddenPlayers.Add(Index, Character);
+
+		// The eyes are 64 cm above the middle of the player
+		const FVector Side = GetCornerSide(Corners[Index]);
+		const FVector Place = ObjectMeshes[Index]->GetRelativeLocation() + FVector(0.0, 0.0, Object.HideHeight - 64.0);
+		const FVector Exit = GetCellCenter(Cell) + Side * 45.0 + FVector(0.0, 0.0, 100.0);
+		Character->StartHiding(GetActorTransform().TransformPosition(Place), GetActorTransform().TransformPosition(Exit));
+		break;
+	}
+
 	default:
 		break;
 	}
 }
 
+void ACellarPuzzle::UpdateObjectStates(float DeltaSeconds)
+{
+	using namespace FourFacingFearCellar;
+
+	FIntPoint CreatureCell;
+	const bool bCreatureHere = Creature && Creature->GetCell(CreatureCell);
+
+	for (int32 Index = 0; Index < ObjectStates.Num(); ++Index)
+	{
+		if (ObjectStates[Index] == EObjectState::Ready || Landmarks[Index] == INDEX_NONE)
+		{
+			continue;
+		}
+
+		ObjectTimes[Index] -= DeltaSeconds;
+		const bool bOver = ObjectTimes[Index] <= 0.0f;
+		if (ObjectStates[Index] == EObjectState::Resting)
+		{
+			if (bOver)
+			{
+				SetObjectState(Index, EObjectState::Ready, 0.0f);
+			}
+			continue;
+		}
+
+		const FLandmark& Object = FourFacingFearCellar::Landmarks[Landmarks[Index]];
+		const FIntPoint Cell = GetGrid().GetCell(Index);
+		bool bDone = bOver;
+		switch (Object.Effect)
+		{
+		case EObjectEffect::Decoy:
+			if (bOver)
+			{
+				MulticastUseObject(Index, true, nullptr);
+				if (Creature)
+				{
+					Creature->Distract(Cell);
+				}
+			}
+			break;
+
+		case EObjectEffect::Trip:
+		case EObjectEffect::Scare:
+			if (bCreatureHere && CreatureCell == Cell)
+			{
+				const bool bCaught = Object.Effect == EObjectEffect::Trip ? Creature->Trip(TripDuration) : Creature->Flee(ScareDuration);
+				if (bCaught)
+				{
+					bDone = true;
+					MulticastUseObject(Index, true, nullptr);
+					ShowMessage(Object.Lines[1], FLinearColor(1.0f, 0.5f, 0.9f));
+				}
+			}
+			break;
+
+		case EObjectEffect::Hide:
+		{
+			AFourFacingFearCharacter* Player = HiddenPlayers.FindRef(Index).Get();
+			if (bOver && Player && Player->IsHiding())
+			{
+				MulticastUseObject(Index, true, Player);
+				Player->StopHiding();
+			}
+			if (!Player || !Player->IsHiding())
+			{
+				bDone = true;
+				HiddenPlayers.Remove(Index);
+				SeenPlayers.Remove(Player);
+			}
+			break;
+		}
+
+		default:
+			break;
+		}
+
+		if (bDone)
+		{
+			SetObjectState(Index, EObjectState::Resting, GetRestDuration(Object.Effect));
+		}
+	}
+}
+
 void ACellarPuzzle::Teleport(AFourFacingFearCharacter* Player, const FIntPoint& From) const
 {
-	// The other wardrobe if there is one, or anywhere. Never behind the walls that are still closed
+	using namespace FourFacingFearCellar;
+
+	// All the passages are linked, but the ones behind the walls that are still closed do not count
 	const TArray<int32> Distances = GetGrid().GetDistances(GetEntrance());
 	TArray<int32> Choices;
 	for (int32 Index = 0; Index < Landmarks.Num(); ++Index)
 	{
-		if (Distances[Index] >= 0 && GetGrid().GetCell(Index) != From && Landmarks[Index] == Landmarks[GetGrid().GetIndex(From)])
+		if (Landmarks[Index] != INDEX_NONE && Distances[Index] > 0 && GetGrid().GetCell(Index) != From && FourFacingFearCellar::Landmarks[Landmarks[Index]].Effect == EObjectEffect::Passage)
 		{
 			Choices.Add(Index);
 		}
@@ -986,38 +1207,34 @@ void ACellarPuzzle::Teleport(AFourFacingFearCharacter* Player, const FIntPoint& 
 		}
 	}
 
-	const FVector Destination = GetCellCenter(GetGrid().GetCell(Choices[0])) + FVector(0.0, 0.0, 100.0);
+	const FVector Destination = GetCellCenter(GetGrid().GetCell(Choices[FMath::RandHelper(Choices.Num())])) + FVector(0.0, 0.0, 100.0);
 	Player->TeleportTo(GetActorTransform().TransformPosition(Destination), Player->GetActorRotation(), false, true);
 }
 
-void ACellarPuzzle::MulticastUseObject_Implementation(int32 CellIndex, bool bSecondLine, APawn* Player)
+void ACellarPuzzle::MulticastUseObject_Implementation(int32 CellIndex, bool bWorks, APawn* Player)
 {
+	using namespace FourFacingFearCellar;
+
 	if (!bBuilt || !ObjectMeshes.IsValidIndex(CellIndex) || !ObjectMeshes[CellIndex])
 	{
 		return;
 	}
 
-	ObjectAges[CellIndex] = 0.0f;
-	const FourFacingFearCellar::FLandmark& Object = FourFacingFearCellar::Landmarks[Landmarks[CellIndex]];
+	const FLandmark& Object = FourFacingFearCellar::Landmarks[Landmarks[CellIndex]];
 	const FVector Location = ObjectMeshes[CellIndex]->GetComponentLocation() + FVector(0.0, 0.0, 90.0);
-	AHouseAmbience::PlayWorldSound(this, Object.Sound, Location);
-	if (Object.Effect == FourFacingFearCellar::EObjectEffect::Dance)
-	{
-		AHouseAmbience::PlayWorldSound(this, TEXT("S_Party"), Location);
-	}
 
-	ACharacter* Character = Cast<ACharacter>(Player);
-	if (Character && Object.Effect == FourFacingFearCellar::EObjectEffect::Launch && (HasAuthority() || Character->IsLocallyControlled()))
-	{
-		Character->LaunchCharacter(FVector(0.0, 0.0, 620.0), false, true);
-	}
+	// The decoys and the traps are only loud when they work
+	const bool bWaits = !bWorks && (Object.Effect == EObjectEffect::Decoy || Object.Effect == EObjectEffect::Trip || Object.Effect == EObjectEffect::Scare);
+	ObjectAges[CellIndex] = 0.0f;
+	ObjectStrengths[CellIndex] = bWaits ? 0.4f : 1.0f;
+	AHouseAmbience::PlayWorldSound(this, bWaits ? TEXT("S_Pop") : Object.Sound, Location, bWaits ? 0.6f : 1.0f);
 
 	// Everyone in the room reads the line
 	AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetWorld()->GetFirstPlayerController());
 	const APawn* LocalPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 	if (LocalPawn && (LocalPawn == Player || FVector::Dist(LocalPawn->GetActorLocation(), Location) < 450.0))
 	{
-		PlayerController->ShowSubtitle(Object.Lines[bSecondLine ? 1 : 0]);
+		PlayerController->ShowSubtitle(Object.Lines[bWorks ? 1 : 0]);
 	}
 }
 
@@ -1025,22 +1242,79 @@ void ACellarPuzzle::UpdateObjects(float DeltaSeconds)
 {
 	using namespace FourFacingFearCellar;
 
+	const float Time = GetWorld()->GetTimeSeconds();
+	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	const APawn* LocalPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+
 	for (int32 Index = 0; Index < ObjectMeshes.Num(); ++Index)
 	{
+		if (!ObjectMeshes[Index] || !ObjectStates.IsValidIndex(Index))
+		{
+			continue;
+		}
+
+		const FLandmark& Object = FourFacingFearCellar::Landmarks[Landmarks[Index]];
+		const bool bReady = ObjectStates[Index] == EObjectState::Ready;
+		const bool bArmed = ObjectStates[Index] == EObjectState::Armed;
+
+		// Breathes when it can be used, flashes when it is about to work, and dark in between
+		const float Pulse = bReady ? 0.75f + 0.25f * FMath::Sin(Time * 2.0f + Index) : (bArmed ? (FMath::Fmod(Time, 0.5f) < 0.25f ? 1.4f : 0.15f) : 0.0f);
+		ObjectLights[Index]->SetIntensity(ObjectLight * Pulse);
+
+		// Calls the player who comes close
+		const bool bClose = LocalPawn && FVector::Dist(LocalPawn->GetActorLocation(), ObjectMeshes[Index]->GetComponentLocation()) < IdleDistance;
+		if (bClose && (bReady || (bArmed && Object.Effect == EObjectEffect::Decoy)))
+		{
+			ObjectIdleTimes[Index] -= DeltaSeconds;
+			if (ObjectIdleTimes[Index] <= 0.0f)
+			{
+				ObjectIdleTimes[Index] = bArmed ? 1.0f : FMath::FRandRange(6.0f, 12.0f);
+				ObjectAges[Index] = 0.0f;
+				ObjectStrengths[Index] = bArmed ? 0.5f : 0.3f;
+				const FVector Location = ObjectMeshes[Index]->GetComponentLocation() + FVector(0.0, 0.0, 90.0);
+				const bool bMusic = Object.Effect == EObjectEffect::Dance;
+				AHouseAmbience::PlayWorldSound(this, bArmed ? TEXT("S_Tick") : (bMusic ? TEXT("S_Squeak") : Object.Sound), Location, bArmed ? 1.0f : 0.15f);
+			}
+		}
+		else if (bArmed)
+		{
+			ObjectIdleTimes[Index] = 0.0f;
+		}
+
 		ObjectAges[Index] += DeltaSeconds;
-		if (!ObjectMeshes[Index] || ObjectAges[Index] > ShakeDuration + 0.2f)
+		if (ObjectAges[Index] > ShakeDuration + 0.2f)
 		{
 			continue;
 		}
 
 		// Squashed and stretched like in a cartoon
-		const float Strength = FMath::Max(0.0f, 1.0f - ObjectAges[Index] / ShakeDuration);
-		const float Wave = FMath::Sin(ObjectAges[Index] * 26.0f) * Strength;
+		const float Fade = FMath::Max(0.0f, 1.0f - ObjectAges[Index] / ShakeDuration);
+		const float Wave = FMath::Sin(ObjectAges[Index] * 26.0f) * Fade * ObjectStrengths[Index];
 		const double BaseYaw = GetCornerSide(Corners[Index]).X > 0.0 ? 180.0 : 0.0;
-		const bool bSpin = FourFacingFearCellar::Landmarks[Landmarks[Index]].Effect == EObjectEffect::Spin;
-		const double SpinYaw = bSpin ? 1080.0 * (1.0 - FMath::Square(Strength)) : 0.0;
+		const bool bSpin = Object.Effect == EObjectEffect::Trip && ObjectStrengths[Index] >= 1.0f;
+		const double SpinYaw = bSpin ? 1080.0 * (1.0 - FMath::Square(Fade)) : 0.0;
 		ObjectMeshes[Index]->SetRelativeRotation(FRotator(3.0 * Wave, BaseYaw + SpinYaw, 5.0 * Wave));
 		ObjectMeshes[Index]->SetRelativeScale3D(FVector(1.0 - 0.07 * Wave, 1.0 - 0.07 * Wave, 1.0 + 0.14 * Wave));
+	}
+}
+
+void ACellarPuzzle::UpdateBlackout()
+{
+	const AHouseAmbience* Ambience = AHouseAmbience::Get(GetWorld());
+	const bool bDark = Ambience && Ambience->IsBlackout();
+	if (!bDark && !bBlackout)
+	{
+		return;
+	}
+	bBlackout = bDark;
+
+	for (USceneComponent* Part : Parts)
+	{
+		if (Part && Part->IsA<UPointLightComponent>())
+		{
+			// The light of the key follows its own rules when the others come back
+			Part->SetVisibility(!bDark && (Part != KeyLight.Get() || KeyMesh->IsVisible()));
+		}
 	}
 }
 
@@ -1124,11 +1398,11 @@ void ACellarPuzzle::RefreshGatePrompts()
 		}
 		else if (BrokenGates.Contains(Pair.Key))
 		{
-			Pair.Value->SetPrompt(TEXT("Broken. It needs some time"));
+			Pair.Value->SetPrompt(TEXT("!Broken"));
 		}
 		else
 		{
-			Pair.Value->SetPrompt(ClosedGates.Contains(Pair.Key) ? TEXT("Open this gate") : TEXT("Close this gate"));
+			Pair.Value->SetPrompt(ClosedGates.Contains(Pair.Key) ? TEXT("Open") : TEXT("Close"));
 		}
 	}
 }
@@ -1240,10 +1514,12 @@ void ACellarPuzzle::Tick(float DeltaSeconds)
 	if (HasAuthority())
 	{
 		UpdateGateTimers(DeltaSeconds);
+		UpdateObjectStates(DeltaSeconds);
 	}
 	UpdateWalls(DeltaSeconds);
 	UpdateKey();
 	UpdateMovingParts(DeltaSeconds);
 	UpdateObjects(DeltaSeconds);
+	UpdateBlackout();
 	Map->Refresh(*this, DeltaSeconds);
 }

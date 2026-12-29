@@ -27,7 +27,7 @@ void UFourFacingFearSettings::Initialize(FSubsystemCollectionBase& Collection)
 
 	FlashlightAction = NewObject<UInputAction>(this, TEXT("FlashlightAction"));
 	PlayerListAction = NewObject<UInputAction>(this, TEXT("PlayerListAction"));
-	BetFiftyAction = NewObject<UInputAction>(this, TEXT("BetFiftyAction"));
+	AllInAction = NewObject<UInputAction>(this, TEXT("AllInAction"));
 	TakeBackAction = NewObject<UInputAction>(this, TEXT("TakeBackAction"));
 	RadioAction = NewObject<UInputAction>(this, TEXT("RadioAction"));
 
@@ -102,7 +102,7 @@ FKey UFourFacingFearSettings::GetPresetKey(EKeyLayout Layout, EGameKey GameKey)
 		return EKeys::F;
 	case EGameKey::PlayerList:
 		return EKeys::Tab;
-	case EGameKey::BetFifty:
+	case EGameKey::AllIn:
 		return EKeys::R;
 	case EGameKey::TakeBack:
 		return EKeys::X;
@@ -133,8 +133,8 @@ FText UFourFacingFearSettings::GetKeyLabel(EGameKey GameKey)
 		return LOCTEXT("Flashlight", "Flashlight");
 	case EGameKey::PlayerList:
 		return LOCTEXT("PlayerList", "Player list (hold)");
-	case EGameKey::BetFifty:
-		return LOCTEXT("BetFifty", "Bet 50");
+	case EGameKey::AllIn:
+		return LOCTEXT("AllIn", "Bet everything");
 	case EGameKey::TakeBack:
 		return LOCTEXT("TakeBack", "Take a bet back");
 	case EGameKey::Radio:
@@ -224,7 +224,7 @@ UInputMappingContext* UFourFacingFearSettings::MakeExtraMappingContext()
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this);
 	Context->MapKey(FlashlightAction, GetKey(EGameKey::Flashlight));
 	Context->MapKey(PlayerListAction, GetKey(EGameKey::PlayerList));
-	Context->MapKey(BetFiftyAction, GetKey(EGameKey::BetFifty));
+	Context->MapKey(AllInAction, GetKey(EGameKey::AllIn));
 	Context->MapKey(TakeBackAction, GetKey(EGameKey::TakeBack));
 	Context->MapKey(RadioAction, GetKey(EGameKey::Radio));
 	return Context;

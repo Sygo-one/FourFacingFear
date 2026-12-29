@@ -16,6 +16,18 @@ class UPointLightComponent;
 class UPrimitiveComponent;
 class UStaticMeshComponent;
 
+UENUM()
+enum class EObjectState : uint8
+{
+	Ready,
+
+	/** Will work soon, or someone is inside */
+	Armed,
+
+	/** Cannot be used for a while */
+	Resting
+};
+
 /**
  *  The players split up. The explorers look for two levers in a dark cellar, different every time.
  *  Each lever moves the walls, and both of them are needed to reach the room of the key. The key opens the
@@ -23,7 +35,8 @@ class UStaticMeshComponent;
  *  The guides stay in front of a map that shows the rooms, the levers and the creature, but not the
  *  explorers, and close gates in front of it. A long corridor keeps them too far apart to hear each
  *  other without the walkie-talkies, and anybody can walk through it to change roles.
- *  The objects of the rooms can be used, and all of them do something stupid.
+ *  The objects of the rooms help the players against the creature: decoys, hiding places, passages and
+ *  traps, each kind with its own color in the rooms and on the map.
  *
  *  Along the X axis: the way out, the map room, the corridor, then the maze. The pivot is on the floor,
  *  between the map room and the corridor. Every machine builds the same cellar from the same seed.
@@ -76,8 +89,12 @@ public:
 	static FVector GetCellCenter(const FIntPoint& Cell);
 	bool FindCell(const FVector& LocalLocation, FIntPoint& OutCell) const;
 
-	/** Object that makes a room recognizable. Empty for the entrance */
-	FString GetLandmark(const FIntPoint& Cell) const;
+	/** The entrance and the rooms of the levers and of the key have no object */
+	bool HasObject(const FIntPoint& Cell) const { return Landmarks[GetGrid().GetIndex(Cell)] != INDEX_NONE; }
+
+	/** Pictures of the map: object that makes a room recognizable, and color of its effect */
+	FString GetObjectName(const FIntPoint& Cell) const;
+	FString GetObjectDisc(const FIntPoint& Cell) const;
 
 	const TArray<FIntPoint>& GetLeverCells() const { return LeverCells; }
 	bool IsLeverPulled(int32 Index) const { return (PulledLevers & (1 << Index)) != 0; }
@@ -156,14 +173,21 @@ protected:
 	void HandleGateUsed(AInteractiveSpot* Spot, APawn* Player);
 	void HandleObjectUsed(AInteractiveSpot* Spot, APawn* Player);
 
-	/** The wardrobes lead to another room, nobody knows which one */
+	/** Goes out of another passage, nobody knows which one */
 	void Teleport(AFourFacingFearCharacter* Player, const FIntPoint& From) const;
 
-	/** Shakes the object, with its sound and one of its two lines */
+	/** Shakes the object, with its sound and its line. Called when it is used, then when it works */
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastUseObject(int32 CellIndex, bool bSecondLine, APawn* Player);
+	void MulticastUseObject(int32 CellIndex, bool bWorks, APawn* Player);
+
+	/** Server only */
+	void SetObjectState(int32 Index, EObjectState NewState, float Duration);
+	void UpdateObjectStates(float DeltaSeconds);
 
 	void UpdateObjects(float DeltaSeconds);
+
+	/** Hides every light during a blackout */
+	void UpdateBlackout();
 
 	/** The gate mesh falls on the floor. Forwards is along its Y axis */
 	UFUNCTION(NetMulticast, Reliable)
@@ -207,6 +231,10 @@ protected:
 	UPROPERTY(ReplicatedUsing=OnRep_MazeStage)
 	int32 MazeStage = 0;
 
+	/** By cell */
+	UPROPERTY(Replicated)
+	TArray<EObjectState> ObjectStates;
+
 	UPROPERTY(ReplicatedUsing=OnRep_KeyHolder)
 	TObjectPtr<AFourFacingFearCharacter> KeyHolder;
 
@@ -231,6 +259,11 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> ObjectMeshes;
 	TArray<float> ObjectAges;
+	TArray<float> ObjectStrengths;
+	TArray<float> ObjectIdleTimes;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UPointLightComponent>> ObjectLights;
 
 	/** Keeps the parts made in game in memory */
 	UPROPERTY(Transient)
@@ -253,6 +286,7 @@ private:
 	TArray<int32> MovingGates;
 	TArray<float> MovingAlphas;
 	bool bWallsMoving = false;
+	bool bBlackout = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> KeyMesh;
@@ -285,8 +319,12 @@ private:
 	UPROPERTY(Transient)
 	TMap<int32, TObjectPtr<AInteractiveSpot>> ObjectSpots;
 
-	/** The gramophones need some rest between two songs */
-	double NextDanceTime = 0.0;
+	/** Time left in the state of each object */
+	TArray<float> ObjectTimes;
+
+	/** Players inside the objects, by cell, and the ones that the creature saw */
+	TMap<int32, TWeakObjectPtr<AFourFacingFearCharacter>> HiddenPlayers;
+	TArray<TWeakObjectPtr<AFourFacingFearCharacter>> SeenPlayers;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AInteractiveSpot> KeySpot;

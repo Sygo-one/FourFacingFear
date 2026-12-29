@@ -52,8 +52,24 @@ public:
 	/** Goes and looks at what happened in a room (server only) */
 	void HearNoise(const FIntPoint& Cell);
 
-	/** Forgets everything and dances. False if it is not there (server only) */
+	/** What the objects of the cellar do to it. False if it is not there (server only) */
 	bool Dance(float Duration);
+	bool Trip(float Duration);
+
+	/** Forgets the players and goes to a room. Only sees the ones who are on its way */
+	bool Distract(const FIntPoint& Cell);
+
+	/** Stands still, whatever it was doing (server only) */
+	void Freeze(float Duration) { FreezeTime = Duration; }
+
+	/** Runs as far as it can */
+	bool Flee(float Duration);
+
+	/** True if it chases this player from close enough to see them hide (server only) */
+	bool IsWatching(const AFourFacingFearCharacter* Player) const;
+
+	/** Room where it is. False if it is not there (server only) */
+	bool GetCell(FIntPoint& OutCell) const;
 
 	/** Gate that it is breaking right now, or -1 */
 	int32 GetGateToBreak() const { return Act == ECreatureAct::Break ? GateToBreak : INDEX_NONE; }
@@ -70,6 +86,7 @@ protected:
 	void PickGoal(const TArray<AFourFacingFearCharacter*>& Explorers);
 	void MoveTowards(const FVector& Destination, float Speed, float DeltaSeconds);
 	void SetAct(ECreatureAct NewAct, float Duration);
+	void ForgetTarget();
 
 	/** Goes to another room, and breaks the closed gates if the way around is too long */
 	void TravelTo(const FIntPoint& Cell, const FIntPoint& Destination, float Speed, float DeltaSeconds);
@@ -149,9 +166,12 @@ private:
 	FVector LocalLocation = FVector::ZeroVector;
 	FIntPoint Goal = FIntPoint::ZeroValue;
 	float RestTime = 0.0f;
+	float FreezeTime = 0.0f;
 	float PauseTime = 0.0f;
 	float LostTime = 0.0f;
 	float ActTime = 0.0f;
+	float DistractTime = 0.0f;
+	float FleeTime = 0.0f;
 	FIntPoint BreakStep = FIntPoint::ZeroValue;
 	float TimeToTrip = 0.0f;
 

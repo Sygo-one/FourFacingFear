@@ -20,7 +20,8 @@ SCULPTED = {
 HAIR_COLORS = {"Monster": (0.006, 0.005, 0.005), "Den": (0.035, 0.022, 0.015)}
 
 # Material of the den: texture used twice, or color, roughness and metal
-DEN_TEXTURES = {"Wood": "Planks", "Earth": "Earth", "Felt": "Felt", "Brick": "Brick", "Concrete": "Concrete"}
+DEN_TEXTURES = {"Wood": "Planks", "Earth": "Earth", "Felt": "Felt", "Brick": "Brick", "Concrete": "Concrete",
+                "Wallpaper": "Wallpaper"}
 DEN_COLORS = {
     "Beam": ((0.045, 0.027, 0.015), 0.75, 0.0),
     "Red": ((0.22, 0.012, 0.012), 0.85, 0.0),
@@ -46,6 +47,7 @@ DEN_COLORS = {
     "GlowRed": ((1.0, 0.03, 0.02), 0.5, 0.0),
     "GlowGreen": ((0.05, 1.0, 0.15), 0.5, 0.0),
     "GlowBlue": ((0.05, 0.35, 1.0), 0.5, 0.0),
+    "Night": ((0.03, 0.05, 0.10), 0.12, 0.0),
 }
 
 # How bright the materials that glow are
@@ -59,6 +61,20 @@ DEN_MESHES += ["Cellar" + name for name in (
     "Clock", "Piano", "Bathtub", "Wheelchair", "Crib", "Mirror", "Coffin", "Barrels", "Washer", "Wardrobe", "Cage", "Fridge",
     "Gramophone", "Boiler", "Candles", "Dummy", "TV", "Well", "Bed",
     "Wall", "Arch", "Post", "Floor", "Ceiling", "Gate", "Lamp", "Lever", "Handle")]
+
+# The living rooms of the glyph puzzle
+DEN_MESHES += ["ManorWall", "ManorWallHalf", "ManorDoorway", "ManorWindow", "ManorFloor", "ManorCeiling", "ManorDoor", "Fireplace",
+               "Chandelier", "Bookcase", "Armchair", "Rug", "CandleTable", "PictureFrame", "GlyphFrame", "ExitMat",
+               "PictureBoar", "PictureMonster"]
+
+# Pictures of the map of the cellar: the objects, then the rest
+DEN_MESHES += ["Icon" + name for name in (
+    "Clock", "Piano", "Bathtub", "Wheelchair", "Crib", "Mirror", "Coffin", "Barrels", "Washer", "Wardrobe", "Cage", "Fridge",
+    "Gramophone", "Boiler", "Candles", "Dummy", "TV", "Well", "Bed", "Lever", "Key", "Creature", "DiscDecoy", "DiscHide",
+    "DiscPassage", "DiscTrap", "DiscCreature", "Gate", "WayIn")]
+
+# Drawn on the screen
+UI_TEXTURES = ("T_Key", "T_Dot", "T_Shade")
 
 DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_Lose", "S_RouletteSpin", "S_Key",
               "S_Scrub", "S_Plate", "S_Unlock", "S_DenMusic", "S_ArmSlam", "S_ArmBlock", "S_ArmPush",
@@ -187,6 +203,39 @@ def create_textured(folder, name, color, normal):
     return finish_material(material)
 
 
+def create_picture(name, texture, cut_out):
+    """Matte picture. When it is cut out, its transparent parts are holes, and it is bright enough to be read in the dark"""
+    material = get_material("Den", name)
+    if not material:
+        return unreal.load_asset(f"/Game/Den/{name}")
+
+    sample = materials.create_material_expression(material, unreal.MaterialExpressionTextureSample, -600, 0)
+    sample.set_editor_property("texture", texture)
+    materials.connect_material_property(sample, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    roughness = materials.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 300)
+    roughness.set_editor_property("r", 0.6)
+    materials.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    if cut_out:
+        material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        materials.connect_material_property(sample, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+        glow = materials.create_material_expression(material, unreal.MaterialExpressionMultiply, -300, 500)
+        glow.set_editor_property("const_b", 0.35)
+        materials.connect_material_expressions(sample, "RGB", glow, "A")
+        materials.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    return finish_material(material)
+
+
+def create_ui():
+    for name in UI_TEXTURES:
+        texture = import_file(os.path.join(MESHES, "UI", name + ".png"), "/Game/UI")
+        if name in imported:
+            texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_EDITOR_ICON)
+            texture.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_UI)
+            texture.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+            texture.set_editor_property("never_stream", True)
+
+
 def create_plain(folder, name, color, roughness, metallic=0.0, glow=0.0):
     material = get_material(folder, name)
     if not material:
@@ -237,6 +286,10 @@ def create_den():
         den_materials[name] = create_textured("Den", f"M_{name}", color, normal)
     for name, (color, roughness, metallic) in DEN_COLORS.items():
         den_materials[name] = create_plain("Den", f"M_{name}", color, roughness, metallic, GLOWS.get(name, 0.0))
+
+    for name in ("PortraitBoar", "PortraitMonster", "MapIcons"):
+        texture = import_texture("Den", f"T_{name}", name == "MapIcons")
+        den_materials[name] = create_picture(f"M_{name}", texture, name == "MapIcons")
 
     for name in DEN_MESHES:
         mesh = import_mesh("Den", name, True)
@@ -362,9 +415,11 @@ def save_folder(folder):
 def run():
     create_sculpted()
     create_den()
+    create_ui()
     save_folder("/Game/Monster")
     save_folder("/Game/Den")
     save_folder("/Game/Audio")
+    save_folder("/Game/UI")
 
     create_glyph_level()
     create_level("Lvl_BoarDen", fill_den)

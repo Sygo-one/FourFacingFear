@@ -218,7 +218,7 @@ void ARouletteTable::RefreshBets()
 	}
 	if (SpinSpot)
 	{
-		SpinSpot->SetPrompt(bSpinning ? FString() : FString(Bets.IsEmpty() ? TEXT("Put a chip on a color first") : TEXT("Spin the wheel")));
+		SpinSpot->SetPrompt(bSpinning ? FString() : FString(Bets.IsEmpty() ? TEXT("!Put a chip on a color first") : TEXT("Spin the wheel")));
 	}
 }
 

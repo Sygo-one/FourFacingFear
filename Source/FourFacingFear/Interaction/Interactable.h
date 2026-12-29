@@ -30,4 +30,13 @@ public:
 
 	/** What the interact key does, shown to the players. Empty to show nothing */
 	virtual FString GetPrompt() const { return FString(); }
+
+	/** False when the key does nothing right now, so that it is not shown */
+	virtual bool IsUsable() const { return !GetPrompt().IsEmpty(); }
+
+	/** True to show a small dot on it when a player comes close */
+	virtual bool HasMarker() const { return true; }
+
+	/** Where the key is shown, from the middle of the actor, in world space */
+	virtual FVector GetMarkerOffset() const { return FVector::ZeroVector; }
 };

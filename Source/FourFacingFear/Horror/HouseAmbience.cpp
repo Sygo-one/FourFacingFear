@@ -26,6 +26,7 @@
 #include "Sound/SoundWave.h"
 #include "TimerManager.h"
 #include "World/GreyboxRoom.h"
+#include "World/Manor.h"
 
 AHouseAmbience::AHouseAmbience()
 {
@@ -240,6 +241,14 @@ void AHouseAmbience::Catch(AFourFacingFearCharacter* Player)
 	}
 }
 
+void AHouseAmbience::StartBlackout()
+{
+	if (HasAuthority())
+	{
+		MulticastReact(EHouseReaction::Blackout, nullptr);
+	}
+}
+
 void AHouseAmbience::TakeVictim()
 {
 	if (UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld()))
@@ -275,6 +284,12 @@ void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, A
 		return;
 	}
 
+	// Never hides the creature that is taking someone
+	if (NewReaction == EHouseReaction::Blackout && (Reaction == EHouseReaction::Caught || Reaction == EHouseReaction::Apparition))
+	{
+		return;
+	}
+
 	HideApparition();
 
 	Reaction = NewReaction;
@@ -287,7 +302,7 @@ void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, A
 	{
 		Sound = KnockSound;
 	}
-	else if (Reaction == EHouseReaction::LightsOut)
+	else if (Reaction == EHouseReaction::LightsOut || Reaction == EHouseReaction::Blackout)
 	{
 		Sound = PowerDownSound;
 	}
@@ -323,6 +338,10 @@ void AHouseAmbience::Tick(float DeltaSeconds)
 	Lamps *= Unsteadiness * FMath::Lerp(1.0f, 0.3f, Anger);
 
 	for (TActorIterator<AGreyboxRoom> It(GetWorld()); It; ++It)
+	{
+		It->SetLampMultiplier(Lamps);
+	}
+	for (TActorIterator<AManor> It(GetWorld()); It; ++It)
 	{
 		It->SetLampMultiplier(Lamps);
 	}
@@ -433,6 +452,15 @@ void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& 
 			HideApparition();
 		}
 		if (Time >= 3.0f)
+		{
+			Reaction = EHouseReaction::None;
+		}
+		break;
+
+	case EHouseReaction::Blackout:
+		OutLamps = 0.0f;
+		OutFlashlights = 0.0f;
+		if (Time >= 1.0f)
 		{
 			Reaction = EHouseReaction::None;
 		}

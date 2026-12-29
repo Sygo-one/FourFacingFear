@@ -384,7 +384,7 @@ void ABurrow::RefreshDoorPrompt()
 	}
 	else if (NumKeys < NumLocks)
 	{
-		DoorSpot->SetPrompt(FString::Printf(TEXT("Locked (%d / %d keys)"), NumKeys, NumLocks));
+		DoorSpot->SetPrompt(FString::Printf(TEXT("!Locked (%d / %d keys)"), NumKeys, NumLocks));
 	}
 	else
 	{

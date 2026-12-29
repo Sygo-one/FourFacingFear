@@ -30,7 +30,7 @@ enum class EGameKey : uint8
 	Interact,
 	Flashlight,
 	PlayerList,
-	BetFifty,
+	AllIn,
 	TakeBack,
 	Radio,
 	Count UMETA(Hidden)
@@ -76,7 +76,7 @@ public:
 
 	UInputAction* GetFlashlightAction() const { return FlashlightAction; }
 	UInputAction* GetPlayerListAction() const { return PlayerListAction; }
-	UInputAction* GetBetFiftyAction() const { return BetFiftyAction; }
+	UInputAction* GetAllInAction() const { return AllInAction; }
 	UInputAction* GetTakeBackAction() const { return TakeBackAction; }
 	UInputAction* GetRadioAction() const { return RadioAction; }
 
@@ -103,7 +103,7 @@ private:
 	TObjectPtr<UInputAction> PlayerListAction;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> BetFiftyAction;
+	TObjectPtr<UInputAction> AllInAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> TakeBackAction;

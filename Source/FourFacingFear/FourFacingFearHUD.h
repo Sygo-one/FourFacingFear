@@ -3,12 +3,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Fonts/SlateFontInfo.h"
 #include "GameFramework/HUD.h"
 #include "FourFacingFearHUD.generated.h"
 
+class UFont;
+class UTexture2D;
+enum class EGameKey : uint8;
+
 /**
- *  Placeholder HUD: center dot, what the interact key does, messages, wallet of the den and
- *  keys of the burrow. Meant to be replaced by a UMG widget later.
+ *  Everything drawn on the screen during a run: center dot, key on the object the player looks at, dots on
+ *  the other ones, messages, wallet of the den and keys of the burrow.
  */
 UCLASS()
 class FOURFACINGFEAR_API AFourFacingFearHUD : public AHUD
@@ -17,9 +22,39 @@ class FOURFACINGFEAR_API AFourFacingFearHUD : public AHUD
 
 public:
 
+	AFourFacingFearHUD();
+
 	virtual void DrawHUD() override;
 
 protected:
+
+	virtual void BeginPlay() override;
+
+	/** 1 is a small text. Same size on every screen */
+	FSlateFontInfo GetFont(float Scale) const;
+	FVector2D MeasureText(const FString& Text, float Scale) const;
+
+	/** Text around a point, in pixels */
+	void DrawWords(const FString& Text, const FLinearColor& Color, const FVector2D& Center, float Scale, bool bShadow = true);
+
+	/** Same thing, on a soft shade that makes it easy to read */
+	void DrawLabel(const FString& Text, const FVector2D& Center, float Scale);
+
+	/** Key of a keyboard with its name. The sizes are in pixels */
+	void DrawKey(const FString& KeyName, const FVector2D& Center, double Height, const FLinearColor& Tint = FLinearColor::White);
+	double GetKeyWidth(const FString& KeyName, double Height) const;
+
+	/** Texts and keys on the same line, separated by |. The keys start with # */
+	void DrawWithKeys(const FString& Text, const FLinearColor& Color, const FVector2D& Center, float Scale);
+
+	/** Name of the key chosen in the settings */
+	FString GetKeyName(EGameKey Key) const;
+
+	/** Where to draw something on an object. False if it is behind the player */
+	bool FindMarker(const AActor* Actor, FVector& OutWorld, FVector2D& OutScreen) const;
+
+	/** Dots on what can be used around the player */
+	void DrawMarkers(const AActor* Target);
 
 	/** Text with a shadow, centered on the screen. Y and OffsetX are fractions of the height */
 	void DrawCenteredText(const FString& Text, const FLinearColor& Color, float Y, float Scale, float OffsetX = 0.0f);
@@ -27,7 +62,7 @@ protected:
 	/** Countdown and result of the run */
 	void DrawRun();
 
-	/** What the player is looking at */
+	/** Key on what the player is looking at */
 	void DrawPrompt();
 
 	/** Arm wrestling: balance for everyone in the den, rules and moves for the player */
@@ -42,4 +77,23 @@ protected:
 	/** Who talks in the walkie-talkies, and the levers of the cellar */
 	void DrawRadio();
 	void DrawCellar();
+
+private:
+
+	UPROPERTY(Transient)
+	TObjectPtr<UFont> TextFont;
+
+	/** Made by RawMesh/Sculpt/quads_out.py */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> KeyTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> DotTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> ShadeTexture;
+
+	/** What the player looks at, and since when */
+	TWeakObjectPtr<const AActor> FocusedActor;
+	double FocusTime = 0.0;
 };

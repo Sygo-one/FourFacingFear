@@ -8,6 +8,7 @@
 
 class AGlyphTile;
 class UAudioComponent;
+class UStaticMeshComponent;
 class USceneComponent;
 class USoundAttenuation;
 class UTextRenderComponent;
@@ -29,6 +30,7 @@ public:
 
 	AGlyphPanel();
 
+	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/** Spawns the tiles (server only) */
@@ -80,6 +82,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UTextRenderComponent> ProgressLabel;
+
+	/** Wood behind the tiles */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> Frame;
 
 	UPROPERTY(ReplicatedUsing=OnRep_ProgressText)
 	FString ProgressText;

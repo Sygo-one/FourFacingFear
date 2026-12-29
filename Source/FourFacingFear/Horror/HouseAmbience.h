@@ -26,7 +26,10 @@ enum class EHouseReaction : uint8
 	Silence,
 
 	/** A creature got a player: no warning at all */
-	Caught
+	Caught,
+
+	/** Everything goes dark for a moment, then nothing happens */
+	Blackout
 };
 
 /**
@@ -63,6 +66,12 @@ public:
 
 	/** The monster jumps on a player and takes them to the boar (server only) */
 	void Catch(AFourFacingFearCharacter* Player);
+
+	/** Turns off the lamps and the flashlights for a second (server only) */
+	void StartBlackout();
+
+	/** True while everything is dark on this machine */
+	bool IsBlackout() const { return Reaction == EHouseReaction::Blackout; }
 
 protected:
 

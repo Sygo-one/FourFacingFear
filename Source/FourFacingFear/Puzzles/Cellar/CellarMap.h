@@ -9,12 +9,12 @@
 class ACellarPuzzle;
 class UInstancedStaticMeshComponent;
 class UPointLightComponent;
-class UStaticMesh;
 class UStaticMeshComponent;
 
 /**
- *  Map of the cellar on a wall. Shows the rooms, the levers, the closed gates and the creature,
- *  but never the players: they have to tell where they are.
+ *  Map of the cellar on a wall, drawn with pictures only: the object of each room on the color of its
+ *  effect, the doorways, the gates, the levers to pull, the key and the creature. It never shows the
+ *  players: they have to tell where they are.
  *  Faces the X axis. The pivot is at the bottom, in the middle.
  */
 UCLASS()
@@ -27,49 +27,50 @@ public:
 	void Build(const ACellarPuzzle& Cellar);
 	void Refresh(const ACellarPuzzle& Cellar, float DeltaSeconds);
 
-	/** Bar of a gate, in the space of this component */
+	/** Middle of a doorway, in the space of this component */
 	FVector GetGateLocation(const ACellarPuzzle& Cellar, int32 Gate) const;
 
 private:
 
-	/** Draws the walls and the passages of the current maze */
+	/** Draws the walls of the current maze, with a hole for each doorway */
 	void DrawWalls(const ACellarPuzzle& Cellar);
 
 	/** Location on the map from a place in the maze, counted in rooms */
 	static FVector GetLocation(double CellX, double CellY, double Depth);
 
+	/** Same thing, from the space of the cellar */
+	static FVector FindLocation(const FVector& CellarLocation, double Depth);
+
 	/** Boxes of one material */
 	UInstancedStaticMeshComponent* AddBoxes(const TCHAR* Material);
-	UStaticMeshComponent* AddMarker(const TCHAR* Material, const FVector& Size);
-	void AddLabel(const FString& Text, const FVector& Location, float Size, const FColor& Color, bool bCentered = true);
+
+	/** Picture made by RawMesh/Sculpt/icons.py */
+	UStaticMeshComponent* AddPicture(const FString& Name, const FVector& Location, double Size);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USceneComponent>> Parts;
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UStaticMeshComponent>> LeverMarkers;
+	TObjectPtr<UInstancedStaticMeshComponent> Walls;
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UStaticMeshComponent>> GateMarkers;
+	TArray<TObjectPtr<UStaticMeshComponent>> LeverPictures;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> CreatureMarker;
+	TArray<TObjectPtr<UStaticMeshComponent>> GatePictures;
 
-	/** Hidden while someone carries the key: the map never shows the players */
+	/** Red disc, then face */
 	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> KeyMarker;
+	TArray<TObjectPtr<UStaticMeshComponent>> CreaturePictures;
+
+	/** Hidden while someone carries the key */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> KeyPicture;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPointLightComponent> KeyLight;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UInstancedStaticMeshComponent> Walls;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UInstancedStaticMeshComponent> Passages;
-
 	/** The creature is only seen from time to time, like on a radar */
 	float TimeToNextBlip = 0.0f;
-	int32 ShownLevers = 0;
 	int32 ShownStage = 0;
 };

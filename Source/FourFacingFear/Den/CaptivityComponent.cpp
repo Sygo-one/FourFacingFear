@@ -85,6 +85,7 @@ void UCaptivityComponent::MovePlayer(AFourFacingFearCharacter* Character, const 
 	{
 		HomeTransforms.Add(State, GetHome(Character));
 	}
+	Character->StopHiding(false);
 	State->SetPlace(NewPlace);
 
 	const float FadeDuration = 0.25f;

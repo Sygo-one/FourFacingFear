@@ -197,6 +197,7 @@ void AGlyphTile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 
 	DOREPLIFETIME(AGlyphTile, Glyph);
 	DOREPLIFETIME(AGlyphTile, State);
+	DOREPLIFETIME(AGlyphTile, bIsKey);
 	DOREPLIFETIME(AGlyphTile, Twist);
 	DOREPLIFETIME(AGlyphTile, Home);
 	DOREPLIFETIME(AGlyphTile, HomeYaw);

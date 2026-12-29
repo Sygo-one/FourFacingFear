@@ -8,6 +8,7 @@
 
 class AFourFacingFearCharacter;
 class UBoxComponent;
+class UPointLightComponent;
 class UMaterialInterface;
 class UPrimitiveComponent;
 class USceneComponent;
@@ -44,9 +45,12 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<UBoxComponent> Trigger;
 
-	/** Placeholder green marker on the floor */
+	/** Green carpet on the floor, with an arrow that glows */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<UStaticMeshComponent> Marker;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UPointLightComponent> Glow;
 
 	/** Flat color material with a "Base Color" parameter */
 	UPROPERTY(EditDefaultsOnly, Category="Escape")

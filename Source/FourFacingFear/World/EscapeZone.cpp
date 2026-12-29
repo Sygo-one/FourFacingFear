@@ -2,6 +2,7 @@
 
 #include "EscapeZone.h"
 #include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -11,6 +12,7 @@
 #include "Engine/World.h"
 #include "FourFacingFearCharacter.h"
 #include "FourFacingFearGameMode.h"
+#include "FourFacingFearPlayerController.h"
 #include "FourFacingFearPlayerState.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -33,6 +35,16 @@ AEscapeZone::AEscapeZone()
 	Marker->SetRelativeScale3D(FVector(4.0f, 4.0f, 0.02f));
 	Marker->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
 
+	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
+	Glow->SetupAttachment(ZoneRoot);
+	Glow->SetMobility(EComponentMobility::Movable);
+	Glow->SetRelativeLocation(FVector(0.0f, 0.0f, 60.0f));
+	Glow->IntensityUnits = ELightUnits::Candelas;
+	Glow->SetIntensity(1.0f);
+	Glow->SetAttenuationRadius(450.0f);
+	Glow->SetLightColor(FLinearColor(0.2f, 1.0f, 0.35f));
+	Glow->SetCastShadows(false);
+
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (CubeMesh.Succeeded())
 	{
@@ -50,7 +62,13 @@ void AEscapeZone::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (UMaterialInstanceDynamic* MarkerMaterial = Marker->CreateDynamicMaterialInstance(0, FlatColorMaterial))
+	if (UStaticMesh* Carpet = ADenActor::LoadMesh(TEXT("ExitMat")))
+	{
+		Marker->SetStaticMesh(Carpet);
+		Marker->SetRelativeScale3D(FVector::OneVector);
+		Marker->SetRelativeRotation(FRotator(0.0, 90.0, 0.0));
+	}
+	else if (UMaterialInstanceDynamic* MarkerMaterial = Marker->CreateDynamicMaterialInstance(0, FlatColorMaterial))
 	{
 		MarkerMaterial->SetVectorParameterValue(TEXT("Base Color"), FLinearColor::Green);
 	}
@@ -81,6 +99,11 @@ void AEscapeZone::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, A
 
 	if (!AreInside(Captivity->GetPlayers(EPlayerPlace::House)))
 	{
+		const APawn* Player = Cast<APawn>(OtherActor);
+		if (AFourFacingFearPlayerController* PlayerController = Player ? Player->GetController<AFourFacingFearPlayerController>() : nullptr)
+		{
+			PlayerController->ClientShowMessage(TEXT("WAIT FOR THE OTHERS."), FLinearColor(1.0f, 0.8f, 0.45f));
+		}
 		return;
 	}
 

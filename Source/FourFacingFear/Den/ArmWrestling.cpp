@@ -126,7 +126,7 @@ void AArmWrestling::RefreshPrompts()
 
 	StartSpot->SetPrompt(Bet > 0
 		? FString::Printf(TEXT("Arm wrestle for %d"), Bet)
-		: FString(TEXT("Bet in the black circle first")));
+		: FString(TEXT("!Bet in the black circle first")));
 	BetSpot->SetPrompt(TEXT("Arm wrestling bet"));
 }
 

@@ -28,20 +28,28 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
-	virtual FString GetPrompt() const override { return Prompt; }
+	virtual FString GetPrompt() const override { return IsUsable() ? Prompt : Prompt.RightChop(1); }
+	virtual bool IsUsable() const override { return !Prompt.IsEmpty() && !Prompt.StartsWith(TEXT("!")); }
+	virtual bool HasMarker() const override { return !bQuiet; }
 
 	/** Spawns a spot. The location and the size are relative to its owner (server only) */
 	static AInteractiveSpot* SpawnOn(AActor* SpotOwner, const FVector& Location, const FVector& SpotSize, const FString& SpotPrompt);
 
-	/** A spot without a text cannot be used (server only) */
+	/** A spot without a text cannot be used. After a !, the text only explains why it is not possible (server only) */
 	void SetPrompt(const FString& NewPrompt);
 
-	/** The interact key bets 10 on this spot, and two other keys bet 50 or take the bet back (server only) */
+	/** The interact key bets 10 on this spot, and two other keys bet everything or take the bet back (server only) */
 	void SetBetting();
 	bool IsBetting() const { return bBetting; }
 
+	/** Amount asked by a player to bet all their money */
+	static constexpr int32 AllIn = -1;
+
 	/** Asked by a player. 0 takes the bet back (server only) */
 	void Bet(APawn* Player, int32 Amount);
+
+	/** No dot when a player comes close, for the places with too many spots (server only) */
+	void SetQuiet();
 
 	/** Used by pressing the interact key and the second one in turn (server only) */
 	void SetAlternating();
@@ -73,6 +81,9 @@ protected:
 
 	UPROPERTY(Replicated)
 	bool bBetting = false;
+
+	UPROPERTY(Replicated)
+	bool bQuiet = false;
 
 	UPROPERTY(Replicated)
 	bool bAlternating = false;

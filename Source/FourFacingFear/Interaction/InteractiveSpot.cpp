@@ -3,6 +3,7 @@
 #include "InteractiveSpot.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
+#include "FourFacingFearPlayerState.h"
 #include "Net/UnrealNetwork.h"
 
 AInteractiveSpot::AInteractiveSpot()
@@ -27,6 +28,7 @@ void AInteractiveSpot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AInteractiveSpot, Size);
 	DOREPLIFETIME(AInteractiveSpot, Prompt);
 	DOREPLIFETIME(AInteractiveSpot, bBetting);
+	DOREPLIFETIME(AInteractiveSpot, bQuiet);
 	DOREPLIFETIME(AInteractiveSpot, bAlternating);
 	DOREPLIFETIME(AInteractiveSpot, bSecondKeyNext);
 }
@@ -81,6 +83,14 @@ void AInteractiveSpot::SetBetting()
 	}
 }
 
+void AInteractiveSpot::SetQuiet()
+{
+	if (HasAuthority())
+	{
+		bQuiet = true;
+	}
+}
+
 void AInteractiveSpot::SetAlternating()
 {
 	if (HasAuthority())
@@ -102,9 +112,15 @@ void AInteractiveSpot::PressKey(APawn* Player, bool bSecondKey)
 void AInteractiveSpot::Bet(APawn* Player, int32 Amount)
 {
 	// The client could send anything
-	const bool bValid = Amount == 0 || Amount == 10 || Amount == 50;
+	const bool bValid = Amount == 0 || Amount == 10 || Amount == AllIn;
 	if (HasAuthority() && bBetting && bValid && !Prompt.IsEmpty())
 	{
+		if (Amount == AllIn)
+		{
+			// Without any money, asks for the smallest bet: the table says why it is refused
+			const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Player);
+			Amount = FMath::Max(10, PlayerInfo ? PlayerInfo->GetMoney() : 0);
+		}
 		OnBet.Broadcast(this, Player, Amount);
 	}
 }

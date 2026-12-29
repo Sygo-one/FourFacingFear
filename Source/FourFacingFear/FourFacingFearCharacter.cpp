@@ -24,6 +24,9 @@
 
 AFourFacingFearCharacter::AFourFacingFearCharacter()
 {
+	// A player who hides in an object must not leave the game of the others
+	bAlwaysRelevant = true;
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
@@ -77,6 +80,9 @@ void AFourFacingFearCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AFourFacingFearCharacter, bFlashlightOn);
+	DOREPLIFETIME(AFourFacingFearCharacter, bHiding);
+	DOREPLIFETIME(AFourFacingFearCharacter, HidingPlace);
+	DOREPLIFETIME(AFourFacingFearCharacter, HidingExit);
 }
 
 void AFourFacingFearCharacter::Tick(float DeltaSeconds)
@@ -93,6 +99,53 @@ void AFourFacingFearCharacter::Tick(float DeltaSeconds)
 void AFourFacingFearCharacter::SetFlashlightMultiplier(float Multiplier)
 {
 	Flashlight->SetIntensity(FlashlightIntensity * Multiplier);
+}
+
+void AFourFacingFearCharacter::StartHiding(const FVector& Place, const FVector& Exit)
+{
+	if (HasAuthority() && !bHiding)
+	{
+		HidingPlace = Place;
+		HidingExit = Exit;
+		bHiding = true;
+		SetActorHiddenInGame(true);
+		OnRep_Hiding();
+		ForceNetUpdate();
+	}
+}
+
+void AFourFacingFearCharacter::StopHiding(bool bGoToExit)
+{
+	if (HasAuthority() && bHiding)
+	{
+		if (!bGoToExit)
+		{
+			HidingExit = FVector::ZeroVector;
+		}
+		bHiding = false;
+		SetActorHiddenInGame(false);
+		OnRep_Hiding();
+		ForceNetUpdate();
+	}
+}
+
+void AFourFacingFearCharacter::ServerStopHiding_Implementation()
+{
+	StopHiding();
+}
+
+void AFourFacingFearCharacter::OnRep_Hiding()
+{
+	// The others only see the player disappear
+	const FVector Destination = bHiding ? HidingPlace : HidingExit;
+	if ((HasAuthority() || IsLocallyControlled()) && !Destination.IsZero())
+	{
+		SetActorLocation(Destination, false, nullptr, ETeleportType::TeleportPhysics);
+	}
+
+	GetCapsuleComponent()->SetCollisionEnabled(bHiding ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->SetMovementMode(bHiding ? MOVE_None : MOVE_Falling);
 }
 
 void AFourFacingFearCharacter::ToggleFlashlight()
@@ -131,7 +184,7 @@ void AFourFacingFearCharacter::SetupPlayerInputComponent(UInputComponent* Player
 		if (const UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>())
 		{
 			EnhancedInputComponent->BindAction(GameSettings->GetFlashlightAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::ToggleFlashlight);
-			EnhancedInputComponent->BindAction(GameSettings->GetBetFiftyAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoBetFifty);
+			EnhancedInputComponent->BindAction(GameSettings->GetAllInAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoAllIn);
 			EnhancedInputComponent->BindAction(GameSettings->GetTakeBackAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoTakeBack);
 		}
 
@@ -213,7 +266,7 @@ void AFourFacingFearCharacter::DoJumpEnd()
 
 AActor* AFourFacingFearCharacter::FindInteractable() const
 {
-	if (!GetController())
+	if (!GetController() || bHiding)
 	{
 		return nullptr;
 	}
@@ -248,6 +301,12 @@ void AFourFacingFearCharacter::DoInteract()
 		return;
 	}
 
+	if (bHiding)
+	{
+		ServerStopHiding();
+		return;
+	}
+
 	if (AActor* Target = FindInteractable())
 	{
 		ServerInteract(Target);
@@ -257,7 +316,7 @@ void AFourFacingFearCharacter::DoInteract()
 bool AFourFacingFearCharacter::CanUse(const AActor* Target) const
 {
 	// never trust the client: check the target again on the server
-	if (!IsValid(Target) || !Target->Implements<UInteractable>())
+	if (bHiding || !IsValid(Target) || !Target->Implements<UInteractable>())
 	{
 		return false;
 	}
@@ -292,7 +351,7 @@ void AFourFacingFearCharacter::DoBet(int32 Amount)
 	}
 }
 
-void AFourFacingFearCharacter::DoBetFifty()
+void AFourFacingFearCharacter::DoAllIn()
 {
 	AInteractiveSpot* Spot = AArmWrestling::GetMatchOf(this) ? nullptr : Cast<AInteractiveSpot>(FindInteractable());
 	if (Spot && Spot->IsAlternating())
@@ -300,7 +359,7 @@ void AFourFacingFearCharacter::DoBetFifty()
 		ServerPressSecondKey(Spot);
 		return;
 	}
-	DoBet(50);
+	DoBet(AInteractiveSpot::AllIn);
 }
 
 void AFourFacingFearCharacter::ServerPressSecondKey_Implementation(AInteractiveSpot* Spot)
