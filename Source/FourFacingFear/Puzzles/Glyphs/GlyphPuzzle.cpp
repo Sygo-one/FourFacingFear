@@ -6,6 +6,7 @@
 #include "GlyphPanel.h"
 #include "GlyphTile.h"
 #include "TimerManager.h"
+#include "World/Vestibule.h"
 
 bool AGlyphPuzzle::CanBeSolvedBy(const TArray<AFourFacingFearCharacter*>& Players) const
 {
@@ -31,6 +32,9 @@ void AGlyphPuzzle::BeginPlay()
 	{
 		return;
 	}
+
+	// The puzzle floats between the two rooms, above the floor of the level
+	GetWorld()->SpawnActor<AVestibule>(GetActorLocation() - FVector(0.0, 0.0, 110.0), GetActorRotation());
 
 	if (Panels.Num() != 2 || !IsValid(Panels[0]) || !IsValid(Panels[1]) || Panels[0] == Panels[1])
 	{
