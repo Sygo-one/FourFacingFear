@@ -92,12 +92,60 @@ void UCellarMap::Build(const ACellarPuzzle& Cellar)
 	const FIntPoint Size = Grid.GetSize();
 
 	UInstancedStaticMeshComponent* Paper = AddBoxes(TEXT("White"));
-	UInstancedStaticMeshComponent* Walls = AddBoxes(TEXT("Black"));
-	UInstancedStaticMeshComponent* Passages = AddBoxes(TEXT("Gold"));
+	Walls = AddBoxes(TEXT("Black"));
+	Passages = AddBoxes(TEXT("Gold"));
+	DrawWalls(Cellar);
 
 	const FVector Middle = GetLocation(Size.X * 0.5, Size.Y * 0.5, 0.0);
 	AddBoxes(TEXT("Beam"))->AddInstance(MakeBox(Middle - FVector(2.0, 0.0, 0.0), FVector(3.0, Size.Y * CellSize + 14.0, Size.X * CellSize + 14.0)));
 	Paper->AddInstance(MakeBox(Middle, FVector(1.0, Size.Y * CellSize, Size.X * CellSize)));
+
+	for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
+	{
+		const FIntPoint Cell = Grid.GetCell(Index);
+		const FString Landmark = Cellar.GetLandmark(Cell);
+		AddLabel(Landmark.IsEmpty() ? FString(TEXT("WAY IN")) : Landmark, GetLocation(Cell.X + 0.3, Cell.Y + 0.5, 0.8), 5.0f, FColor(12, 10, 8));
+	}
+
+	for (const FIntPoint& Cell : Cellar.GetLeverCells())
+	{
+		UStaticMeshComponent* Marker = AddMarker(TEXT("Glow"), FVector(2.0, 8.0, 8.0));
+		Marker->SetRelativeLocation(GetLocation(Cell.X + 0.65, Cell.Y + 0.25, 1.0));
+		LeverMarkers.Add(Marker);
+	}
+	for (int32 Index = 0; Index < ACellarPuzzle::MaxClosedGates; ++Index)
+	{
+		UStaticMeshComponent* Marker = AddMarker(TEXT("GlowBlue"), FVector(3.0, 34.0, 6.0));
+		Marker->SetVisibility(false);
+		GateMarkers.Add(Marker);
+	}
+	CreatureMarker = AddMarker(TEXT("GlowRed"), FVector(3.0, 11.0, 11.0));
+	CreatureMarker->SetRelativeRotation(FRotator(0.0, 0.0, 45.0));
+	CreatureMarker->SetVisibility(false);
+
+	KeyMarker = AddMarker(TEXT("GlowScreen"), FVector(3.0, 9.0, 9.0));
+
+	const double Top = Size.X * CellSize;
+	const double Right = -Size.Y * CellSize * 0.5 - 16.0;
+	const FColor Paint(200, 170, 120);
+	AddLabel(TEXT("GUIDES: LEAD THE EXPLORERS"), FVector(0.0, 0.0, Top + 13.0), 10.0f, Paint);
+	AddLabel(TEXT("RED: THE CREATURE"), FVector(0.0, Right, Top - 20.0), 9.0f, FColor(255, 60, 40), false);
+	AddLabel(TEXT("ORANGE: A LEVER"), FVector(0.0, Right, Top - 40.0), 9.0f, FColor(255, 170, 70), false);
+	AddLabel(TEXT("GREEN: LEVER PULLED"), FVector(0.0, Right, Top - 60.0), 9.0f, FColor(80, 255, 110), false);
+	AddLabel(TEXT("GOLD: A GATE TO CLOSE"), FVector(0.0, Right, Top - 80.0), 9.0f, FColor(220, 170, 70), false);
+	AddLabel(TEXT("BLUE: A CLOSED GATE"), FVector(0.0, Right, Top - 100.0), 9.0f, FColor(90, 150, 255), false);
+	AddLabel(TEXT("ONLY 2 AT A TIME"), FVector(0.0, Right, Top - 120.0), 9.0f, FColor(90, 150, 255), false);
+	AddLabel(TEXT("FLASHING: IT IS BREAKING IT!"), FVector(0.0, Right, Top - 140.0), 9.0f, FColor(255, 60, 40), false);
+	AddLabel(TEXT("PALE BLUE: THE KEY"), FVector(0.0, Right, Top - 160.0), 9.0f, FColor(150, 200, 235), false);
+}
+
+void UCellarMap::DrawWalls(const ACellarPuzzle& Cellar)
+{
+	using namespace FourFacingFearCellarMap;
+
+	const FMazeGrid& Grid = Cellar.GetGrid();
+	Walls->ClearInstances();
+	Passages->ClearInstances();
 
 	for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
 	{
@@ -120,38 +168,7 @@ void UCellarMap::Build(const ACellarPuzzle& Cellar)
 				(bPassage ? Passages : Walls)->AddInstance(MakeBox(GetLocation(Cell.X + 0.5 + Step.X * 0.5, Cell.Y + 0.5 + Step.Y * 0.5, 1.0), BoxSize));
 			}
 		}
-
-		const FString Landmark = Cellar.GetLandmark(Cell);
-		AddLabel(Landmark.IsEmpty() ? FString(TEXT("WAY IN")) : Landmark, GetLocation(Cell.X + 0.3, Cell.Y + 0.5, 0.8), 5.0f, FColor(12, 10, 8));
 	}
-
-	for (const FIntPoint& Cell : Cellar.GetLeverCells())
-	{
-		UStaticMeshComponent* Marker = AddMarker(TEXT("Glow"), FVector(2.0, 8.0, 8.0));
-		Marker->SetRelativeLocation(GetLocation(Cell.X + 0.65, Cell.Y + 0.25, 1.0));
-		LeverMarkers.Add(Marker);
-	}
-	for (int32 Index = 0; Index < ACellarPuzzle::MaxClosedGates; ++Index)
-	{
-		UStaticMeshComponent* Marker = AddMarker(TEXT("GlowBlue"), FVector(3.0, 34.0, 6.0));
-		Marker->SetVisibility(false);
-		GateMarkers.Add(Marker);
-	}
-	CreatureMarker = AddMarker(TEXT("GlowRed"), FVector(3.0, 11.0, 11.0));
-	CreatureMarker->SetRelativeRotation(FRotator(0.0, 0.0, 45.0));
-	CreatureMarker->SetVisibility(false);
-
-	const double Top = Size.X * CellSize;
-	const double Right = -Size.Y * CellSize * 0.5 - 16.0;
-	const FColor Paint(200, 170, 120);
-	AddLabel(TEXT("GUIDES: LEAD THE EXPLORERS"), FVector(0.0, 0.0, Top + 13.0), 10.0f, Paint);
-	AddLabel(TEXT("RED: THE CREATURE"), FVector(0.0, Right, Top - 20.0), 9.0f, FColor(255, 60, 40), false);
-	AddLabel(TEXT("ORANGE: A LEVER"), FVector(0.0, Right, Top - 40.0), 9.0f, FColor(255, 170, 70), false);
-	AddLabel(TEXT("GREEN: LEVER PULLED"), FVector(0.0, Right, Top - 60.0), 9.0f, FColor(80, 255, 110), false);
-	AddLabel(TEXT("GOLD: A GATE TO CLOSE"), FVector(0.0, Right, Top - 80.0), 9.0f, FColor(220, 170, 70), false);
-	AddLabel(TEXT("BLUE: A CLOSED GATE"), FVector(0.0, Right, Top - 100.0), 9.0f, FColor(90, 150, 255), false);
-	AddLabel(TEXT("ONLY 2 AT A TIME"), FVector(0.0, Right, Top - 120.0), 9.0f, FColor(90, 150, 255), false);
-	AddLabel(TEXT("FLASHING: IT IS BREAKING IT!"), FVector(0.0, Right, Top - 140.0), 9.0f, FColor(255, 60, 40), false);
 }
 
 void UCellarMap::Refresh(const ACellarPuzzle& Cellar, float DeltaSeconds)
@@ -167,6 +184,16 @@ void UCellarMap::Refresh(const ACellarPuzzle& Cellar, float DeltaSeconds)
 			}
 		}
 	}
+
+	if (Cellar.GetMazeStage() != ShownStage)
+	{
+		ShownStage = Cellar.GetMazeStage();
+		DrawWalls(Cellar);
+	}
+
+	const FVector Origin = ACellarPuzzle::GetCellCenter(FIntPoint::ZeroValue);
+	KeyMarker->SetVisibility(Cellar.IsKeyOnFloor());
+	KeyMarker->SetRelativeLocation(GetLocation((Cellar.GetKeyLocation().X - Origin.X) / ACellarPuzzle::CellSize + 0.6, (Cellar.GetKeyLocation().Y - Origin.Y) / ACellarPuzzle::CellSize + 0.5, 1.0));
 
 	const TArray<int32>& ClosedGates = Cellar.GetClosedGates();
 	for (int32 Index = 0; Index < GateMarkers.Num() && Index < ClosedGates.Num(); ++Index)
@@ -196,7 +223,6 @@ void UCellarMap::Refresh(const ACellarPuzzle& Cellar, float DeltaSeconds)
 	if (bShown)
 	{
 		const FVector Location = Cellar.GetActorTransform().InverseTransformPosition(Creature->GetActorLocation());
-		const FVector Origin = ACellarPuzzle::GetCellCenter(FIntPoint::ZeroValue);
 		const double CellX = (Location.X - Origin.X) / ACellarPuzzle::CellSize + 0.5;
 		const double CellY = (Location.Y - Origin.Y) / ACellarPuzzle::CellSize + 0.5;
 		CreatureMarker->SetRelativeLocation(GetLocation(CellX, CellY, 2.0));

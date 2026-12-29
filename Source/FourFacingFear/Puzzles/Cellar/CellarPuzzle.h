@@ -17,7 +17,9 @@ class UPrimitiveComponent;
 class UStaticMeshComponent;
 
 /**
- *  The players split up. The explorers look for three levers in a dark cellar, different every time.
+ *  The players split up. The explorers look for two levers in a dark cellar, different every time.
+ *  Each lever moves the walls, and both of them are needed to reach the room of the key. The key opens the
+ *  way out, and falls on the floor if its owner is caught.
  *  The guides stay in front of a map that shows the rooms, the levers and the creature, but not the
  *  explorers, and close gates in front of it. A long corridor keeps them too far apart to hear each
  *  other without the walkie-talkies, and anybody can walk through it to change roles.
@@ -38,7 +40,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	static constexpr int32 NumLevers = 3;
+	static constexpr int32 NumLevers = 2;
 	static constexpr int32 MaxClosedGates = 2;
 	static constexpr float GateDuration = 20.0f;
 
@@ -58,7 +60,14 @@ public:
 	/** True anywhere in the cellar, map room included */
 	bool Contains(const FVector& Location) const;
 
-	const FMazeGrid& GetGrid() const { return Grid; }
+	/** The maze as it is now. It is another one after each lever */
+	const FMazeGrid& GetGrid() const { return Grids[FMath::Clamp(MazeStage, 0, Grids.Num() - 1)]; }
+	int32 GetMazeStage() const { return MazeStage; }
+
+	/** The key can be on the floor, carried, or used. The location is in the space of this actor */
+	bool IsKeyOnFloor() const { return !KeyHolder && !IsSolved(); }
+	const FVector& GetKeyLocation() const { return KeyLocation; }
+	const AFourFacingFearCharacter* GetKeyHolder() const { return KeyHolder; }
 
 	/** First room of the maze. The creature never goes there */
 	static FIntPoint GetEntrance() { return FIntPoint(0, GridSizeY / 2); }
@@ -106,6 +115,8 @@ protected:
 	/** Digs the maze and places everything, on every machine */
 	void Build();
 	void PickLeverCells(const FRandomStream& Random);
+	void PickLandmarks(const FRandomStream& Random);
+	void DigMazes(const FRandomStream& Random);
 	void BuildRooms();
 	void BuildMaze();
 	void BuildLevers();
@@ -119,6 +130,27 @@ protected:
 
 	UFUNCTION()
 	void OnRep_ClosedGates();
+
+	UFUNCTION()
+	void OnRep_MazeStage();
+
+	UFUNCTION()
+	void OnRep_KeyHolder();
+
+	/** The walls start moving (server only) */
+	void ChangeMaze();
+
+	/** Slides the walls and the arches, and keeps the players out of them */
+	void UpdateWalls(float DeltaSeconds);
+	void PushPlayersAway(int32 Gate) const;
+
+	/** Puts the key on the floor (server only) */
+	void DropKey(const FVector& LocalLocation);
+	void HandleKeyTaken(AInteractiveSpot* Spot, APawn* Player);
+	void HandleExitUsed(AInteractiveSpot* Spot, APawn* Player);
+
+	/** Drops the key if its owner has left, and shows it, on every machine */
+	void UpdateKey();
 
 	void HandleLeverUsed(AInteractiveSpot* Spot, APawn* Player);
 	void HandleGateUsed(AInteractiveSpot* Spot, APawn* Player);
@@ -171,9 +203,23 @@ protected:
 	UPROPERTY(Replicated)
 	TObjectPtr<ACellarCreature> Creature;
 
+	/** Number of times the walls have moved */
+	UPROPERTY(ReplicatedUsing=OnRep_MazeStage)
+	int32 MazeStage = 0;
+
+	UPROPERTY(ReplicatedUsing=OnRep_KeyHolder)
+	TObjectPtr<AFourFacingFearCharacter> KeyHolder;
+
+	UPROPERTY(Replicated)
+	FVector KeyLocation = FVector::ZeroVector;
+
 private:
 
-	FMazeGrid Grid = FMazeGrid(GridSizeX, GridSizeY);
+	/** One for each stage */
+	TArray<FMazeGrid> Grids;
+
+	/** Room of the key, closed until the last stage */
+	FIntPoint VaultCell = FIntPoint::ZeroValue;
 	TArray<FIntPoint> LeverCells;
 
 	/** By cell. Index of the object, and corner where it stands */
@@ -195,6 +241,24 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UPointLightComponent>> LeverLights;
+
+	/** One wall and one arch between each pair of rooms: one of them is always hidden in the floor or above the ceiling */
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> MovingWalls;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> MovingArches;
+
+	/** By instance: gate, and how much it is open, from 0 to 1 */
+	TArray<int32> MovingGates;
+	TArray<float> MovingAlphas;
+	bool bWallsMoving = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> KeyMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> KeyLight;
 
 	/** One for each gate that can be closed at the same time */
 	UPROPERTY(Transient)
@@ -223,6 +287,16 @@ private:
 
 	/** The gramophones need some rest between two songs */
 	double NextDanceTime = 0.0;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AInteractiveSpot> KeySpot;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AInteractiveSpot> ExitSpot;
+
+	/** Last known place of the player who has the key */
+	FVector HolderLocation = FVector::ZeroVector;
+	FTimerHandle MazeTimerHandle;
 
 	TArray<float> GateTimes;
 

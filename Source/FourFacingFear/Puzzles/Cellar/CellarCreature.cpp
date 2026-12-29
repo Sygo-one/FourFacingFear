@@ -19,7 +19,7 @@ namespace FourFacingFearCreature
 	constexpr float WanderSpeed = 0.28f;
 	constexpr float WanderSpeedPerLever = 0.05f;
 	constexpr float ChaseSpeed = 0.62f;
-	constexpr float ChaseSpeedPerLever = 0.06f;
+	constexpr float ChaseSpeedPerLever = 0.08f;
 	constexpr float DefaultPlayerSpeed = 600.0f;
 
 	/** Rooms between the creature and a player when a chase starts, and when it can end */
@@ -394,8 +394,7 @@ void ACellarCreature::UpdateTarget(float DeltaSeconds, const FIntPoint& Cell, co
 
 	if (!Target.IsValid())
 	{
-		// Once the way out is open, it knows where everybody is
-		int32 BestDistance = Cellar->IsSolved() ? MAX_int32 - 1 : SightDistance;
+		int32 BestDistance = SightDistance;
 		for (AFourFacingFearCharacter* Player : Explorers)
 		{
 			const int32 Distance = GetDistanceTo(Player);

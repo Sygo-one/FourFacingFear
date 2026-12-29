@@ -42,13 +42,129 @@ void FMazeGrid::AddPassage(const FIntPoint& Cell, const FIntPoint& Step)
 	}
 }
 
-void FMazeGrid::Dig(const FRandomStream& Random, const FIntPoint& Start, int32 NumLoops)
+int32 FMazeGrid::GetNumPassages(const FIntPoint& Cell) const
+{
+	int32 NumPassages = 0;
+	for (const FIntPoint& Step : Steps)
+	{
+		NumPassages += IsPassage(Cell, Step) ? 1 : 0;
+	}
+	return NumPassages;
+}
+
+int32 FMazeGrid::GetLineLength(const FIntPoint& Cell, const FIntPoint& Step) const
+{
+	const FIntPoint Backwards(-Step.X, -Step.Y);
+	int32 Length = 1;
+	for (FIntPoint Current = Cell + Step; IsPassage(Current, Step); Current = Current + Step)
+	{
+		++Length;
+	}
+	for (FIntPoint Current = Cell; IsPassage(Current, Backwards); Current = Current + Backwards)
+	{
+		++Length;
+	}
+	return Length;
+}
+
+bool FMazeGrid::IsConnected() const
+{
+	return !GetDistances(FIntPoint::ZeroValue).Contains(-1);
+}
+
+void FMazeGrid::RemovePassage(int32 Gate)
+{
+	Passages[Gate] = false;
+	if (!IsConnected())
+	{
+		Passages[Gate] = true;
+	}
+}
+
+TArray<int32> FMazeGrid::GetShuffledGates(const FRandomStream& Random) const
+{
+	TArray<int32> Gates;
+	for (int32 Gate = 0; Gate < GetNumGates(); ++Gate)
+	{
+		FIntPoint Cell;
+		FIntPoint Step;
+		GetGateSides(Gate, Cell, Step);
+		if (IsInside(Cell + Step))
+		{
+			Gates.Insert(Gate, Random.RandHelper(Gates.Num() + 1));
+		}
+	}
+	return Gates;
+}
+
+void FMazeGrid::DigWinding(const FRandomStream& Random, const FIntPoint& Start, int32 NumLoops, int32 MaxLine)
+{
+	// Almost always right the first time
+	const int32 MaxTries = 40;
+	for (int32 Try = 0; Try < MaxTries; ++Try)
+	{
+		Dig(Random, Start, 0);
+
+		const TArray<int32> Gates = GetShuffledGates(Random);
+		FIntPoint Cell;
+		FIntPoint Step;
+
+		// Opens everything that makes no long line, which gives a way around the long ones
+		for (const int32 Gate : Gates)
+		{
+			GetGateSides(Gate, Cell, Step);
+			if (!Passages[Gate] && GetLineLength(Cell, Step) <= MaxLine)
+			{
+				Passages[Gate] = true;
+			}
+		}
+
+		bool bHasLongLine = false;
+		for (const int32 Gate : Gates)
+		{
+			GetGateSides(Gate, Cell, Step);
+			if (Passages[Gate] && GetLineLength(Cell, Step) > MaxLine)
+			{
+				RemovePassage(Gate);
+				bHasLongLine |= Passages[Gate];
+			}
+		}
+
+		// Back to a normal number of loops
+		int32 NumPassages = 0;
+		for (const bool bPassage : Passages)
+		{
+			NumPassages += bPassage ? 1 : 0;
+		}
+		for (const int32 Gate : Gates)
+		{
+			GetGateSides(Gate, Cell, Step);
+			const bool bNeededByStart = (Cell == Start || Cell + Step == Start) && GetNumPassages(Start) <= 2;
+			if (Passages[Gate] && !bNeededByStart && NumPassages > GetNumCells() - 1 + NumLoops)
+			{
+				RemovePassage(Gate);
+				NumPassages -= Passages[Gate] ? 0 : 1;
+			}
+		}
+
+		if (!bHasLongLine)
+		{
+			return;
+		}
+	}
+}
+
+void FMazeGrid::Dig(const FRandomStream& Random, const FIntPoint& Start, int32 NumLoops, const FIntPoint& ClosedCell)
 {
 	Passages.Init(false, GetNumGates());
 
 	TArray<bool> Visited;
 	Visited.Init(false, GetNumCells());
 	Visited[GetIndex(Start)] = true;
+	if (IsInside(ClosedCell))
+	{
+		Visited[GetIndex(ClosedCell)] = true;
+	}
 
 	// Goes back when it is stuck
 	TArray<FIntPoint> Path;
@@ -84,7 +200,7 @@ void FMazeGrid::Dig(const FRandomStream& Random, const FIntPoint& Start, int32 N
 		FIntPoint Cell;
 		FIntPoint Step;
 		GetGateSides(Gate, Cell, Step);
-		if (IsInside(Cell + Step) && !Passages[Gate])
+		if (IsInside(Cell + Step) && !Passages[Gate] && Cell != ClosedCell && Cell + Step != ClosedCell)
 		{
 			Walls.Add(Gate);
 		}

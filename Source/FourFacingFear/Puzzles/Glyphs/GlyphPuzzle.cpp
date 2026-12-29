@@ -185,7 +185,6 @@ void AGlyphPuzzle::HandleKeyPressed(AGlyphTile* Key)
 			Panel->SetWrong();
 			Panel->MulticastPlaySound(TEXT("S_Honk"), 0.8f);
 		}
-		Round = FMath::Max(0, Round - 1);
 		Fail();
 
 		GetWorldTimerManager().SetTimer(RoundTimerHandle, this, &AGlyphPuzzle::StartRound, 3.0f, false);

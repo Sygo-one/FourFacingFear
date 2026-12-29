@@ -263,8 +263,30 @@ void AFourFacingFearHUD::DrawCellar()
 		return;
 	}
 
-	const FString Levers = Cellar->IsSolved() ? FString(TEXT("THE WAY OUT IS OPEN!")) : FString::Printf(TEXT("LEVERS  %d / %d"), Cellar->GetNumPulled(), ACellarPuzzle::NumLevers);
-	DrawCenteredText(Levers, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
+	FString Objective;
+	const AFourFacingFearCharacter* KeyHolder = Cellar->GetKeyHolder();
+	if (Cellar->IsSolved())
+	{
+		Objective = TEXT("THE WAY OUT IS OPEN!");
+	}
+	else if (KeyHolder == Pawn)
+	{
+		Objective = TEXT("YOU HAVE THE KEY! OPEN THE GATE OF THE MAP ROOM");
+	}
+	else if (KeyHolder)
+	{
+		const APlayerState* HolderState = KeyHolder->GetPlayerState();
+		Objective = FString::Printf(TEXT("%s HAS THE KEY"), HolderState ? *HolderState->GetPlayerName() : TEXT("SOMEONE"));
+	}
+	else if (Cellar->GetNumPulled() < ACellarPuzzle::NumLevers)
+	{
+		Objective = FString::Printf(TEXT("LEVERS  %d / %d"), Cellar->GetNumPulled(), ACellarPuzzle::NumLevers);
+	}
+	else
+	{
+		Objective = TEXT("FIND THE KEY");
+	}
+	DrawCenteredText(Objective, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
 
 	if (const UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>())
 	{

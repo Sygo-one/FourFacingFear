@@ -117,7 +117,7 @@ protected:
 
 	/** Fewest and most mistakes between two apparitions */
 	UPROPERTY(EditAnywhere, Category="Reactions")
-	FIntPoint MistakesPerApparition = FIntPoint(3, 5);
+	FIntPoint MistakesPerApparition = FIntPoint(2, 4);
 
 	/** Shortest and longest time between two silences that lead to nothing, in seconds */
 	UPROPERTY(EditAnywhere, Category="Ambience")

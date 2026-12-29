@@ -18,6 +18,7 @@
 #include "Interaction/InteractiveSpot.h"
 #include "Math/RandomStream.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
 
 namespace FourFacingFearCellar
 {
@@ -80,6 +81,17 @@ namespace FourFacingFearCellar
 
 	constexpr int32 NumLoops = 10;
 
+	/** Last stage: fewer loops, and never more than three rooms in a line */
+	constexpr int32 NumLastLoops = 8;
+	constexpr int32 MaxLine = 2;
+
+	/** Time between a lever and the walls, then time for the walls to move, in seconds */
+	constexpr float MazeDelay = 2.0f;
+	constexpr float WallDuration = 1.4f;
+
+	/** Enough to be hidden in the floor or above the ceiling */
+	constexpr double WallTravel = 281.0;
+
 	/** Height of a gate when it is open, hidden above the passage */
 	constexpr double OpenHeight = 236.0;
 	constexpr double GateSpeed = 420.0;
@@ -104,6 +116,7 @@ ACellarPuzzle::ACellarPuzzle()
 	Map->SetupAttachment(PuzzleRoot);
 	Map->SetRelativeLocationAndRotation(FVector(-500.0, 236.0, 40.0), FRotator(0.0, -90.0, 0.0));
 
+	Grids.Init(FMazeGrid(GridSizeX, GridSizeY), NumLevers + 1);
 	ClosedGates.Init(INDEX_NONE, MaxClosedGates);
 	ShownGates.Init(INDEX_NONE, MaxClosedGates);
 	GateTimes.Init(0.0f, MaxClosedGates);
@@ -119,6 +132,9 @@ void ACellarPuzzle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(ACellarPuzzle, PulledLevers);
 	DOREPLIFETIME(ACellarPuzzle, ClosedGates);
 	DOREPLIFETIME(ACellarPuzzle, Creature);
+	DOREPLIFETIME(ACellarPuzzle, MazeStage);
+	DOREPLIFETIME(ACellarPuzzle, KeyHolder);
+	DOREPLIFETIME(ACellarPuzzle, KeyLocation);
 }
 
 void ACellarPuzzle::BeginPlay()
@@ -152,17 +168,49 @@ void ACellarPuzzle::Build()
 	bBuilt = true;
 
 	const FRandomStream Random(Seed);
-	Grid.Dig(Random, GetEntrance(), FourFacingFearCellar::NumLoops);
+	DigMazes(Random);
+	PickLandmarks(Random);
+	PickLeverCells(Random);
+	BuildRooms();
+	BuildMaze();
+	BuildLevers();
+	Map->Build(*this);
 
-	// Always two ways to go back to the entrance
-	for (const FIntPoint& Step : FMazeGrid::Steps)
+	OnRep_PulledLevers(PulledLevers);
+}
+
+void ACellarPuzzle::DigMazes(const FRandomStream& Random)
+{
+	using namespace FourFacingFearCellar;
+
+	// As deep as possible
+	VaultCell = FIntPoint(GridSizeX - 1, Random.RandHelper(GridSizeY));
+
+	for (int32 Stage = 0; Stage < Grids.Num(); ++Stage)
 	{
-		if (Grid.IsInside(GetEntrance() + Step) && !Grid.IsPassage(GetEntrance(), Step))
+		FMazeGrid& Grid = Grids[Stage];
+		if (Stage == NumLevers)
 		{
-			Grid.AddPassage(GetEntrance(), Step);
-			break;
+			Grid.DigWinding(Random, GetEntrance(), NumLastLoops, MaxLine);
+			continue;
+		}
+
+		Grid.Dig(Random, GetEntrance(), NumLoops, VaultCell);
+
+		// Always two ways to go back to the entrance
+		for (const FIntPoint& Step : FMazeGrid::Steps)
+		{
+			if (Grid.GetNumPassages(GetEntrance()) < 2)
+			{
+				Grid.AddPassage(GetEntrance(), Step);
+			}
 		}
 	}
+}
+
+void ACellarPuzzle::PickLandmarks(const FRandomStream& Random)
+{
+	const FMazeGrid& Grid = GetGrid();
 
 	// Every object is used once before any of them comes back: two rooms can look alike, but never three
 	TArray<int32> Objects;
@@ -186,18 +234,13 @@ void ACellarPuzzle::Build()
 		Landmarks.Add(bEntrance ? INDEX_NONE : Objects.Pop());
 		Corners.Add(Random.RandHelper(4));
 	}
-
-	PickLeverCells(Random);
-	BuildRooms();
-	BuildMaze();
-	BuildLevers();
-	Map->Build(*this);
-
-	OnRep_PulledLevers(PulledLevers);
 }
 
 void ACellarPuzzle::PickLeverCells(const FRandomStream& Random)
 {
+	// Always the first maze, even for a player who joins later
+	const FMazeGrid& Grid = Grids[0];
+
 	// Far from the entrance and from each other, but not always the farthest ones
 	TArray<TArray<int32>> Distances;
 	Distances.Add(Grid.GetDistances(GetEntrance()));
@@ -235,12 +278,12 @@ bool ACellarPuzzle::FindCell(const FVector& LocalLocation, FIntPoint& OutCell) c
 {
 	OutCell.X = FMath::FloorToInt32((LocalLocation.X - CorridorLength) / CellSize);
 	OutCell.Y = FMath::FloorToInt32(LocalLocation.Y / CellSize + GridSizeY * 0.5);
-	return Grid.IsInside(OutCell);
+	return GetGrid().IsInside(OutCell);
 }
 
 FString ACellarPuzzle::GetLandmark(const FIntPoint& Cell) const
 {
-	const int32 Landmark = Landmarks.IsValidIndex(Grid.GetIndex(Cell)) ? Landmarks[Grid.GetIndex(Cell)] : INDEX_NONE;
+	const int32 Landmark = Landmarks.IsValidIndex(GetGrid().GetIndex(Cell)) ? Landmarks[GetGrid().GetIndex(Cell)] : INDEX_NONE;
 	return Landmark == INDEX_NONE ? FString() : FString(FourFacingFearCellar::Landmarks[Landmark].Name);
 }
 
@@ -264,7 +307,9 @@ int32 ACellarPuzzle::GetNumPulled() const
 
 UInstancedStaticMeshComponent* ACellarPuzzle::AddInstances(const FString& MeshName)
 {
-	UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(this);
+	// Same name on every machine: the server cannot correct the place of a player who stands on something unknown
+	UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(this, *FString::Printf(TEXT("Part%d"), Parts.Num()));
+	Component->SetNetAddressable();
 	Component->SetupAttachment(PuzzleRoot);
 	Component->SetMobility(EComponentMobility::Movable);
 	Component->SetStaticMesh(ADenActor::LoadMesh(TEXT("Cellar") + MeshName));
@@ -276,7 +321,8 @@ UInstancedStaticMeshComponent* ACellarPuzzle::AddInstances(const FString& MeshNa
 
 UStaticMeshComponent* ACellarPuzzle::AddMesh(const FString& MeshName, const FVector& Location, double Yaw, bool bSolid)
 {
-	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this);
+	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("Part%d"), Parts.Num()));
+	Component->SetNetAddressable();
 	Component->SetupAttachment(PuzzleRoot);
 	Component->SetRelativeLocationAndRotation(Location, FRotator(0.0, Yaw, 0.0));
 	Component->SetStaticMesh(ADenActor::LoadMesh(TEXT("Cellar") + MeshName));
@@ -364,7 +410,7 @@ void ACellarPuzzle::BuildRooms()
 	ExitLight = AddLight(FVector(-2.0 * CellSize + 60.0, 0.0, 225.0), FourFacingFearCellar::RedLight, 1.2f, 450.0f, false);
 
 	const FColor Paint(200, 170, 120);
-	AddSign(TEXT("EXPLORERS: PULL THE 3 LEVERS"), FVector(-13.0, 0.0, 247.0), 180.0, 15.0f, Paint);
+	AddSign(TEXT("EXPLORERS: 2 LEVERS, THEN THE KEY"), FVector(-13.0, 0.0, 247.0), 180.0, 15.0f, Paint);
 	AddSign(TEXT("WAY OUT"), FVector(-2.0 * CellSize + 13.0, 0.0, 247.0), 0.0, 15.0f, Paint);
 }
 
@@ -375,11 +421,13 @@ void ACellarPuzzle::BuildMaze()
 	UInstancedStaticMeshComponent* Walls = AddInstances(TEXT("Wall"));
 	UInstancedStaticMeshComponent* Arches = AddInstances(TEXT("Arch"));
 	UInstancedStaticMeshComponent* Posts = AddInstances(TEXT("Post"));
+	MovingWalls = AddInstances(TEXT("Wall"));
+	MovingArches = AddInstances(TEXT("Arch"));
 
 	const double Half = CellSize * 0.5;
-	for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
+	for (int32 Index = 0; Index < GetGrid().GetNumCells(); ++Index)
 	{
-		const FIntPoint Cell = Grid.GetCell(Index);
+		const FIntPoint Cell = GetGrid().GetCell(Index);
 		const FVector Center = GetCellCenter(Cell);
 		Floors->AddInstance(FTransform(Center));
 		Ceilings->AddInstance(FTransform(Center));
@@ -388,14 +436,25 @@ void ACellarPuzzle::BuildMaze()
 		{
 			// Two rooms share a wall: only the first one places it
 			const bool bBackwards = Step.X < 0 || Step.Y < 0;
-			if (bBackwards && Grid.IsInside(Cell + Step))
+			if (bBackwards && GetGrid().IsInside(Cell + Step))
 			{
 				continue;
 			}
 
 			const bool bCorridor = Cell == GetEntrance() && Step.X < 0;
 			const FTransform WallTransform(FRotator(0.0, Step.X != 0 ? 90.0 : 0.0, 0.0), Center + FVector(Step.X, Step.Y, 0.0) * Half);
-			(bCorridor || Grid.IsPassage(Cell, Step) ? Arches : Walls)->AddInstance(WallTransform);
+			if (GetGrid().IsInside(Cell + Step))
+			{
+				// Placed by UpdateWalls
+				MovingWalls->AddInstance(WallTransform);
+				MovingArches->AddInstance(WallTransform);
+				MovingGates.Add(GetGrid().GetGate(Cell, Step));
+				MovingAlphas.Add(GetGrid().IsPassage(Cell, Step) ? 1.0f : 0.0f);
+			}
+			else
+			{
+				(bCorridor ? Arches : Walls)->AddInstance(WallTransform);
+			}
 		}
 
 		ObjectMeshes.Add(nullptr);
@@ -423,6 +482,12 @@ void ACellarPuzzle::BuildMaze()
 		Gate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		GateMeshes.Add(Gate);
 	}
+
+	bWallsMoving = true;
+
+	KeyMesh = AddMesh(TEXT("Handle"), FVector::ZeroVector, 0.0, false);
+	KeyMesh->SetStaticMesh(ADenActor::LoadMesh(TEXT("Key")));
+	KeyLight = AddLight(FVector::ZeroVector, FLinearColor(1.0f, 0.75f, 0.3f), 0.6f, 300.0f, false);
 }
 
 void ACellarPuzzle::BuildLevers()
@@ -430,7 +495,7 @@ void ACellarPuzzle::BuildLevers()
 	for (const FIntPoint& Cell : LeverCells)
 	{
 		// In the corner that is opposite to the object of the room
-		const FVector Side = -FourFacingFearCellar::GetCornerSide(Corners[Grid.GetIndex(Cell)]);
+		const FVector Side = -FourFacingFearCellar::GetCornerSide(Corners[GetGrid().GetIndex(Cell)]);
 		const FVector Location = GetCellCenter(Cell) + Side * 185.0;
 		const double Yaw = Side.X > 0.0 ? 180.0 : 0.0;
 
@@ -450,7 +515,7 @@ void ACellarPuzzle::SpawnSpots()
 		LeverSpots.Add(Spot);
 	}
 
-	for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
+	for (int32 Index = 0; Index < GetGrid().GetNumCells(); ++Index)
 	{
 		if (Landmarks[Index] != INDEX_NONE)
 		{
@@ -461,12 +526,12 @@ void ACellarPuzzle::SpawnSpots()
 		}
 	}
 
-	for (int32 Gate = 0; Gate < Grid.GetNumGates(); ++Gate)
+	for (int32 Gate = 0; Gate < GetGrid().GetNumGates(); ++Gate)
 	{
 		FIntPoint Cell;
 		FIntPoint Step;
-		Grid.GetGateSides(Gate, Cell, Step);
-		if (Grid.IsPassage(Cell, Step))
+		GetGrid().GetGateSides(Gate, Cell, Step);
+		if (GetGrid().IsInside(Cell + Step))
 		{
 			// The bar on the map is horizontal between two rooms that follow each other along the X axis
 			const FVector Location = Map->GetRelativeTransform().TransformPosition(Map->GetGateLocation(*this, Gate));
@@ -477,6 +542,196 @@ void ACellarPuzzle::SpawnSpots()
 		}
 	}
 	RefreshGatePrompts();
+
+	ExitSpot = AInteractiveSpot::SpawnOn(this, FVector(-2.0 * CellSize, 0.0, 115.0), FVector(40.0, 160.0, 225.0), TEXT("Open with the key"));
+	ExitSpot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleExitUsed);
+	DropKey(GetCellCenter(VaultCell));
+}
+
+void ACellarPuzzle::DropKey(const FVector& LocalLocation)
+{
+	KeyHolder = nullptr;
+	KeyLocation = FVector(LocalLocation.X, LocalLocation.Y, 0.0);
+	KeySpot = AInteractiveSpot::SpawnOn(this, KeyLocation + FVector(0.0, 0.0, 45.0), FVector(80.0, 80.0, 90.0), TEXT("Take the key"));
+	KeySpot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleKeyTaken);
+	ForceNetUpdate();
+}
+
+void ACellarPuzzle::HandleKeyTaken(AInteractiveSpot* Spot, APawn* Player)
+{
+	AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(Player);
+	if (!Character || Spot != KeySpot || MazeStage < NumLevers)
+	{
+		return;
+	}
+
+	KeySpot->Destroy();
+	KeySpot = nullptr;
+	KeyHolder = Character;
+	HolderLocation = GetActorTransform().InverseTransformPosition(Character->GetActorLocation());
+	OnRep_KeyHolder();
+	ForceNetUpdate();
+
+	const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Character);
+	ShowMessage(FString::Printf(TEXT("%s HAS THE KEY! BACK TO THE MAP ROOM!"), PlayerInfo ? *PlayerInfo->GetPlayerName() : TEXT("SOMEONE")), FLinearColor(1.0f, 0.8f, 0.45f));
+
+	// It jingles
+	if (Creature)
+	{
+		FIntPoint Cell;
+		if (FindCell(HolderLocation, Cell))
+		{
+			Creature->HearNoise(Cell);
+		}
+	}
+}
+
+void ACellarPuzzle::HandleExitUsed(AInteractiveSpot* Spot, APawn* Player)
+{
+	if (IsSolved())
+	{
+		return;
+	}
+	if (!KeyHolder || KeyHolder != Player)
+	{
+		if (AFourFacingFearPlayerController* PlayerController = Player ? Player->GetController<AFourFacingFearPlayerController>() : nullptr)
+		{
+			PlayerController->ClientShowMessage(TEXT("YOU NEED THE KEY."), FLinearColor(1.0f, 0.8f, 0.45f));
+		}
+		return;
+	}
+
+	KeyHolder = nullptr;
+	Solve();
+	ExitSpot->Destroy();
+	ExitSpot = nullptr;
+	ShowMessage(TEXT("THE WAY OUT IS OPEN!"), FLinearColor(0.35f, 1.0f, 0.4f));
+	ForceNetUpdate();
+}
+
+void ACellarPuzzle::OnRep_KeyHolder()
+{
+	if (bBuilt && !IsSolved())
+	{
+		const FVector Location = KeyHolder ? KeyHolder->GetActorLocation() : GetActorTransform().TransformPosition(KeyLocation);
+		AHouseAmbience::PlayWorldSound(this, TEXT("S_Key"), Location);
+	}
+}
+
+void ACellarPuzzle::UpdateKey()
+{
+	if (HasAuthority() && !IsSolved() && !KeySpot)
+	{
+		// Taken by the boar in another way, or gone from the game
+		const AFourFacingFearPlayerState* PlayerInfo = IsValid(KeyHolder) ? AFourFacingFearPlayerState::Get(KeyHolder) : nullptr;
+		const bool bStillHere = PlayerInfo && PlayerInfo->GetPlace() == EPlayerPlace::House && Contains(KeyHolder->GetActorLocation());
+		if (bStillHere)
+		{
+			HolderLocation = GetActorTransform().InverseTransformPosition(KeyHolder->GetActorLocation());
+		}
+		else
+		{
+			DropKey(HolderLocation);
+			OnRep_KeyHolder();
+			ShowMessage(TEXT("THE KEY FELL ON THE FLOOR."), FLinearColor(1.0f, 0.8f, 0.45f));
+		}
+	}
+
+	// Turns above the floor, or above the head of its owner, who does not see it
+	const double Time = GetWorld()->GetTimeSeconds();
+	const bool bVisible = !IsSolved() && !(KeyHolder && KeyHolder->IsLocallyControlled());
+	const FVector Base = KeyHolder ? GetActorTransform().InverseTransformPosition(KeyHolder->GetActorLocation()) + FVector(0.0, 0.0, 118.0) : KeyLocation + FVector(0.0, 0.0, 45.0);
+	KeyMesh->SetVisibility(bVisible);
+	KeyLight->SetVisibility(bVisible);
+	KeyMesh->SetRelativeLocationAndRotation(Base + FVector(0.0, 0.0, 5.0 * FMath::Sin(Time * 2.5)), FRotator(0.0, FMath::Fmod(Time * 110.0, 360.0), 0.0));
+	KeyMesh->SetRelativeScale3D(FVector(1.6));
+	KeyLight->SetRelativeLocation(Base + FVector(0.0, 0.0, 15.0));
+}
+
+void ACellarPuzzle::ChangeMaze()
+{
+	// The gates belong to the old walls
+	ClosedGates.Init(INDEX_NONE, MaxClosedGates);
+	BrokenGates.Reset();
+	MazeStage = GetNumPulled();
+	OnRep_MazeStage();
+	RefreshGatePrompts();
+	ForceNetUpdate();
+}
+
+void ACellarPuzzle::OnRep_MazeStage()
+{
+	if (!bBuilt)
+	{
+		return;
+	}
+
+	bWallsMoving = true;
+
+	// From everywhere at the same time
+	for (const FIntPoint& Cell : { FIntPoint(1, 1), FIntPoint(1, GridSizeY - 2), FIntPoint(GridSizeX - 2, GridSizeY / 2) })
+	{
+		AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(TEXT("S_Gate")), GetActorTransform().TransformPosition(GetCellCenter(Cell)), 1.0f, 0.45f);
+	}
+}
+
+void ACellarPuzzle::UpdateWalls(float DeltaSeconds)
+{
+	if (!bWallsMoving)
+	{
+		return;
+	}
+	bWallsMoving = false;
+
+	for (int32 Index = 0; Index < MovingGates.Num(); ++Index)
+	{
+		FIntPoint Cell;
+		FIntPoint Step;
+		GetGrid().GetGateSides(MovingGates[Index], Cell, Step);
+		const bool bPassage = GetGrid().IsPassage(Cell, Step);
+		const float Target = bPassage ? 1.0f : 0.0f;
+		MovingAlphas[Index] = FMath::FInterpConstantTo(MovingAlphas[Index], Target, DeltaSeconds, 1.0f / FourFacingFearCellar::WallDuration);
+
+		if (MovingAlphas[Index] != Target)
+		{
+			bWallsMoving = true;
+			if (!bPassage && HasAuthority())
+			{
+				PushPlayersAway(MovingGates[Index]);
+			}
+		}
+
+		// The wall goes in the floor while the arch comes from the ceiling
+		FTransform WallTransform = GetGateTransform(MovingGates[Index]);
+		FTransform ArchTransform = WallTransform;
+		WallTransform.AddToTranslation(FVector(0.0, 0.0, -FourFacingFearCellar::WallTravel * MovingAlphas[Index]));
+		ArchTransform.AddToTranslation(FVector(0.0, 0.0, FourFacingFearCellar::WallTravel * (1.0f - MovingAlphas[Index])));
+		MovingWalls->UpdateInstanceTransform(Index, WallTransform, false, false, true);
+		MovingArches->UpdateInstanceTransform(Index, ArchTransform, false, false, true);
+	}
+	MovingWalls->MarkRenderStateDirty();
+	MovingArches->MarkRenderStateDirty();
+}
+
+void ACellarPuzzle::PushPlayersAway(int32 Gate) const
+{
+	const UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld());
+	if (!Captivity)
+	{
+		return;
+	}
+
+	const FTransform GateTransform = GetGateTransform(Gate) * GetActorTransform();
+	for (AFourFacingFearCharacter* Player : Captivity->GetPlayers(EPlayerPlace::House))
+	{
+		// The Y axis of a gate goes through it
+		FVector Location = GateTransform.InverseTransformPosition(Player->GetActorLocation());
+		if (FMath::Abs(Location.X) < CellSize * 0.5 && FMath::Abs(Location.Y) < 55.0 && FMath::Abs(Location.Z) < 400.0)
+		{
+			Location.Y = Location.Y < 0.0 ? -75.0 : 75.0;
+			Player->TeleportTo(GateTransform.TransformPosition(Location), Player->GetActorRotation(), false, true);
+		}
+	}
 }
 
 void ACellarPuzzle::Open()
@@ -518,6 +773,12 @@ TArray<AFourFacingFearCharacter*> ACellarPuzzle::GetExplorers() const
 
 void ACellarPuzzle::CatchPlayer(AFourFacingFearCharacter* Player)
 {
+	if (KeyHolder && KeyHolder == Player)
+	{
+		DropKey(GetActorTransform().InverseTransformPosition(Player->GetActorLocation()));
+		OnRep_KeyHolder();
+	}
+
 	if (AHouseAmbience* Ambience = AHouseAmbience::Get(GetWorld()))
 	{
 		Ambience->Catch(Player);
@@ -526,12 +787,12 @@ void ACellarPuzzle::CatchPlayer(AFourFacingFearCharacter* Player)
 
 bool ACellarPuzzle::CanCreaturePass(const FIntPoint& Cell, const FIntPoint& Step) const
 {
-	return Grid.IsPassage(Cell, Step) && Cell != GetEntrance() && Cell + Step != GetEntrance();
+	return GetGrid().IsPassage(Cell, Step) && Cell != GetEntrance() && Cell + Step != GetEntrance();
 }
 
 bool ACellarPuzzle::IsGateClosed(const FIntPoint& Cell, const FIntPoint& Step) const
 {
-	return ClosedGates.Contains(Grid.GetGate(Cell, Step));
+	return ClosedGates.Contains(GetGrid().GetGate(Cell, Step));
 }
 
 void ACellarPuzzle::BreakGate(int32 Gate, const FIntPoint& Step)
@@ -600,15 +861,9 @@ void ACellarPuzzle::HandleLeverUsed(AInteractiveSpot* Spot, APawn* Player)
 	Spot->SetPrompt(FString());
 	ForceNetUpdate();
 
-	if (GetNumPulled() == NumLevers)
-	{
-		Solve();
-		ShowMessage(TEXT("THE WAY OUT IS OPEN. RUN TO THE MAP ROOM!"), FLinearColor(0.35f, 1.0f, 0.4f));
-	}
-	else
-	{
-		ShowMessage(FString::Printf(TEXT("LEVER %d / %d. IT HEARD THAT."), GetNumPulled(), NumLevers), FLinearColor(1.0f, 0.8f, 0.45f));
-	}
+	// Time to read before the walls move
+	GetWorldTimerManager().SetTimer(MazeTimerHandle, this, &ACellarPuzzle::ChangeMaze, FourFacingFearCellar::MazeDelay, false);
+	ShowMessage(GetNumPulled() == NumLevers ? TEXT("THE WALLS ARE MOVING! NOW FIND THE KEY.") : TEXT("THE WALLS ARE MOVING! ONE MORE LEVER."), FLinearColor(1.0f, 0.8f, 0.45f));
 
 	if (Creature)
 	{
@@ -630,6 +885,19 @@ void ACellarPuzzle::Skip()
 	{
 		Spot->SetPrompt(FString());
 	}
+
+	GetWorldTimerManager().ClearTimer(MazeTimerHandle);
+	ChangeMaze();
+	KeyHolder = nullptr;
+	for (AInteractiveSpot* Spot : { KeySpot.Get(), ExitSpot.Get() })
+	{
+		if (Spot)
+		{
+			Spot->Destroy();
+		}
+	}
+	KeySpot = nullptr;
+	ExitSpot = nullptr;
 	Solve();
 }
 
@@ -657,7 +925,7 @@ void ACellarPuzzle::HandleObjectUsed(AInteractiveSpot* Spot, APawn* Player)
 		return;
 	}
 
-	const FIntPoint Cell = Grid.GetCell(*IndexPtr);
+	const FIntPoint Cell = GetGrid().GetCell(*IndexPtr);
 	const EObjectEffect Effect = FourFacingFearCellar::Landmarks[Landmarks[*IndexPtr]].Effect;
 	if (Effect == EObjectEffect::Dance)
 	{
@@ -699,25 +967,26 @@ void ACellarPuzzle::HandleObjectUsed(AInteractiveSpot* Spot, APawn* Player)
 
 void ACellarPuzzle::Teleport(AFourFacingFearCharacter* Player, const FIntPoint& From) const
 {
-	// The other wardrobe if there is one, or anywhere
+	// The other wardrobe if there is one, or anywhere. Never behind the walls that are still closed
+	const TArray<int32> Distances = GetGrid().GetDistances(GetEntrance());
 	TArray<int32> Choices;
 	for (int32 Index = 0; Index < Landmarks.Num(); ++Index)
 	{
-		if (Grid.GetCell(Index) != From && Landmarks[Index] == Landmarks[Grid.GetIndex(From)])
+		if (Distances[Index] >= 0 && GetGrid().GetCell(Index) != From && Landmarks[Index] == Landmarks[GetGrid().GetIndex(From)])
 		{
 			Choices.Add(Index);
 		}
 	}
 	while (Choices.IsEmpty())
 	{
-		const int32 Index = FMath::RandHelper(Grid.GetNumCells());
-		if (Grid.GetCell(Index) != From && Grid.GetCell(Index) != GetEntrance())
+		const int32 Index = FMath::RandHelper(GetGrid().GetNumCells());
+		if (Distances[Index] > 0 && GetGrid().GetCell(Index) != From)
 		{
 			Choices.Add(Index);
 		}
 	}
 
-	const FVector Destination = GetCellCenter(Grid.GetCell(Choices[0])) + FVector(0.0, 0.0, 100.0);
+	const FVector Destination = GetCellCenter(GetGrid().GetCell(Choices[0])) + FVector(0.0, 0.0, 100.0);
 	Player->TeleportTo(GetActorTransform().TransformPosition(Destination), Player->GetActorRotation(), false, true);
 }
 
@@ -784,7 +1053,10 @@ void ACellarPuzzle::HandleGateUsed(AInteractiveSpot* Spot, APawn* Player)
 		return;
 	}
 
-	if (BrokenGates.Contains(*GatePtr))
+	FIntPoint Cell;
+	FIntPoint Step;
+	GetGrid().GetGateSides(*GatePtr, Cell, Step);
+	if (BrokenGates.Contains(*GatePtr) || !GetGrid().IsPassage(Cell, Step))
 	{
 		return;
 	}
@@ -843,7 +1115,14 @@ void ACellarPuzzle::RefreshGatePrompts()
 {
 	for (const TPair<int32, TObjectPtr<AInteractiveSpot>>& Pair : GateSpots)
 	{
-		if (BrokenGates.Contains(Pair.Key))
+		FIntPoint Cell;
+		FIntPoint Step;
+		GetGrid().GetGateSides(Pair.Key, Cell, Step);
+		if (!GetGrid().IsPassage(Cell, Step))
+		{
+			Pair.Value->SetPrompt(FString());
+		}
+		else if (BrokenGates.Contains(Pair.Key))
 		{
 			Pair.Value->SetPrompt(TEXT("Broken. It needs some time"));
 		}
@@ -858,7 +1137,7 @@ FTransform ACellarPuzzle::GetGateTransform(int32 Gate) const
 {
 	FIntPoint Cell;
 	FIntPoint Step;
-	Grid.GetGateSides(Gate, Cell, Step);
+	GetGrid().GetGateSides(Gate, Cell, Step);
 	return FTransform(FRotator(0.0, Step.X != 0 ? 90.0 : 0.0, 0.0), GetCellCenter(Cell) + FVector(Step.X, Step.Y, 0.0) * CellSize * 0.5);
 }
 
@@ -962,6 +1241,8 @@ void ACellarPuzzle::Tick(float DeltaSeconds)
 	{
 		UpdateGateTimers(DeltaSeconds);
 	}
+	UpdateWalls(DeltaSeconds);
+	UpdateKey();
 	UpdateMovingParts(DeltaSeconds);
 	UpdateObjects(DeltaSeconds);
 	Map->Refresh(*this, DeltaSeconds);

@@ -14,7 +14,7 @@ class AGlyphTile;
  *  Communication puzzle played on two panels, one per zone.
  *  Each round, one panel shows a sequence of glyphs that the players of the other zone must
  *  press in the same order. The panels swap roles every round, each one adds a glyph to the
- *  sequence and more keys look alike. A mistake sends the team one round back.
+ *  sequence and more keys look alike. After a mistake, the round starts again with other glyphs.
  *  After the first round, the tiles also misbehave, in a different way each time.
  */
 UCLASS()

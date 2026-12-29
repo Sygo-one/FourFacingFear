@@ -31,6 +31,9 @@ public:
 
 private:
 
+	/** Draws the walls and the passages of the current maze */
+	void DrawWalls(const ACellarPuzzle& Cellar);
+
 	/** Location on the map from a place in the maze, counted in rooms */
 	static FVector GetLocation(double CellX, double CellY, double Depth);
 
@@ -51,7 +54,18 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> CreatureMarker;
 
+	/** Hidden while someone carries the key: the map never shows the players */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> KeyMarker;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> Walls;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> Passages;
+
 	/** The creature is only seen from time to time, like on a radar */
 	float TimeToNextBlip = 0.0f;
 	int32 ShownLevers = 0;
+	int32 ShownStage = 0;
 };
