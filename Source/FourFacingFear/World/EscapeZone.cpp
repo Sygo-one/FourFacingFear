@@ -7,12 +7,14 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Den/CaptivityComponent.h"
+#include "Den/DenActor.h"
 #include "Engine/World.h"
 #include "FourFacingFearCharacter.h"
 #include "FourFacingFearGameMode.h"
 #include "FourFacingFearPlayerState.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Puzzles/Cellar/CellarPuzzle.h"
 #include "UObject/ConstructorHelpers.h"
 
 AEscapeZone::AEscapeZone()
@@ -64,7 +66,20 @@ void AEscapeZone::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, A
 {
 	AFourFacingFearGameMode* GameMode = GetWorld()->GetAuthGameMode<AFourFacingFearGameMode>();
 	UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld());
-	if (!GameMode || !Captivity || !AreInside(Captivity->GetPlayers(EPlayerPlace::House)))
+	if (!GameMode || !Captivity)
+	{
+		return;
+	}
+
+	const ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
+	const bool bLeadsToCellar = Cellar && !Cellar->Contains(GetActorLocation());
+	if (bLeadsToCellar && Cellar->IsOpen())
+	{
+		Captivity->JoinCellar(Cast<AFourFacingFearCharacter>(OtherActor));
+		return;
+	}
+
+	if (!AreInside(Captivity->GetPlayers(EPlayerPlace::House)))
 	{
 		return;
 	}
@@ -76,7 +91,14 @@ void AEscapeZone::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, A
 	}
 	else if (Captivity->GetPlayers(EPlayerPlace::Burrow).IsEmpty())
 	{
-		GameMode->NotifyEscaped();
+		if (bLeadsToCellar)
+		{
+			Captivity->GoToCellar();
+		}
+		else
+		{
+			GameMode->NotifyEscaped();
+		}
 	}
 }
 

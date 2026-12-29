@@ -38,4 +38,8 @@ protected:
 
 	/** Wallet or keys, depending on where the player is */
 	void DrawPlace();
+
+	/** Who talks in the walkie-talkies, and the levers of the cellar */
+	void DrawRadio();
+	void DrawCellar();
 };

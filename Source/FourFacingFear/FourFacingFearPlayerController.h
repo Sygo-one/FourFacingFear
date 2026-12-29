@@ -10,6 +10,7 @@ class UInputMappingContext;
 class UPauseMenuWidget;
 class UPlayerListWidget;
 class UUserWidget;
+class UWalkieTalkieComponent;
 enum class EWrestlingAnswer : uint8;
 
 /**
@@ -37,6 +38,10 @@ public:
 	/** Shows a big text in the middle of the screen for a few seconds */
 	UFUNCTION(Client, Reliable)
 	void ClientShowMessage(const FString& Text, FLinearColor Color);
+
+	/** Tells everybody that this player talks in their walkie-talkie, or stops */
+	UFUNCTION(Server, Reliable)
+	void ServerSetOnRadio(bool bNewOnRadio);
 
 	/** Plays a sound of the Audio folder for this player only */
 	UFUNCTION(Client, Unreliable)
@@ -71,6 +76,9 @@ protected:
 	/** If true, the player will use UMG touch controls even if not playing on mobile platforms */
 	UPROPERTY(EditAnywhere, Config, Category = "Input|Touch Controls")
 	bool bForceTouchControls = false;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UWalkieTalkieComponent> WalkieTalkie;
 
 	void ShowPlayerList();
 	void HidePlayerList();

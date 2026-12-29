@@ -29,6 +29,7 @@ void UFourFacingFearSettings::Initialize(FSubsystemCollectionBase& Collection)
 	PlayerListAction = NewObject<UInputAction>(this, TEXT("PlayerListAction"));
 	BetFiftyAction = NewObject<UInputAction>(this, TEXT("BetFiftyAction"));
 	TakeBackAction = NewObject<UInputAction>(this, TEXT("TakeBackAction"));
+	RadioAction = NewObject<UInputAction>(this, TEXT("RadioAction"));
 
 	GConfig->GetFloat(FourFacingFearSettings::Section, TEXT("MainVolume"), MainVolume, GGameUserSettingsIni);
 	MainVolume = FMath::Clamp(MainVolume, 0.0f, 1.0f);
@@ -105,6 +106,8 @@ FKey UFourFacingFearSettings::GetPresetKey(EKeyLayout Layout, EGameKey GameKey)
 		return EKeys::R;
 	case EGameKey::TakeBack:
 		return EKeys::X;
+	case EGameKey::Radio:
+		return EKeys::V;
 	default:
 		return EKeys::Invalid;
 	}
@@ -134,6 +137,8 @@ FText UFourFacingFearSettings::GetKeyLabel(EGameKey GameKey)
 		return LOCTEXT("BetFifty", "Bet 50");
 	case EGameKey::TakeBack:
 		return LOCTEXT("TakeBack", "Take a bet back");
+	case EGameKey::Radio:
+		return LOCTEXT("Radio", "Walkie-talkie (hold)");
 	default:
 		return FText::GetEmpty();
 	}
@@ -221,6 +226,7 @@ UInputMappingContext* UFourFacingFearSettings::MakeExtraMappingContext()
 	Context->MapKey(PlayerListAction, GetKey(EGameKey::PlayerList));
 	Context->MapKey(BetFiftyAction, GetKey(EGameKey::BetFifty));
 	Context->MapKey(TakeBackAction, GetKey(EGameKey::TakeBack));
+	Context->MapKey(RadioAction, GetKey(EGameKey::Radio));
 	return Context;
 }
 

@@ -7,6 +7,7 @@
 #include "HouseAmbience.generated.h"
 
 class AApparition;
+class AFourFacingFearCharacter;
 class UAudioComponent;
 class UPostProcessComponent;
 class USoundAttenuation;
@@ -22,7 +23,10 @@ enum class EHouseReaction : uint8
 	Apparition,
 
 	/** The drone stops, and nothing happens. Teaches the players to fear the silence */
-	Silence
+	Silence,
+
+	/** A creature got a player: no warning at all */
+	Caught
 };
 
 /**
@@ -56,6 +60,9 @@ public:
 
 	/** Makes the house angrier and picks a reaction (server only) */
 	void ReactToMistake();
+
+	/** The monster jumps on a player and takes them to the boar (server only) */
+	void Catch(AFourFacingFearCharacter* Player);
 
 protected:
 

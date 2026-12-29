@@ -9,6 +9,7 @@
 #include "FourFacingFearCameraManager.h"
 #include "Blueprint/UserWidget.h"
 #include "FourFacingFear.h"
+#include "FourFacingFearPlayerState.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameInstance.h"
@@ -20,11 +21,14 @@
 #include "Sound/SoundWave.h"
 #include "UI/PauseMenuWidget.h"
 #include "UI/PlayerListWidget.h"
+#include "Voice/WalkieTalkieComponent.h"
 
 AFourFacingFearPlayerController::AFourFacingFearPlayerController()
 {
 	// set the player camera manager class
 	PlayerCameraManagerClass = AFourFacingFearCameraManager::StaticClass();
+
+	WalkieTalkie = CreateDefaultSubobject<UWalkieTalkieComponent>(TEXT("WalkieTalkie"));
 }
 
 void AFourFacingFearPlayerController::BeginPlay()
@@ -77,6 +81,10 @@ void AFourFacingFearPlayerController::SetupInputComponent()
 		{
 			EnhancedInputComponent->BindAction(GameSettings->GetPlayerListAction(), ETriggerEvent::Started, this, &AFourFacingFearPlayerController::ShowPlayerList);
 			EnhancedInputComponent->BindAction(GameSettings->GetPlayerListAction(), ETriggerEvent::Completed, this, &AFourFacingFearPlayerController::HidePlayerList);
+
+			EnhancedInputComponent->BindAction(GameSettings->GetRadioAction(), ETriggerEvent::Started, WalkieTalkie.Get(), &UWalkieTalkieComponent::StartTalking);
+			EnhancedInputComponent->BindAction(GameSettings->GetRadioAction(), ETriggerEvent::Completed, WalkieTalkie.Get(), &UWalkieTalkieComponent::StopTalking);
+			EnhancedInputComponent->BindAction(GameSettings->GetRadioAction(), ETriggerEvent::Canceled, WalkieTalkie.Get(), &UWalkieTalkieComponent::StopTalking);
 		}
 
 		GameSettings->OnKeysChanged.RemoveAll(this);
@@ -171,6 +179,14 @@ void AFourFacingFearPlayerController::ServerAnswerBoar_Implementation(int32 Move
 	if (AArmWrestling* Match = AArmWrestling::GetMatchOf(GetPawn()))
 	{
 		Match->HandleAnswer(GetPawn(), MoveId, Answer);
+	}
+}
+
+void AFourFacingFearPlayerController::ServerSetOnRadio_Implementation(bool bNewOnRadio)
+{
+	if (AFourFacingFearPlayerState* PlayerInfo = GetPlayerState<AFourFacingFearPlayerState>())
+	{
+		PlayerInfo->SetOnRadio(bNewOnRadio);
 	}
 }
 

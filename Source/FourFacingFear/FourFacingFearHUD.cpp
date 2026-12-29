@@ -12,8 +12,10 @@
 #include "FourFacingFearGameState.h"
 #include "FourFacingFearPlayerController.h"
 #include "FourFacingFearPlayerState.h"
+#include "GameFramework/GameStateBase.h"
 #include "Interaction/Interactable.h"
 #include "Interaction/InteractiveSpot.h"
+#include "Puzzles/Cellar/CellarPuzzle.h"
 #include "Settings/FourFacingFearSettings.h"
 
 void AFourFacingFearHUD::DrawHUD()
@@ -34,6 +36,8 @@ void AFourFacingFearHUD::DrawHUD()
 	DrawPrompt();
 	DrawPlace();
 	DrawMatch();
+	DrawCellar();
+	DrawRadio();
 
 	if (const AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetOwningPlayerController()))
 	{
@@ -224,6 +228,48 @@ void AFourFacingFearHUD::DrawPlace()
 			const FString Keys = Burrow->IsDoorOpen() ? FString(TEXT("THE DOOR IS OPEN!")) : FString::Printf(TEXT("KEYS  %d / %d"), Burrow->GetNumKeys(), ABurrow::GetNumLocks());
 			DrawCenteredText(Keys, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
 		}
+	}
+}
+
+void AFourFacingFearHUD::DrawRadio()
+{
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	if (!GameState)
+	{
+		return;
+	}
+
+	FString Talkers;
+	for (const APlayerState* PlayerState : GameState->PlayerArray)
+	{
+		const AFourFacingFearPlayerState* State = Cast<AFourFacingFearPlayerState>(PlayerState);
+		if (State && State->IsOnRadio())
+		{
+			Talkers += (Talkers.IsEmpty() ? TEXT("") : TEXT(", ")) + State->GetPlayerName();
+		}
+	}
+	if (!Talkers.IsEmpty())
+	{
+		DrawCenteredText(FString::Printf(TEXT("ON THE RADIO: %s"), *Talkers), FLinearColor(0.45f, 1.0f, 0.55f), 0.95f, 1.2f);
+	}
+}
+
+void AFourFacingFearHUD::DrawCellar()
+{
+	const APawn* Pawn = GetOwningPawn();
+	const ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
+	if (!Pawn || !Cellar || !Cellar->Contains(Pawn->GetActorLocation()))
+	{
+		return;
+	}
+
+	const FString Levers = Cellar->IsSolved() ? FString(TEXT("THE WAY OUT IS OPEN!")) : FString::Printf(TEXT("LEVERS  %d / %d"), Cellar->GetNumPulled(), ACellarPuzzle::NumLevers);
+	DrawCenteredText(Levers, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
+
+	if (const UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>())
+	{
+		const FString KeyName = GameSettings->GetKey(EGameKey::Radio).GetDisplayName().ToString();
+		DrawCenteredText(FString::Printf(TEXT("[%s]  WALKIE-TALKIE (HOLD)"), *KeyName), FLinearColor(0.6f, 0.6f, 0.6f), 0.98f, 1.0f);
 	}
 }
 

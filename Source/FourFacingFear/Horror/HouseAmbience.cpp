@@ -231,6 +231,15 @@ void AHouseAmbience::ReactToMistake()
 	MulticastReact(NewReaction, NewVictim);
 }
 
+void AHouseAmbience::Catch(AFourFacingFearCharacter* Player)
+{
+	if (HasAuthority() && Player)
+	{
+		MulticastReact(EHouseReaction::Caught, Player);
+		GetWorldTimerManager().SetTimer(VictimTimerHandle, this, &AHouseAmbience::TakeVictim, 1.0f, false);
+	}
+}
+
 void AHouseAmbience::TakeVictim()
 {
 	if (UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld()))
@@ -251,12 +260,13 @@ void AHouseAmbience::UpdateFalseSilence(float DeltaSeconds)
 
 bool AHouseAmbience::IsSilent() const
 {
-	return Reaction == EHouseReaction::Silence || (Reaction == EHouseReaction::Apparition && ReactionTime < 6.0f);
+	return Reaction == EHouseReaction::Silence || (Reaction == EHouseReaction::Apparition && ReactionTime < 6.0f)
+		|| (Reaction == EHouseReaction::Caught && ReactionTime < 3.0f);
 }
 
 void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, APawn* NewVictim)
 {
-	if (NewReaction == EHouseReaction::Apparition)
+	if (NewReaction == EHouseReaction::Apparition || NewReaction == EHouseReaction::Caught)
 	{
 		Victim = NewVictim;
 	}
@@ -401,6 +411,28 @@ void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& 
 		}
 
 		if (Time >= 10.0f)
+		{
+			Reaction = EHouseReaction::None;
+		}
+		break;
+
+	case EHouseReaction::Caught:
+		if (!bApparitionDone)
+		{
+			bApparitionDone = true;
+			ShowApparition();
+		}
+
+		// Only the victim is in the dark, until they wake up somewhere else
+		if (GetLocalPawn() == Victim.Get())
+		{
+			OutFlashlights = Apparition && Time < 1.0f ? Apparition->GetFlashlightMultiplier() : 0.0f;
+		}
+		if (Time >= 1.4f)
+		{
+			HideApparition();
+		}
+		if (Time >= 3.0f)
 		{
 			Reaction = EHouseReaction::None;
 		}

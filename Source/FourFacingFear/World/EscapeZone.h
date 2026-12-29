@@ -16,6 +16,7 @@ class UStaticMeshComponent;
 /**
  *  Exit of the house: the run is won once every connected player stands inside.
  *  If some of them are held by the boar, the others are sent to save them first.
+ *  The one of the house leads to the cellar, as long as it is not solved.
  *  The pivot is at the center of the floor.
  */
 UCLASS()

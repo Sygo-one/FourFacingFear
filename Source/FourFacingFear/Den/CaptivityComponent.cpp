@@ -14,6 +14,7 @@
 #include "FourFacingFearPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameModeBase.h"
+#include "Puzzles/Cellar/CellarPuzzle.h"
 #include "Puzzles/PuzzleBase.h"
 #include "TimerManager.h"
 
@@ -82,7 +83,7 @@ void UCaptivityComponent::MovePlayer(AFourFacingFearCharacter* Character, const 
 
 	if (State->GetPlace() == EPlayerPlace::House)
 	{
-		HomeTransforms.Add(State, FTransform(FRotator(0.0, Character->GetControlRotation().Yaw, 0.0), Character->GetActorLocation()));
+		HomeTransforms.Add(State, GetHome(Character));
 	}
 	State->SetPlace(NewPlace);
 
@@ -113,6 +114,43 @@ void UCaptivityComponent::MovePlayer(AFourFacingFearCharacter* Character, const 
 		MovedController->ClientSetCameraFade(true, FColor::Black, FVector2D(1.0, 0.0), 1.5f);
 		MovedController->ClientShowMessage(Message, Color);
 	}), FadeDuration + 0.35f, false);
+}
+
+FTransform UCaptivityComponent::GetHome(const AFourFacingFearCharacter* Character) const
+{
+	const ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
+	if (Cellar && Cellar->Contains(Character->GetActorLocation()))
+	{
+		// Nobody wakes up in the arms of the creature
+		return Cellar->GetArrival(FMath::RandHelper(4));
+	}
+	return FTransform(FRotator(0.0, Character->GetControlRotation().Yaw, 0.0), Character->GetActorLocation());
+}
+
+void UCaptivityComponent::GoToCellar()
+{
+	ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
+	if (!Cellar || Cellar->IsOpen())
+	{
+		return;
+	}
+
+	Cellar->Open();
+	int32 Index = 0;
+	for (AFourFacingFearCharacter* Character : GetPlayers(EPlayerPlace::House))
+	{
+		MovePlayer(Character, Cellar->GetArrival(Index++), EPlayerPlace::House, TEXT("THE CELLAR. SPLIT UP, AND USE YOUR RADIOS."), FourFacingFearCaptivity::Hint);
+	}
+}
+
+void UCaptivityComponent::JoinCellar(AFourFacingFearCharacter* Character)
+{
+	const ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
+	const AFourFacingFearPlayerState* State = AFourFacingFearPlayerState::Get(Character);
+	if (Cellar && State && State->GetPlace() == EPlayerPlace::House)
+	{
+		MovePlayer(Character, Cellar->GetArrival(FMath::RandHelper(4)), EPlayerPlace::House, TEXT("THE OTHERS ARE HERE."), FourFacingFearCaptivity::Hint);
+	}
 }
 
 void UCaptivityComponent::TakePlayer(AFourFacingFearCharacter* Character, const FString& Message)

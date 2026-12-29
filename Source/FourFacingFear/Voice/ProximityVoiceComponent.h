@@ -13,7 +13,7 @@ class USoundAttenuation;
 
 /**
  *  Makes the voice of a player come out of their character: it fades with distance
- *  and gets muffled by walls.
+ *  and gets muffled by walls. A walkie-talkie makes it heard everywhere instead.
  */
 UCLASS(ClassGroup=(Voice), meta=(BlueprintSpawnableComponent))
 class FOURFACINGFEAR_API UProximityVoiceComponent : public UVOIPTalker
@@ -58,11 +58,23 @@ private:
 	/** Applies the volume picked by the local player */
 	void ApplyVolume() const;
 
+	/** Switches between the air and the radio */
+	void ApplyRadio();
+
+	/** True if the player of this machine hears this voice in their walkie-talkie */
+	bool IsHeardOnRadio() const;
+
 	/** Plays the voice, owned by the engine */
 	TWeakObjectPtr<UAudioComponent> VoiceAudio;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USoundAttenuation> VoiceAttenuation;
+
+	/** No distance and no walls, but the sound of a cheap speaker */
+	UPROPERTY(Transient)
+	TObjectPtr<USoundAttenuation> RadioAttenuation;
+
+	bool bRadioApplied = false;
 
 	FUniqueNetIdRepl RegisteredId;
 };

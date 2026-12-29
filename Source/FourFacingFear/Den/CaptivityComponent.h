@@ -41,6 +41,12 @@ public:
 	/** Sends every player of the house to the burrow */
 	void StartRescue();
 
+	/** The first part of the house is over: everybody goes down to the cellar together */
+	void GoToCellar();
+
+	/** For someone who comes back after the others have left */
+	void JoinCellar(AFourFacingFearCharacter* Character);
+
 	/** The rescuers have opened the door: everybody goes home soon */
 	void HandleDenOpened();
 
@@ -53,6 +59,9 @@ protected:
 
 	/** Fades to black, moves the player, then shows the message */
 	void MovePlayer(AFourFacingFearCharacter* Character, const FTransform& Destination, EPlayerPlace NewPlace, const FString& Message, const FLinearColor& Color);
+
+	/** Where a player will come back. Always the map room for those who were in the cellar */
+	FTransform GetHome(const AFourFacingFearCharacter* Character) const;
 
 	/** Everybody goes back to where they were in the house */
 	void SendEveryoneHome();

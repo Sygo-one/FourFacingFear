@@ -32,6 +32,7 @@ enum class EGameKey : uint8
 	PlayerList,
 	BetFifty,
 	TakeBack,
+	Radio,
 	Count UMETA(Hidden)
 };
 
@@ -77,6 +78,7 @@ public:
 	UInputAction* GetPlayerListAction() const { return PlayerListAction; }
 	UInputAction* GetBetFiftyAction() const { return BetFiftyAction; }
 	UInputAction* GetTakeBackAction() const { return TakeBackAction; }
+	UInputAction* GetRadioAction() const { return RadioAction; }
 
 	FSimpleMulticastDelegate OnKeysChanged;
 
@@ -105,4 +107,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> TakeBackAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RadioAction;
 };

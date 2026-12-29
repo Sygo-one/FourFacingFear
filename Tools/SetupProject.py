@@ -20,7 +20,7 @@ SCULPTED = {
 HAIR_COLORS = {"Monster": (0.006, 0.005, 0.005), "Den": (0.035, 0.022, 0.015)}
 
 # Material of the den: texture used twice, or color, roughness and metal
-DEN_TEXTURES = {"Wood": "Planks", "Earth": "Earth", "Felt": "Felt"}
+DEN_TEXTURES = {"Wood": "Planks", "Earth": "Earth", "Felt": "Felt", "Brick": "Brick", "Concrete": "Concrete"}
 DEN_COLORS = {
     "Beam": ((0.045, 0.027, 0.015), 0.75, 0.0),
     "Red": ((0.22, 0.012, 0.012), 0.85, 0.0),
@@ -37,21 +37,44 @@ DEN_COLORS = {
     "Water": ((0.03, 0.045, 0.04), 0.05, 0.0),
     "Root": ((0.05, 0.032, 0.02), 0.85, 0.0),
     "Glow": ((1.0, 0.55, 0.2), 0.5, 0.0),
+    "Rust": ((0.13, 0.05, 0.025), 0.7, 0.4),
+    "Blood": ((0.10, 0.004, 0.004), 0.25, 0.0),
+    "Cloth": ((0.30, 0.27, 0.22), 0.95, 0.0),
+    "Mirror": ((0.55, 0.57, 0.58), 0.04, 1.0),
+    "Stone": ((0.11, 0.105, 0.095), 0.85, 0.0),
+    "GlowScreen": ((0.25, 0.40, 0.55), 0.3, 0.0),
+    "GlowRed": ((1.0, 0.03, 0.02), 0.5, 0.0),
+    "GlowGreen": ((0.05, 1.0, 0.15), 0.5, 0.0),
+    "GlowBlue": ((0.05, 0.35, 1.0), 0.5, 0.0),
 }
+
+# How bright the materials that glow are
+GLOWS = {"Glow": 8.0, "GlowScreen": 1.0, "GlowRed": 3.0, "GlowGreen": 2.0, "GlowBlue": 3.0}
 
 DEN_MESHES = ["DenRoom", "Roulette", "RouletteWheel", "BoarTable", "DenSink", "Plate", "DenDoor", "Padlock", "Key",
               "Hatch", "BurrowWall", "BurrowFloor", "BurrowCeiling", "BurrowPost", "Chip10", "Chip50", "Chair"]
 
+# In the cellar: the objects of the rooms, then the building
+DEN_MESHES += ["Cellar" + name for name in (
+    "Clock", "Piano", "Bathtub", "Wheelchair", "Crib", "Mirror", "Coffin", "Barrels", "Washer", "Wardrobe", "Cage", "Fridge",
+    "Gramophone", "Boiler", "Candles", "Dummy", "TV", "Well", "Bed",
+    "Wall", "Arch", "Post", "Floor", "Ceiling", "Gate", "Lamp", "Lever", "Handle")]
+
 DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_Lose", "S_RouletteSpin", "S_Key",
               "S_Scrub", "S_Plate", "S_Unlock", "S_DenMusic", "S_ArmSlam", "S_ArmBlock", "S_ArmPush",
               "S_BoarTell", "S_BoarPant", "S_Tick", "S_BoarStrain1", "S_BoarStrain2", "S_BoarStrain3",
-              "S_BoarSnort", "S_BoarPush", "S_BoarSqueal", "S_Chip"]
+              "S_BoarSnort", "S_BoarPush", "S_BoarSqueal", "S_Chip",
+              "S_RadioOn", "S_RadioOff", "S_RadioStatic", "S_CreatureStep", "S_CreatureGrowl", "S_CreatureChase",
+              "S_Lever", "S_Gate", "S_Blip"]
 
 # Only one of each in the whole house: they are in Lvl_House
 SHARED_ACTORS = {"HouseAmbience", "DirectionalLight", "SkyLight", "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog"}
 
+HOUSE_LEVELS = ("Lvl_Puzzle_Glyphs", "Lvl_Puzzle_Cellar", "Lvl_Burrow", "Lvl_BoarDen")
+
 # The den and the burrow share the same doorstep, far enough from the house to hear nothing from it
 DOORSTEP = unreal.Vector(20000.0, 500.0, 0.0)
+CELLAR = unreal.Vector(0.0, 25000.0, 0.0)
 
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 materials = unreal.MaterialEditingLibrary
@@ -210,7 +233,7 @@ def create_den():
         normal = import_texture("Den", f"T_{texture}_Normal", False)
         den_materials[name] = create_textured("Den", f"M_{name}", color, normal)
     for name, (color, roughness, metallic) in DEN_COLORS.items():
-        den_materials[name] = create_plain("Den", f"M_{name}", color, roughness, metallic, 8.0 if name == "Glow" else 0.0)
+        den_materials[name] = create_plain("Den", f"M_{name}", color, roughness, metallic, GLOWS.get(name, 0.0))
 
     for name in DEN_MESHES:
         mesh = import_mesh("Den", name, True)
@@ -294,6 +317,11 @@ def fill_burrow():
     spawn("/Script/FourFacingFear.Burrow", DOORSTEP)
 
 
+def fill_cellar():
+    spawn("/Script/FourFacingFear.CellarPuzzle", CELLAR)
+    spawn("/Script/FourFacingFear.EscapeZone", CELLAR + unreal.Vector(-1250.0, 0.0, 0.0))
+
+
 def fill_house():
     spawn("/Script/FourFacingFear.HouseAmbience", unreal.Vector(0.0, 500.0, 0.0))
 
@@ -303,13 +331,24 @@ def fill_house():
     spawn("/Script/Engine.SkyAtmosphere", unreal.Vector(0.0, 0.0, 0.0))
     spawn("/Script/Engine.SkyLight", unreal.Vector(0.0, 0.0, 900.0))
 
-    world = get_world()
     unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
-    for name in ("Lvl_Puzzle_Glyphs", "Lvl_Burrow", "Lvl_BoarDen"):
+
+
+def add_levels_to_house():
+    """Puts every part of the house in Lvl_House, without changing the ones that are already there"""
+    path = "/Game/Maps/Lvl_House"
+    if not unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(path):
+        raise RuntimeError(f"{path} was not opened")
+
+    world = get_world()
+    present = [level.get_path_name().split(".")[0] for level in unreal.EditorLevelUtils.get_levels(world)]
+    missing = [name for name in HOUSE_LEVELS if f"/Game/Maps/{name}" not in present]
+    for name in missing:
         if not unreal.EditorLevelUtils.add_level_to_world(world, f"/Game/Maps/{name}", unreal.LevelStreamingAlwaysLoaded):
             raise RuntimeError(f"{name} was not added to Lvl_House")
-    if not unreal.EditorLoadingAndSavingUtils.save_map(world, "/Game/Maps/Lvl_House"):
+    if missing and not unreal.EditorLoadingAndSavingUtils.save_map(world, path):
         raise RuntimeError("Lvl_House was not saved")
+    report.append(f"Lvl_House: {len(present) - 1} levels, added {missing}")
 
 
 def save_folder(folder):
@@ -327,7 +366,9 @@ def run():
     create_glyph_level()
     create_level("Lvl_BoarDen", fill_den)
     create_level("Lvl_Burrow", fill_burrow)
+    create_level("Lvl_Puzzle_Cellar", fill_cellar)
     create_level("Lvl_House", fill_house)
+    add_levels_to_house()
 
 
 try:

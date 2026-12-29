@@ -50,6 +50,10 @@ public:
 	/** Gives money, or takes it if negative (server only) */
 	void AddMoney(int32 Amount);
 
+	/** True while the player talks in their walkie-talkie: the others hear them wherever they are */
+	bool IsOnRadio() const { return bOnRadio; }
+	void SetOnRadio(bool bNewOnRadio);
+
 	/** Last change of the wallet and when it happened, for the HUD */
 	int32 GetLastChange() const { return LastChange; }
 	float GetLastChangeTime() const { return LastChangeTime; }
@@ -64,6 +68,9 @@ protected:
 
 	UPROPERTY(ReplicatedUsing=OnRep_Money)
 	int32 Money = 0;
+
+	UPROPERTY(Replicated)
+	bool bOnRadio = false;
 
 private:
 

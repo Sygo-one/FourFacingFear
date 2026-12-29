@@ -3,7 +3,9 @@
 #include "ProximityVoiceComponent.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
+#include "FourFacingFearPlayerState.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Sound/SoundAttenuation.h"
@@ -18,7 +20,7 @@ UProximityVoiceComponent::UProximityVoiceComponent(const FObjectInitializer& Obj
 {
 	// Registers the voice once the player state is known, and keeps the volume up to date
 	PrimaryComponentTick.bCanEverTick = true;
-	PrimaryComponentTick.TickInterval = 0.5f;
+	PrimaryComponentTick.TickInterval = 0.1f;
 }
 
 void UProximityVoiceComponent::BeginPlay()
@@ -46,6 +48,20 @@ void UProximityVoiceComponent::BeginPlay()
 	Attenuation.OcclusionVolumeAttenuation = OccludedVolume;
 	Attenuation.OcclusionLowPassFilterFrequency = OccludedFrequency;
 	Attenuation.OcclusionInterpolationTime = 0.2f;
+
+	RadioAttenuation = NewObject<USoundAttenuation>(this);
+
+	FSoundAttenuationSettings& Radio = RadioAttenuation->Attenuation;
+	Radio.bAttenuate = false;
+	Radio.bSpatialize = false;
+	Radio.bAttenuateWithLPF = true;
+	Radio.AbsorptionMethod = EAirAbsorptionMethod::Linear;
+	Radio.LPFRadiusMin = 0.0f;
+	Radio.LPFRadiusMax = 1.0f;
+	Radio.LPFFrequencyAtMin = 3200.0f;
+	Radio.LPFFrequencyAtMax = 3200.0f;
+	Radio.HPFFrequencyAtMin = 450.0f;
+	Radio.HPFFrequencyAtMax = 450.0f;
 
 	Settings.ComponentToAttachTo = GetOwner()->GetRootComponent();
 	Settings.AttenuationSettings = VoiceAttenuation;
@@ -77,6 +93,10 @@ void UProximityVoiceComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 
 	ApplyVolume();
+	if (IsHeardOnRadio() != bRadioApplied)
+	{
+		ApplyRadio();
+	}
 }
 
 void UProximityVoiceComponent::OnTalkingBegin(UAudioComponent* AudioComponent)
@@ -85,6 +105,34 @@ void UProximityVoiceComponent::OnTalkingBegin(UAudioComponent* AudioComponent)
 
 	VoiceAudio = AudioComponent;
 	ApplyVolume();
+	ApplyRadio();
+}
+
+bool UProximityVoiceComponent::IsHeardOnRadio() const
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Pawn);
+	if (!PlayerInfo || !PlayerInfo->IsOnRadio())
+	{
+		return false;
+	}
+
+	// Two players who are side by side hear each other directly
+	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	const APawn* LocalPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+	return !LocalPawn || FVector::Dist(LocalPawn->GetActorLocation(), Pawn->GetActorLocation()) > FullVolumeDistance;
+}
+
+void UProximityVoiceComponent::ApplyRadio()
+{
+	bRadioApplied = IsHeardOnRadio();
+
+	const USoundAttenuation* Attenuation = bRadioApplied ? RadioAttenuation : VoiceAttenuation;
+	UAudioComponent* AudioComponent = VoiceAudio.Get();
+	if (AudioComponent && Attenuation)
+	{
+		AudioComponent->AdjustAttenuation(Attenuation->Attenuation);
+	}
 }
 
 void UProximityVoiceComponent::ApplyVolume() const
