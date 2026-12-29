@@ -8,6 +8,7 @@
 
 class ACellarPuzzle;
 class UInstancedStaticMeshComponent;
+class UPointLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -57,6 +58,9 @@ private:
 	/** Hidden while someone carries the key: the map never shows the players */
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> KeyMarker;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> KeyLight;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> Walls;

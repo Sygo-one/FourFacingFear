@@ -4,12 +4,14 @@
 #include "CellarCreature.h"
 #include "CellarPuzzle.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Den/DenActor.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Horror/HouseAmbience.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
 namespace FourFacingFearCellarMap
@@ -19,6 +21,9 @@ namespace FourFacingFearCellarMap
 	constexpr float BlipInterval = 1.0f;
 
 	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
+
+	/** Has a "Base Color" parameter */
+	const TCHAR* const FlatColorPath = TEXT("/Game/LevelPrototyping/Materials/M_FlatCol.M_FlatCol");
 
 	/** The engine cube is 100 cm wide */
 	FTransform MakeBox(const FVector& Center, const FVector& Size)
@@ -123,7 +128,23 @@ void UCellarMap::Build(const ACellarPuzzle& Cellar)
 	CreatureMarker->SetRelativeRotation(FRotator(0.0, 0.0, 45.0));
 	CreatureMarker->SetVisibility(false);
 
-	KeyMarker = AddMarker(TEXT("GlowScreen"), FVector(3.0, 9.0, 9.0));
+	// Neon yellow, with its own light
+	const FLinearColor KeyColor(0.85f, 1.0f, 0.0f);
+	KeyMarker = AddMarker(TEXT("White"), FVector(3.0, 11.0, 11.0));
+	if (UMaterialInstanceDynamic* KeyMaterial = KeyMarker->CreateDynamicMaterialInstance(0, LoadObject<UMaterialInterface>(nullptr, FlatColorPath)))
+	{
+		KeyMaterial->SetVectorParameterValue(TEXT("Base Color"), KeyColor);
+	}
+
+	KeyLight = NewObject<UPointLightComponent>(GetOwner());
+	KeyLight->SetupAttachment(this);
+	KeyLight->SetMobility(EComponentMobility::Movable);
+	KeyLight->IntensityUnits = ELightUnits::Candelas;
+	KeyLight->SetIntensity(0.25f);
+	KeyLight->SetAttenuationRadius(35.0f);
+	KeyLight->SetLightColor(KeyColor);
+	KeyLight->SetCastShadows(false);
+	KeyLight->RegisterComponent();
 
 	const double Top = Size.X * CellSize;
 	const double Right = -Size.Y * CellSize * 0.5 - 16.0;
@@ -136,7 +157,7 @@ void UCellarMap::Build(const ACellarPuzzle& Cellar)
 	AddLabel(TEXT("BLUE: A CLOSED GATE"), FVector(0.0, Right, Top - 100.0), 9.0f, FColor(90, 150, 255), false);
 	AddLabel(TEXT("ONLY 2 AT A TIME"), FVector(0.0, Right, Top - 120.0), 9.0f, FColor(90, 150, 255), false);
 	AddLabel(TEXT("FLASHING: IT IS BREAKING IT!"), FVector(0.0, Right, Top - 140.0), 9.0f, FColor(255, 60, 40), false);
-	AddLabel(TEXT("PALE BLUE: THE KEY"), FVector(0.0, Right, Top - 160.0), 9.0f, FColor(150, 200, 235), false);
+	AddLabel(TEXT("NEON YELLOW: THE KEY"), FVector(0.0, Right, Top - 160.0), 9.0f, FColor(220, 255, 0), false);
 }
 
 void UCellarMap::DrawWalls(const ACellarPuzzle& Cellar)
@@ -193,7 +214,9 @@ void UCellarMap::Refresh(const ACellarPuzzle& Cellar, float DeltaSeconds)
 
 	const FVector Origin = ACellarPuzzle::GetCellCenter(FIntPoint::ZeroValue);
 	KeyMarker->SetVisibility(Cellar.IsKeyOnFloor());
+	KeyLight->SetVisibility(Cellar.IsKeyOnFloor());
 	KeyMarker->SetRelativeLocation(GetLocation((Cellar.GetKeyLocation().X - Origin.X) / ACellarPuzzle::CellSize + 0.6, (Cellar.GetKeyLocation().Y - Origin.Y) / ACellarPuzzle::CellSize + 0.5, 1.0));
+	KeyLight->SetRelativeLocation(KeyMarker->GetRelativeLocation() + FVector(12.0, 0.0, 0.0));
 
 	const TArray<int32>& ClosedGates = Cellar.GetClosedGates();
 	for (int32 Index = 0; Index < GateMarkers.Num() && Index < ClosedGates.Num(); ++Index)
