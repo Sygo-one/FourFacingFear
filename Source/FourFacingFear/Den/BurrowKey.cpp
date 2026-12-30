@@ -15,7 +15,6 @@ ABurrowKey::ABurrowKey()
 	PrimaryActorTick.bCanEverTick = true;
 
 	Prompt = TEXT("Take the key");
-	bGrab = true;
 
 	KeyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("KeyMesh"));
 	KeyMesh->SetupAttachment(Box);

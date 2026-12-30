@@ -7,7 +7,6 @@
 #include "DrinkingDuel.generated.h"
 
 class ABoar;
-struct FMinimalViewInfo;
 
 UENUM()
 enum class EDrinkingState : uint8
@@ -22,11 +21,23 @@ enum class EDrinkingState : uint8
 	Over
 };
 
+/** What the boar does with his own mug */
+UENUM()
+enum class EBoarGaze : uint8
+{
+	/** Head back: he sees nothing */
+	Drinking,
+
+	/** Lowers his mug: either he looks, or it was nothing */
+	Suspicious,
+	Looking
+};
+
 /**
- *  Three mugs against the boar: the first one who empties them all wins. Holding the key drinks, and
- *  fills the belly at the same time. A full belly burps, which wastes a lot of time. The belly gets
- *  empty when the key is released.
- *  Each mug has its own trick: nothing, hiccups, then a limit that moves.
+ *  Three mugs against the boar, and no way to win honestly: the player pours their beer on a cactus while
+ *  he drinks, and pretends to drink when he looks. He fills the mug again when he notices.
+ *  The screen only tells what he does for the first mug. Then the player must watch him, he starts to have
+ *  doubts for nothing, and with the last mug he does not make a sound anymore.
  *  Spawned by the table of the boar, at the same place.
  */
 UCLASS(NotPlaceable)
@@ -51,26 +62,18 @@ public:
 	void SetHoldingLocally(bool bNewHolding) { bHolding = bNewHolding; }
 
 	/** Sent by the player, who plays on their own machine so that the network delay does not matter (server only) */
-	void HandleReport(const APawn* Player, float NewProgress, bool bNewDrinking, bool bBurp);
-
-	/** The room is not as stable as it was */
-	void AddSway(FMinimalViewInfo& OutView) const;
+	void HandleReport(const APawn* Player, float NewProgress, bool bNewPouring, bool bCaught);
 
 	EDrinkingState GetState() const { return State; }
+	EBoarGaze GetGaze() const { return Gaze; }
 	float GetCountdown() const { return FMath::Max(0.0f, CountdownDuration - StateAge); }
 
 	/** Mugs emptied by each one, with the current one. From 0 to 3 */
 	float GetPlayerProgress() const;
 	float GetBoarProgress() const { return ShownBoarProgress; }
 
-	/** Belly of the player of this machine, from 0 to 1, and how much it can take */
-	float GetBelly() const { return Belly; }
-	float GetBellyLimit() const;
-	bool IsBurping() const { return BurpTime > 0.0f; }
-	int32 GetMugIndex() const { return FMath::Min(NumMugs - 1, FMath::FloorToInt32(GetPlayerProgress())); }
-
-	/** What is special about the current mug. Empty after a moment */
-	FString GetHint() const;
+	/** True for a moment after the boar has noticed, for the player of this machine */
+	bool IsStunned() const { return StunTime > 0.0f; }
 
 protected:
 
@@ -78,30 +81,29 @@ protected:
 	static constexpr float OverDuration = 3.0f;
 
 	virtual void BeginPlay() override;
-	virtual void RefreshPrompts() override;
-
-	void HandleStart(AInteractiveSpot* Spot, APawn* Player);
+	virtual void HandlePlay(AInteractiveSpot* Spot, APawn* Player) override;
 
 	/** Everything below is for the server */
 	void SetState(EDrinkingState NewState);
+	void SetGaze(EBoarGaze NewGaze, float Duration);
 	void UpdateDuel(float DeltaSeconds);
 	void UpdateBoar(float DeltaSeconds);
 	void Finish(bool bPlayerWins);
 	void LeaveTable();
 
-	UFUNCTION(NetMulticast, Reliable)
-	void MulticastBurp();
-
 	UFUNCTION()
 	void OnRep_State();
 
+	UFUNCTION()
+	void OnRep_Gaze();
+
 	bool IsLocalDuel() const;
 
-	/** The player of this machine drinks */
-	void UpdateDrinking(float DeltaSeconds);
-	void Report(bool bBurp);
+	/** The player of this machine pours */
+	void UpdatePouring(float DeltaSeconds);
+	void Report(bool bCaught);
 
-	/** Places the mugs, the arm of the player and the boar, on every machine */
+	/** Places the mugs, the arm of the player, the boar and the cactus, on every machine */
 	void UpdatePose(float DeltaSeconds);
 	void UpdateSounds(float DeltaSeconds);
 
@@ -129,8 +131,19 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> PlayerSleeve;
 
+	/** Gets bigger with each mug */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> Cactus;
+
+	/** Beer between the mug and the cactus */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> Stream;
+
 	UPROPERTY(ReplicatedUsing=OnRep_State)
 	EDrinkingState State = EDrinkingState::Idle;
+
+	UPROPERTY(ReplicatedUsing=OnRep_Gaze)
+	EBoarGaze Gaze = EBoarGaze::Looking;
 
 	UPROPERTY(Replicated)
 	TObjectPtr<AFourFacingFearCharacter> Drinker;
@@ -139,49 +152,41 @@ protected:
 	float PlayerProgress = 0.0f;
 
 	UPROPERTY(Replicated)
-	bool bPlayerDrinking = false;
+	bool bPlayerPouring = false;
 
 	UPROPERTY(Replicated)
 	float BoarProgress = 0.0f;
 
-	UPROPERTY(Replicated)
-	bool bBoarDrinking = false;
-
 private:
-
-	UPROPERTY(Transient)
-	TObjectPtr<AInteractiveSpot> StartSpot;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ABoar> Boar;
 
 	/** Server only */
-	float BoarSpeed = 0.3f;
-	float TimeToBoarChange = 0.0f;
+	float TimeToNextGaze = 0.0f;
+	bool bFalseAlarm = false;
 
 	/** Player of this machine */
 	bool bHolding = false;
-	bool bDrinking = false;
+	bool bPouring = false;
 	float LocalProgress = 0.0f;
-	float Belly = 0.0f;
-	float BurpTime = 0.0f;
+	float StunTime = 0.0f;
 	float ChangeTime = 0.0f;
-	float TimeToHiccup = 0.0f;
-	float HiccupAge = 100.0f;
-	float LimitTime = 0.0f;
-	float HintAge = 100.0f;
 	float TimeToReport = 0.0f;
 	bool bHidesOwnArms = false;
 
 	/** On every machine */
 	float StateAge = 0.0f;
+	float GazeAge = 0.0f;
 	int32 LastTick = 0;
 	float ShownBoarProgress = 0.0f;
 	float ShownPlayerProgress = 0.0f;
-	float PlayerRaise = 0.0f;
+	float PourWeight = 0.0f;
+	float PretendWeight = 0.0f;
 	float BoarRaise = 0.0f;
-	float PlayerGulpTime = 0.0f;
-	float BoarGulpTime = 0.0f;
+	float CactusSize = 1.0f;
+	float PourSoundTime = 0.0f;
+	float GulpSoundTime = 0.0f;
 	int32 ShownPlayerMugs = 0;
 	int32 ShownBoarMugs = 0;
 };

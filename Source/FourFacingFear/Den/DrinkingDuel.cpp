@@ -3,10 +3,10 @@
 #include "DrinkingDuel.h"
 #include "ArmWrestling.h"
 #include "Boar.h"
-#include "Camera/CameraTypes.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "FourFacingFearCharacter.h"
 #include "FourFacingFearPlayerController.h"
@@ -15,6 +15,7 @@
 #include "Horror/HouseAmbience.h"
 #include "Interaction/InteractiveSpot.h"
 #include "Net/UnrealNetwork.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace FourFacingFearDrinking
 {
@@ -23,35 +24,45 @@ namespace FourFacingFearDrinking
 	const FVector TrayLocation(2.0, -112.0, 95.0);
 	const FVector Seat(-85.0, 3.0, 98.0);
 
-	/** Middle of the hand of the player, with the mug down then up, and where the forearm goes */
+	const FVector PotLocation(-14.0, 56.0, 85.0);
+	constexpr double PotHeight = 15.0;
+	constexpr double CactusHeight = 27.0;
+
+	/** Middle of the hand of the player: mug down, pretending to drink, then above the cactus */
 	const FVector LowHand(-24.0, 33.0, 97.0);
 	const FVector HighHand(-58.0, 20.0, 151.0);
+	const FVector PourHand(-26.0, 67.0, 150.0);
+
+	/** From the hand to the middle of the mug, and where the forearm goes, for the same poses */
+	const FVector LowHandle(0.0, -11.0, 0.0);
+	const FVector HighHandle(0.0, -17.0, 0.0);
+	const FVector PourHandle(0.0, -11.0, 0.0);
 	const FVector LowForearm(-0.95, 0.2, 0.05);
 	const FVector HighForearm(0.05, 0.65, -0.75);
+	const FVector PourForearm(-0.9, 0.05, -0.42);
 	constexpr double ForearmLength = 44.0;
 	const FVector PlayerShoulder(-90.0, 36.0, 120.0);
 
-	/** From the hand to the middle of a mug */
-	constexpr double LowHandle = 11.0;
-	constexpr double HighHandle = 17.0;
+	/** Difficulty, the same for every bet, in seconds. The boar only drinks while he does not look */
+	constexpr float PourDuration = 2.6f;
+	constexpr float BoarMugDuration = 16.0f / 3.0f;
+	constexpr float ChangeDuration = 0.6f;
+	constexpr float StunDuration = 1.6f;
 
-	/** Difficulty, the same for every bet. Times are in seconds, speeds in mugs or bellies per second */
-	constexpr float DrinkSpeed = 0.2f;
+	/** Time to react, for each mug of the player */
+	constexpr float SuspiciousDurations[] = { 0.45f, 0.35f, 0.25f };
 
-	/** The fuller the belly, the faster: staying close to the limit is worth the risk */
-	constexpr float BellyBonus = 0.2f;
-	constexpr float FillSpeed = 0.75f;
-	constexpr float RestSpeed = 0.95f;
-	constexpr float BurpDuration = 1.3f;
-	constexpr float BellyAfterBurp = 0.35f;
-	constexpr float ChangeDuration = 0.7f;
-	constexpr float HiccupStrength = 0.16f;
-	const FVector2D BoarSpeeds(0.27, 0.33);
+	/** He lowers his mug for nothing, or comes back almost at once */
+	constexpr float FalseAlarmChances[] = { 0.0f, 0.35f, 0.4f };
+	constexpr float QuickReturnChances[] = { 0.0f, 0.2f, 0.35f };
+
+	/** Not noticed right away */
+	constexpr float Grace = 0.08f;
 
 	constexpr float ReportInterval = 0.1f;
 
 	/** Fastest progress that the server accepts */
-	constexpr float MaxReport = 0.25f;
+	constexpr float MaxReport = 0.3f;
 }
 
 ADrinkingDuel::ADrinkingDuel()
@@ -69,6 +80,18 @@ ADrinkingDuel::ADrinkingDuel()
 		Beer->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
 	}
 
+	UStaticMeshComponent* Pot = AddMesh(TEXT("Pot"), TEXT("CactusPot"));
+	Pot->SetRelativeLocation(FourFacingFearDrinking::PotLocation);
+	Cactus = AddMesh(TEXT("Cactus"), TEXT("Cactus"));
+	Cactus->SetRelativeLocation(FourFacingFearDrinking::PotLocation + FVector(0.0, 0.0, FourFacingFearDrinking::PotHeight));
+	Cactus->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Stream = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Stream"));
+	Stream->SetupAttachment(DenRoot);
+	Stream->SetStaticMesh(CylinderMesh.Object);
+	Stream->SetCastShadow(false);
+
 	PlayerMug = AddMesh(TEXT("PlayerMug"), TEXT("BeerMug"));
 	PlayerBeer = AddMesh(TEXT("PlayerBeer"), TEXT("Beer"), PlayerMug);
 	BoarMug = AddMesh(TEXT("BoarMug"), TEXT("BeerMug"));
@@ -76,7 +99,7 @@ ADrinkingDuel::ADrinkingDuel()
 	PlayerGrip = AddMesh(TEXT("PlayerGrip"), TEXT("PlayerGrip"));
 	PlayerSleeve = AddMesh(TEXT("PlayerSleeve"), TEXT("PlayerSleeve"));
 
-	for (UStaticMeshComponent* Part : { PlayerMug.Get(), PlayerBeer.Get(), BoarMug.Get(), BoarBeer.Get(), PlayerGrip.Get(), PlayerSleeve.Get() })
+	for (UStaticMeshComponent* Part : { PlayerMug.Get(), PlayerBeer.Get(), BoarMug.Get(), BoarBeer.Get(), PlayerGrip.Get(), PlayerSleeve.Get(), Stream.Get() })
 	{
 		Part->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
 		Part->SetVisibility(false);
@@ -92,20 +115,21 @@ void ADrinkingDuel::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(ADrinkingDuel, State);
 	DOREPLIFETIME(ADrinkingDuel, Drinker);
 	DOREPLIFETIME(ADrinkingDuel, PlayerProgress);
-	DOREPLIFETIME(ADrinkingDuel, bPlayerDrinking);
+	DOREPLIFETIME(ADrinkingDuel, bPlayerPouring);
 	DOREPLIFETIME(ADrinkingDuel, BoarProgress);
-	DOREPLIFETIME(ADrinkingDuel, bBoarDrinking);
+	DOREPLIFETIME(ADrinkingDuel, Gaze);
 }
 
 void ADrinkingDuel::BeginPlay()
 {
 	Super::BeginPlay();
 
+	Stream->SetMaterial(0, LoadMaterial(TEXT("Mustard")));
+
 	if (HasAuthority())
 	{
-		SpawnBetSpot(TEXT("Beer duel bet"));
-		StartSpot = AInteractiveSpot::SpawnOn(this, FourFacingFearDrinking::TrayLocation, FVector(54.0, 62.0, 24.0), FString());
-		StartSpot->OnUsed.AddUObject(this, &ADrinkingDuel::HandleStart);
+		// The whole frame painted on the table, with the tray and the circle
+		SpawnBetSpot(TEXT("BEER DUEL"), FVector(-5.0, -100.0, 96.0), FVector(80.0, 90.0, 24.0));
 		RefreshPrompts();
 	}
 }
@@ -116,21 +140,7 @@ ADrinkingDuel* ADrinkingDuel::GetDuelOf(const APawn* Pawn)
 	return Duel && Duel->IsPlaying() && Duel->Drinker.Get() == Pawn ? Duel : nullptr;
 }
 
-void ADrinkingDuel::RefreshPrompts()
-{
-	Super::RefreshPrompts();
-
-	if (IsPlaying())
-	{
-		StartSpot->SetPrompt(FString());
-	}
-	else
-	{
-		StartSpot->SetPrompt(Bet > 0 ? FString::Printf(TEXT("Drink against the boar for %d"), Bet) : FString(TEXT("!Bet in the yellow circle first")));
-	}
-}
-
-void ADrinkingDuel::HandleStart(AInteractiveSpot* Spot, APawn* Player)
+void ADrinkingDuel::HandlePlay(AInteractiveSpot* Spot, APawn* Player)
 {
 	AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(Player);
 	AFourFacingFearPlayerController* PlayerController = Character ? Character->GetController<AFourFacingFearPlayerController>() : nullptr;
@@ -146,26 +156,25 @@ void ADrinkingDuel::HandleStart(AInteractiveSpot* Spot, APawn* Player)
 		return;
 	}
 
+	RememberBet();
 	Drinker = Character;
 	PlayerProgress = 0.0f;
 	BoarProgress = 0.0f;
-	bPlayerDrinking = false;
-	bBoarDrinking = false;
-	TimeToBoarChange = 0.3f;
-	BoarSpeed = FMath::FRandRange(FourFacingFearDrinking::BoarSpeeds.X, FourFacingFearDrinking::BoarSpeeds.Y);
+	bPlayerPouring = false;
+	SetGaze(EBoarGaze::Looking, 0.8f);
 
-	// In front of the boar
+	// In front of the boar, with the cactus in view
 	const FRotator Rotation(0.0, GetActorRotation().Yaw, 0.0);
 	Character->GetCharacterMovement()->StopMovementImmediately();
 	Character->TeleportTo(GetActorTransform().TransformPosition(FourFacingFearDrinking::Seat), Rotation, false, true);
-	PlayerController->ClientSetRotation(FRotator(-6.0, Rotation.Yaw, 0.0));
+	PlayerController->ClientSetRotation(FRotator(-5.0, Rotation.Yaw + 12.0, 0.0));
 	PlayerController->ClientIgnoreMoveInput(true);
 
 	SetState(EDrinkingState::Countdown);
 
 	if (ABoar* Host = Find<ABoar>(GetWorld()))
 	{
-		const TCHAR* const Lines[] = { TEXT("Three mugs. No bathroom."), TEXT("I was raised on this. Literally."), TEXT("Pinky up, please. We are not animals.") };
+		const TCHAR* const Lines[] = { TEXT("Three mugs. And do not touch my cactus."), TEXT("Drink! I will know if you cheat."), TEXT("Say hello to Kevin. He does not drink.") };
 		Host->React(EBoarEmote::Laugh, Lines[FMath::RandHelper(3)]);
 	}
 }
@@ -182,24 +191,37 @@ void ADrinkingDuel::OnRep_State()
 {
 	StateAge = 0.0f;
 	LastTick = 0;
-	bDrinking = false;
+	bPouring = false;
 
 	if (State == EDrinkingState::Countdown)
 	{
 		LocalProgress = 0.0f;
-		Belly = 0.0f;
-		BurpTime = 0.0f;
+		StunTime = 0.0f;
 		ChangeTime = 0.0f;
-		TimeToHiccup = 2.0f;
-		HiccupAge = 100.0f;
-		LimitTime = FMath::FRandRange(0.0f, 6.0f);
-		HintAge = 100.0f;
 		ShownBoarProgress = 0.0f;
 		ShownPlayerProgress = 0.0f;
 		ShownPlayerMugs = 0;
 		ShownBoarMugs = 0;
 		bHolding = false;
 		AHouseAmbience::PlayWorldSound(this, TEXT("S_Clink"), GetActorTransform().TransformPosition(FourFacingFearDrinking::TrayLocation));
+	}
+}
+
+void ADrinkingDuel::SetGaze(EBoarGaze NewGaze, float Duration)
+{
+	Gaze = NewGaze;
+	TimeToNextGaze = Duration;
+	OnRep_Gaze();
+	ForceNetUpdate();
+}
+
+void ADrinkingDuel::OnRep_Gaze()
+{
+	GazeAge = 0.0f;
+	// Not a sound with the last mug
+	if (Gaze == EBoarGaze::Suspicious && Boar && GetPlayerProgress() < NumMugs - 1)
+	{
+		Boar->PlayVoice(TEXT("S_Hmm"), 0.9f);
 	}
 }
 
@@ -213,55 +235,44 @@ float ADrinkingDuel::GetPlayerProgress() const
 	return IsLocalDuel() ? LocalProgress : ShownPlayerProgress;
 }
 
-float ADrinkingDuel::GetBellyLimit() const
-{
-	return GetMugIndex() == 2 ? 0.76f + 0.2f * FMath::Sin(LimitTime * 1.7f) : 1.0f;
-}
-
-FString ADrinkingDuel::GetHint() const
-{
-	if (HintAge > 2.2f)
-	{
-		return FString();
-	}
-	return GetMugIndex() == 1 ? TEXT("STRONG BEER: HICCUPS!") : TEXT("BOAR BEER: THE RED ZONE MOVES!");
-}
-
-void ADrinkingDuel::Report(bool bBurp)
+void ADrinkingDuel::Report(bool bCaught)
 {
 	TimeToReport = FourFacingFearDrinking::ReportInterval;
 	if (AFourFacingFearPlayerController* PlayerController = Drinker ? Drinker->GetController<AFourFacingFearPlayerController>() : nullptr)
 	{
-		PlayerController->ServerReportDrinking(LocalProgress, bDrinking, bBurp);
+		PlayerController->ServerReportDrinking(LocalProgress, bPouring, bCaught);
 	}
 }
 
-void ADrinkingDuel::HandleReport(const APawn* Player, float NewProgress, bool bNewDrinking, bool bBurp)
+void ADrinkingDuel::HandleReport(const APawn* Player, float NewProgress, bool bNewPouring, bool bCaught)
 {
 	if (State != EDrinkingState::Drink || Player != Drinker.Get() || !FMath::IsFinite(NewProgress))
 	{
 		return;
 	}
 
-	PlayerProgress = FMath::Clamp(NewProgress, PlayerProgress, FMath::Min(static_cast<float>(NumMugs), PlayerProgress + FourFacingFearDrinking::MaxReport));
-	bPlayerDrinking = bNewDrinking;
-	if (bBurp)
+	bPlayerPouring = bNewPouring;
+	if (bCaught)
 	{
-		MulticastBurp();
+		// The mug is full again
+		PlayerProgress = FMath::FloorToFloat(PlayerProgress);
+		SetGaze(EBoarGaze::Looking, FourFacingFearDrinking::StunDuration + 0.2f);
+		if (ABoar* Host = Find<ABoar>(GetWorld()))
+		{
+			const TCHAR* const Lines[] = { TEXT("MY CACTUS! Full mug. Again."), TEXT("I SAW THAT!"), TEXT("Kevin is on a diet! DRINK!"), TEXT("Do I look blind to you?!") };
+			Host->React(EBoarEmote::Angry, Lines[FMath::RandHelper(4)]);
+		}
+		return;
 	}
+
+	PlayerProgress = FMath::Clamp(NewProgress, PlayerProgress, FMath::Min(static_cast<float>(NumMugs), PlayerProgress + FourFacingFearDrinking::MaxReport));
 	if (PlayerProgress >= NumMugs - 0.001f)
 	{
 		Finish(true);
 	}
 }
 
-void ADrinkingDuel::MulticastBurp_Implementation()
-{
-	const FVector Location = GetActorTransform().TransformPosition(FourFacingFearDrinking::HighHand);
-	AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(TEXT("S_Burp")), Location, 1.0f, FMath::FRandRange(0.95f, 1.25f));
-}
-
-void ADrinkingDuel::UpdateDrinking(float DeltaSeconds)
+void ADrinkingDuel::UpdatePouring(float DeltaSeconds)
 {
 	using namespace FourFacingFearDrinking;
 
@@ -269,125 +280,116 @@ void ADrinkingDuel::UpdateDrinking(float DeltaSeconds)
 	{
 		return;
 	}
+
+	const bool bWasPouring = bPouring;
+	const float OldProgress = LocalProgress;
+	bool bCaught = false;
+	bPouring = false;
+
 	if (LocalProgress >= NumMugs)
 	{
 		// Until the server agrees
-		bDrinking = false;
-		TimeToReport -= DeltaSeconds;
-		if (TimeToReport <= 0.0f)
-		{
-			Report(false);
-		}
-		return;
 	}
-
-	const bool bWasDrinking = bDrinking;
-	const int32 Mug = GetMugIndex();
-	bool bBurp = false;
-	LimitTime += DeltaSeconds;
-	HiccupAge += DeltaSeconds;
-	HintAge += DeltaSeconds;
-
-	if (BurpTime > 0.0f)
+	else if (StunTime > 0.0f)
 	{
-		BurpTime -= DeltaSeconds;
-		bDrinking = false;
+		StunTime -= DeltaSeconds;
 	}
 	else if (ChangeTime > 0.0f)
 	{
 		// Takes the next mug
 		ChangeTime -= DeltaSeconds;
-		bDrinking = false;
-		Belly = FMath::Max(0.0f, Belly - RestSpeed * DeltaSeconds);
 	}
-	else
+	else if (bHolding && Gaze == EBoarGaze::Looking)
 	{
-		bDrinking = bHolding;
-		if (bDrinking)
+		bCaught = GazeAge >= Grace;
+		if (bCaught)
 		{
-			LocalProgress = FMath::Min(static_cast<float>(NumMugs), LocalProgress + (DrinkSpeed + BellyBonus * Belly) * DeltaSeconds);
-			Belly += FillSpeed * DeltaSeconds;
+			// The key must be pressed again
+			bHolding = false;
+			StunTime = StunDuration;
+			LocalProgress = FMath::FloorToFloat(LocalProgress);
 		}
-		else
+	}
+	else if (bHolding)
+	{
+		// Never more than one mug at once
+		bPouring = true;
+		const float MugEnd = FMath::FloorToFloat(LocalProgress) + 1.0f;
+		LocalProgress += DeltaSeconds / PourDuration;
+		if (LocalProgress >= MugEnd - 0.001f)
 		{
-			Belly = FMath::Max(0.0f, Belly - RestSpeed * DeltaSeconds);
-		}
-
-		if (Mug == 1)
-		{
-			TimeToHiccup -= DeltaSeconds;
-			if (TimeToHiccup <= 0.0f)
-			{
-				TimeToHiccup = FMath::FRandRange(1.6f, 2.8f);
-				HiccupAge = 0.0f;
-				Belly += HiccupStrength;
-				AHouseAmbience::PlayWorldSound(this, TEXT("S_Hiccup"), Drinker->GetPawnViewLocation(), 0.8f);
-			}
-		}
-
-		if (Belly >= GetBellyLimit())
-		{
-			bBurp = true;
-			bDrinking = false;
-			BurpTime = BurpDuration;
-			Belly = BellyAfterBurp;
-		}
-
-		if (FMath::FloorToInt32(LocalProgress) > Mug && LocalProgress < NumMugs)
-		{
-			bDrinking = false;
+			LocalProgress = MugEnd;
 			ChangeTime = ChangeDuration;
-			HintAge = 0.0f;
 		}
 	}
 
 	TimeToReport -= DeltaSeconds;
-	if (bBurp || TimeToReport <= 0.0f || bDrinking != bWasDrinking || LocalProgress >= NumMugs)
+	const bool bFinishes = LocalProgress >= NumMugs && OldProgress < NumMugs;
+	if (bCaught || bFinishes || TimeToReport <= 0.0f || bPouring != bWasPouring)
 	{
-		Report(bBurp);
+		Report(bCaught);
 	}
 }
 
 void ADrinkingDuel::UpdateBoar(float DeltaSeconds)
 {
-	TimeToBoarChange -= DeltaSeconds;
-	if (bBoarDrinking)
+	using namespace FourFacingFearDrinking;
+
+	if (Gaze != EBoarGaze::Looking)
 	{
-		const int32 Mug = FMath::FloorToInt32(BoarProgress);
-		BoarProgress += BoarSpeed * DeltaSeconds;
+		BoarProgress += DeltaSeconds / BoarMugDuration;
 		if (BoarProgress >= NumMugs)
 		{
 			BoarProgress = NumMugs;
 			Finish(false);
 			return;
 		}
-		if (FMath::FloorToInt32(BoarProgress) > Mug)
-		{
-			bBoarDrinking = false;
-			TimeToBoarChange = FourFacingFearDrinking::ChangeDuration + 0.4f;
-		}
 	}
 
-	// Breathes from time to time
-	if (TimeToBoarChange <= 0.0f)
+	TimeToNextGaze -= DeltaSeconds;
+	if (TimeToNextGaze > 0.0f)
 	{
-		bBoarDrinking = !bBoarDrinking;
-		TimeToBoarChange = bBoarDrinking ? FMath::FRandRange(1.0f, 2.2f) : FMath::FRandRange(0.5f, 1.1f);
+		return;
+	}
+
+	// Each mug of the player makes him harder to trick
+	const int32 Mug = FMath::Clamp(FMath::FloorToInt32(PlayerProgress), 0, NumMugs - 1);
+	switch (Gaze)
+	{
+	case EBoarGaze::Looking:
+	{
+		const bool bQuick = FMath::FRand() < QuickReturnChances[Mug];
+		SetGaze(EBoarGaze::Drinking, bQuick ? FMath::FRandRange(0.5f, 0.9f) : FMath::FRandRange(1.0f, 2.6f));
+		break;
+	}
+	case EBoarGaze::Drinking:
+		bFalseAlarm = FMath::FRand() < FalseAlarmChances[Mug];
+		SetGaze(EBoarGaze::Suspicious, SuspiciousDurations[Mug]);
+		break;
+	default:
+		if (bFalseAlarm)
+		{
+			SetGaze(EBoarGaze::Drinking, FMath::FRandRange(0.6f, 1.6f));
+		}
+		else
+		{
+			SetGaze(EBoarGaze::Looking, FMath::FRandRange(0.9f, 1.7f));
+		}
+		break;
 	}
 }
 
 void ADrinkingDuel::Finish(bool bPlayerWins)
 {
-	bPlayerDrinking = false;
-	bBoarDrinking = false;
+	bPlayerPouring = false;
 
 	if (bPlayerWins)
 	{
-		TellResult(FString::Printf(TEXT("BOTTOMS UP! YOU WIN %d COINS!"), Bet), true);
+		TellResult(FString::Printf(TEXT("THE CACTUS IS DRUNK! YOU WIN %d {coin}!"), Bet), true);
 	}
 	else
 	{
-		TellResult(FString::Printf(TEXT("THE BOAR WAS THIRSTIER. YOU LOSE %d COINS."), Bet), false);
+		TellResult(FString::Printf(TEXT("THE BOAR FINISHED FIRST. YOU LOSE %d {coin}."), Bet), false);
 	}
 	AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Drinker);
 	if (PlayerInfo && bPlayerWins)
@@ -397,7 +399,7 @@ void ADrinkingDuel::Finish(bool bPlayerWins)
 
 	if (ABoar* Host = Find<ABoar>(GetWorld()))
 	{
-		const TCHAR* const WinLines[] = { TEXT("Mine was full of foam! FOAM!"), TEXT("Where do you even put it?!"), TEXT("I am driving tonight, that is why.") };
+		const TCHAR* const WinLines[] = { TEXT("Where do you even put it?!"), TEXT("Impossible! And why does Kevin smell like beer?"), TEXT("Respect. Disgusting, but respect.") };
 		const TCHAR* const LoseLines[] = { TEXT("Burp. Sorry. Not sorry."), TEXT("Next time I bring you a baby bottle."), TEXT("And that was my breakfast.") };
 		Host->React(bPlayerWins ? EBoarEmote::Angry : EBoarEmote::Laugh, bPlayerWins ? WinLines[FMath::RandHelper(3)] : LoseLines[FMath::RandHelper(3)]);
 	}
@@ -414,8 +416,7 @@ void ADrinkingDuel::LeaveTable()
 	}
 
 	Drinker = nullptr;
-	bPlayerDrinking = false;
-	bBoarDrinking = false;
+	bPlayerPouring = false;
 	SetState(EDrinkingState::Idle);
 }
 
@@ -461,6 +462,7 @@ void ADrinkingDuel::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	StateAge += DeltaSeconds;
+	GazeAge += DeltaSeconds;
 	if (HasAuthority())
 	{
 		UpdateDuel(DeltaSeconds);
@@ -476,7 +478,7 @@ void ADrinkingDuel::Tick(float DeltaSeconds)
 		LastTick = SecondsLeft;
 	}
 
-	UpdateDrinking(DeltaSeconds);
+	UpdatePouring(DeltaSeconds);
 
 	// Between two updates of the network
 	ShownBoarProgress = FMath::FInterpTo(ShownBoarProgress, BoarProgress, DeltaSeconds, 12.0f);
@@ -494,37 +496,35 @@ void ADrinkingDuel::UpdateSounds(float DeltaSeconds)
 	}
 
 	const FTransform& Table = GetActorTransform();
-	const bool bPlayerGulps = IsLocalDuel() ? bDrinking : bPlayerDrinking;
-	PlayerGulpTime = bPlayerGulps ? PlayerGulpTime - DeltaSeconds : 0.12f;
-	if (PlayerGulpTime <= 0.0f)
+	const FVector CactusLocation = Table.TransformPosition(FourFacingFearDrinking::PotLocation);
+	const bool bPours = IsLocalDuel() ? bPouring : bPlayerPouring;
+	PourSoundTime = bPours ? PourSoundTime - DeltaSeconds : 0.05f;
+	if (PourSoundTime <= 0.0f)
 	{
-		PlayerGulpTime = 0.36f;
-		AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(TEXT("S_Gulp")), Table.TransformPosition(FourFacingFearDrinking::HighHand), 0.7f, FMath::FRandRange(0.95f, 1.15f));
+		PourSoundTime = 0.42f;
+		AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(TEXT("S_Pour")), CactusLocation, 0.7f, FMath::FRandRange(0.92f, 1.1f));
 	}
 
-	BoarGulpTime = bBoarDrinking ? BoarGulpTime - DeltaSeconds : 0.12f;
-	if (BoarGulpTime <= 0.0f && Boar)
+	const bool bBoarGulps = State == EDrinkingState::Drink && Gaze == EBoarGaze::Drinking;
+	GulpSoundTime = bBoarGulps ? GulpSoundTime - DeltaSeconds : 0.2f;
+	if (GulpSoundTime <= 0.0f && Boar)
 	{
-		BoarGulpTime = 0.5f;
+		GulpSoundTime = 0.5f;
 		Boar->PlayVoice(TEXT("S_Gulp"), 0.8f);
 	}
 
-	// An empty mug flies over the shoulder. The boar burps every time
+	// The cactus does not hold its drink
 	const int32 PlayerMugs = FMath::FloorToInt32(IsLocalDuel() ? LocalProgress : PlayerProgress);
 	if (PlayerMugs > ShownPlayerMugs)
 	{
-		AHouseAmbience::PlayWorldSound(this, TEXT("S_Plate"), Table.TransformPosition(FVector(-200.0, 40.0, 20.0)), 0.7f);
+		AHouseAmbience::PlayWorldSound(this, PlayerMugs >= NumMugs ? TEXT("S_Burp") : TEXT("S_Hiccup"), CactusLocation);
 	}
 	ShownPlayerMugs = PlayerMugs;
 
 	const int32 BoarMugs = FMath::FloorToInt32(BoarProgress);
-	if (BoarMugs > ShownBoarMugs)
+	if (BoarMugs > ShownBoarMugs && Boar)
 	{
-		AHouseAmbience::PlayWorldSound(this, TEXT("S_Plate"), Table.TransformPosition(FVector(190.0, -40.0, 20.0)), 0.7f);
-		if (Boar)
-		{
-			Boar->PlayVoice(TEXT("S_Burp"));
-		}
+		Boar->PlayVoice(TEXT("S_Burp"));
 	}
 	ShownBoarMugs = BoarMugs;
 }
@@ -546,16 +546,26 @@ void ADrinkingDuel::UpdatePose(float DeltaSeconds)
 
 	const bool bPlaying = IsPlaying();
 	const bool bLocal = IsLocalDuel();
+	const bool bFighting = State == EDrinkingState::Drink;
 	const float Time = GetWorld()->GetTimeSeconds();
 
-	// Up while drinking, down to breathe
-	const bool bPlayerUp = State == EDrinkingState::Drink && (bLocal ? bDrinking : bPlayerDrinking);
-	const bool bBoarUp = State == EDrinkingState::Drink && bBoarDrinking;
-	PlayerRaise = FMath::FInterpTo(PlayerRaise, bPlayerUp ? 1.0f : 0.0f, DeltaSeconds, bLocal ? 14.0f : 9.0f);
-	BoarRaise = FMath::FInterpTo(BoarRaise, bBoarUp ? 1.0f : 0.0f, DeltaSeconds, 8.0f);
+	// Pretends to drink as soon as the boar looks, but not when he has just been caught
+	const bool bPours = bFighting && (bLocal ? bPouring : bPlayerPouring);
+	const bool bPretends = bFighting && !bPours && Gaze != EBoarGaze::Drinking && StunTime <= 0.0f;
+	PourWeight = FMath::FInterpTo(PourWeight, bPours ? 1.0f : 0.0f, DeltaSeconds, 16.0f);
+	PretendWeight = FMath::FInterpTo(PretendWeight, bPretends ? 1.0f : 0.0f, DeltaSeconds, 12.0f);
+
+	// The boar can be read from the height of his mug
+	float RaiseTarget = 0.0f;
+	if (bFighting && Gaze != EBoarGaze::Looking)
+	{
+		RaiseTarget = Gaze == EBoarGaze::Drinking ? 1.0f : 0.5f;
+	}
+	BoarRaise = FMath::FInterpTo(BoarRaise, RaiseTarget, DeltaSeconds, 11.0f);
 
 	const float Progress = GetPlayerProgress();
-	const float PlayerLevel = Progress >= NumMugs ? 0.0f : 1.0f - FMath::Frac(Progress);
+	const bool bChanging = bLocal && ChangeTime > 0.0f;
+	const float PlayerLevel = Progress >= NumMugs || bChanging ? 0.0f : 1.0f - FMath::Frac(Progress);
 	const float BoarLevel = ShownBoarProgress >= NumMugs - 0.01f ? 0.0f : 1.0f - FMath::Frac(ShownBoarProgress);
 
 	// The mugs in the hands come from the tray
@@ -567,12 +577,19 @@ void ADrinkingDuel::UpdatePose(float DeltaSeconds)
 	}
 
 	// Player: the lower the beer, the higher the bottom of the mug
-	const double Raise = PlayerRaise;
-	const FVector Shiver = BurpTime > 0.0f ? FVector(0.0, 0.0, 1.5 * FMath::Sin(Time * 55.0f)) : FVector::ZeroVector;
-	const FVector Hand = FMath::Lerp(LowHand, HighHand, Raise) + Shiver;
-	const FVector Forearm = FMath::Lerp(LowForearm, HighForearm, Raise).GetSafeNormal();
-	const FVector Elbow = Hand + Forearm * ForearmLength;
-	PlayerMug->SetRelativeLocationAndRotation(Hand - FVector(0.0, FMath::Lerp(LowHandle, HighHandle, Raise), 0.0), FRotator(-FMath::Lerp(35.0, 75.0, 1.0 - PlayerLevel) * Raise, 180.0, 0.0));
+	const double Pour = PourWeight;
+	const double Pretend = PretendWeight;
+	const auto Mix = [Pour, Pretend](const FVector& Low, const FVector& High, const FVector& Poured)
+	{
+		return FMath::Lerp(FMath::Lerp(Low, High, Pretend), Poured, Pour);
+	};
+	const FVector Shiver = StunTime > 0.0f ? FVector(0.0, 0.0, 1.5 * FMath::Sin(Time * 55.0f)) : FVector::ZeroVector;
+	const FVector Hand = Mix(LowHand, HighHand, PourHand) + Shiver;
+	const FVector Elbow = Hand + Mix(LowForearm, HighForearm, PourForearm).GetSafeNormal() * ForearmLength;
+	const FVector MugLocation = Hand + Mix(LowHandle, HighHandle, PourHandle);
+	const double PourAngle = FMath::Lerp(75.0, 115.0, 1.0 - PlayerLevel);
+	const FRotator Tilt(FMath::Lerp(-50.0 * Pretend, PourAngle, Pour), 180.0, 0.0);
+	PlayerMug->SetRelativeLocationAndRotation(MugLocation, Tilt);
 	PlayerGrip->SetRelativeLocationAndRotation(Elbow, FRotationMatrix::MakeFromZX(Hand - Elbow, FVector::ForwardVector).Rotator());
 	PlayerSleeve->SetRelativeLocationAndRotation(Elbow, FRotationMatrix::MakeFromZX(PlayerShoulder - Elbow, FVector::ForwardVector).Rotator());
 	PlayerMug->SetVisibility(bPlaying);
@@ -580,12 +597,30 @@ void ADrinkingDuel::UpdatePose(float DeltaSeconds)
 	PlayerSleeve->SetVisibility(bPlaying);
 	ShowBeer(PlayerBeer, PlayerLevel, bPlaying);
 
+	// The cactus swells and cannot stand straight anymore
+	const float Drunk = bPlaying ? Progress / NumMugs : 0.0f;
+	CactusSize = FMath::FInterpTo(CactusSize, 1.0f + 0.35f * Drunk, DeltaSeconds, 6.0f);
+	const float Gulping = bPours ? 0.05f * FMath::Sin(Time * 22.0f) : 0.0f;
+	Cactus->SetRelativeScale3D(FVector(CactusSize * (1.0f + Gulping), CactusSize * (1.0f + Gulping), CactusSize * (1.0f - Gulping)));
+	Cactus->SetRelativeRotation(FRotator(9.0f * Drunk * FMath::Sin(Time * 2.3f), 14.0f * Drunk * FMath::Sin(Time * 1.1f), 13.0f * Drunk * FMath::Sin(Time * 1.7f)));
+
+	// From the rim to the flower
+	const FVector Rim = MugLocation + Tilt.RotateVector(FVector(-5.0, 0.0, 8.0));
+	const double Top = PotLocation.Z + PotHeight + CactusHeight * CactusSize - 2.0;
+	const bool bFlows = bPlaying && PourWeight > 0.8f && PlayerLevel > 0.02f && Rim.Z > Top + 1.0;
+	Stream->SetVisibility(bFlows);
+	if (bFlows)
+	{
+		Stream->SetRelativeLocation(FVector(Rim.X, Rim.Y, (Rim.Z + Top) * 0.5));
+		Stream->SetRelativeScale3D(FVector(0.022, 0.022, (Rim.Z - Top) / 100.0));
+	}
+
 	if (Boar)
 	{
 		Boar->SetDrinking(bPlaying, BoarRaise);
 		const bool bHoldsMug = bPlaying && Boar->IsHoldingMug();
 		const FVector BoarHand = GetActorTransform().InverseTransformPosition(Boar->GetMugHand(BoarRaise));
-		BoarMug->SetRelativeLocationAndRotation(BoarHand + FVector(0.0, LowHandle, 0.0), FRotator(-FMath::Lerp(40.0f, 80.0f, 1.0f - BoarLevel) * BoarRaise, 0.0f, 0.0f));
+		BoarMug->SetRelativeLocationAndRotation(BoarHand - LowHandle, FRotator(-FMath::Lerp(40.0f, 80.0f, 1.0f - BoarLevel) * BoarRaise, 0.0f, 0.0f));
 		BoarMug->SetVisibility(bHoldsMug);
 		ShowBeer(BoarBeer, BoarLevel, bHoldsMug);
 	}
@@ -599,15 +634,4 @@ void ADrinkingDuel::UpdatePose(float DeltaSeconds)
 		bHidesOwnArms = bHide;
 		LocalCharacter->GetFirstPersonMesh()->SetVisibility(!bHide);
 	}
-}
-
-void ADrinkingDuel::AddSway(FMinimalViewInfo& OutView) const
-{
-	// A bit more after each mug, but never enough to hide the bar
-	const float Time = GetWorld()->GetTimeSeconds();
-	const float Strength = State == EDrinkingState::Countdown ? 0.0f : 1.0f + LocalProgress;
-	const float Hiccup = FMath::Max(0.0f, 1.0f - HiccupAge / 0.25f);
-	OutView.Rotation.Roll += 1.1f * Strength * FMath::Sin(Time * 1.3f);
-	OutView.Rotation.Yaw += 0.7f * Strength * FMath::Sin(Time * 0.9f + 1.0f);
-	OutView.Rotation.Pitch += 5.0f * PlayerRaise + 4.0f * Hiccup;
 }

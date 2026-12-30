@@ -8,6 +8,21 @@
 
 class APawn;
 
+/** Keys next to the interact one, for the objects with several uses */
+UENUM()
+enum class EActionKey : uint8
+{
+	/** Left click: acts, bets */
+	Primary,
+
+	/** Right click: the opposite */
+	Secondary,
+
+	/** Same thing as the last time */
+	Again,
+	Count UMETA(Hidden)
+};
+
 UINTERFACE(MinimalAPI, Blueprintable)
 class UInteractable : public UInterface
 {
@@ -31,26 +46,20 @@ public:
 	/** What the interact key does, shown to the players. Empty to show nothing */
 	virtual FString GetPrompt() const { return FString(); }
 
-	/** What the second key does, the one that bets everything. Empty if there is only one key */
-	virtual FString GetSecondPrompt() const { return FString(); }
+	/** Name shown above the keys, when they are not enough to understand */
+	virtual FString GetTitle() const { return FString(); }
 
-	/** Second key. Called on the server only, after the request has been validated */
-	virtual void InteractSecond(APawn* InstigatorPawn) {}
+	/** What another key does. Empty most of the time */
+	virtual FString GetActionPrompt(EActionKey Key) const { return FString(); }
 
-	/** What the key for the objects does: take something, or put it down. Empty if there is nothing to take */
-	virtual FString GetGrabPrompt() const { return FString(); }
+	/** Another key. Called on the server only, after the request has been validated */
+	virtual void UseAction(EActionKey Key, APawn* InstigatorPawn) {}
 
-	/** Key for the objects. Called on the server only, after the request has been validated */
-	virtual void Grab(APawn* InstigatorPawn) {}
-
-	/** What the key that takes the bets back does on something that is not a bet. Empty most of the time */
-	virtual FString GetTakeBackPrompt() const { return FString(); }
-
-	/** Same key. Called on the server only, after the request has been validated */
-	virtual void TakeBack(APawn* InstigatorPawn) {}
-
-	/** False when the key does nothing right now, so that it is not shown */
+	/** False when no key does anything right now, so that it is not shown */
 	virtual bool IsUsable() const { return !GetPrompt().IsEmpty(); }
+
+	/** False when the text of the interact key only explains why it does nothing */
+	virtual bool CanInteract() const { return IsUsable() && !GetPrompt().IsEmpty(); }
 
 	/** True to show a small dot on it when a player comes close */
 	virtual bool HasMarker() const { return true; }

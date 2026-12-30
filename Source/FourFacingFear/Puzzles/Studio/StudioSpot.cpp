@@ -55,19 +55,36 @@ void AStudioSpot::OnRep_Size()
 	Box->SetBoxExtent(Size * 0.5);
 }
 
+bool AStudioSpot::IsOnFigure() const
+{
+	const AStudioPuzzle* Studio = Cast<AStudioPuzzle>(GetOwner());
+	return Studio && Kind == EStudioSpot::Place && Studio->IsPlaceTaken(Index);
+}
+
 void AStudioSpot::Interact_Implementation(APawn* InstigatorPawn)
 {
-	if (AStudioPuzzle* Studio = Cast<AStudioPuzzle>(GetOwner()))
+	AStudioPuzzle* Studio = Cast<AStudioPuzzle>(GetOwner());
+	AFourFacingFearCharacter* Player = Cast<AFourFacingFearCharacter>(InstigatorPawn);
+	if (!Studio || !Player)
 	{
-		Studio->Use(Kind, Index, Cast<AFourFacingFearCharacter>(InstigatorPawn), false);
+		return;
+	}
+
+	// The objects first. Nothing else can be done at the same time, except on a figure
+	const FString Grab = Studio->Describe(Kind, Index, Player, true);
+	const bool bGrabs = !Grab.IsEmpty() && !Grab.StartsWith(TEXT("!"));
+	if (bGrabs || !IsOnFigure())
+	{
+		Studio->Use(Kind, Index, Player, bGrabs);
 	}
 }
 
-void AStudioSpot::Grab(APawn* InstigatorPawn)
+void AStudioSpot::UseAction(EActionKey Key, APawn* InstigatorPawn)
 {
-	if (AStudioPuzzle* Studio = Cast<AStudioPuzzle>(GetOwner()))
+	AStudioPuzzle* Studio = Cast<AStudioPuzzle>(GetOwner());
+	if (Studio && Key == EActionKey::Primary && IsOnFigure())
 	{
-		Studio->Use(Kind, Index, Cast<AFourFacingFearCharacter>(InstigatorPawn), true);
+		Studio->Use(Kind, Index, Cast<AFourFacingFearCharacter>(InstigatorPawn), false);
 	}
 }
 
@@ -81,26 +98,27 @@ FString AStudioSpot::Describe(bool bGrab) const
 
 FString AStudioSpot::GetPrompt() const
 {
-	FString Text = Describe(false);
-	if (Text.IsEmpty())
+	const FString Grab = Describe(true);
+	if (!Grab.IsEmpty() && !Grab.StartsWith(TEXT("!")))
 	{
-		// Also tells why something cannot be taken
-		Text = Describe(true);
-		return Text.StartsWith(TEXT("!")) ? Text.RightChop(1) : FString();
+		return Grab;
 	}
+
+	const FString Other = IsOnFigure() ? FString() : Describe(false);
+	const FString& Text = Other.IsEmpty() ? Grab : Other;
 	return Text.StartsWith(TEXT("!")) ? Text.RightChop(1) : Text;
 }
 
-FString AStudioSpot::GetGrabPrompt() const
+FString AStudioSpot::GetActionPrompt(EActionKey Key) const
 {
-	const FString Text = Describe(true);
-	return Text.StartsWith(TEXT("!")) ? FString() : Text;
+	return Key == EActionKey::Primary && IsOnFigure() ? Describe(false) : FString();
 }
 
 bool AStudioSpot::IsUsable() const
 {
-	const FString Text = Describe(false);
-	return (!Text.IsEmpty() && !Text.StartsWith(TEXT("!"))) || !GetGrabPrompt().IsEmpty();
+	const FString Grab = Describe(true);
+	const FString Other = Describe(false);
+	return (!Grab.IsEmpty() && !Grab.StartsWith(TEXT("!"))) || (!Other.IsEmpty() && !Other.StartsWith(TEXT("!")));
 }
 
 FVector AStudioSpot::GetMarkerOffset() const

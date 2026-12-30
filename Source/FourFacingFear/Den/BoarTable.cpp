@@ -4,20 +4,22 @@
 #include "ArmWrestling.h"
 #include "BlackjackTable.h"
 #include "Boar.h"
+#include "Burrow.h"
 #include "CaptivityComponent.h"
+#include "DenSigns.h"
 #include "DrinkingDuel.h"
 #include "Engine/World.h"
 #include "FourFacingFearCharacter.h"
 #include "FourFacingFearPlayerState.h"
 #include "Interaction/InteractiveSpot.h"
 #include "SpyScreen.h"
+#include "TimerManager.h"
 
 namespace FourFacingFearBoarTable
 {
-	/** Same place as in the mesh of the table */
-	const FVector BoxLocation(-8.0, 108.0, 92.0);
-
 	/** The rest of the den, from the table */
+	const FVector DoorstepLocation(-760.0, 0.0, 0.0);
+	const FVector DoorLocation(-744.0, 0.0, 115.0);
 	const FVector BlackjackLocation(40.0, -300.0, 0.0);
 	const FVector ScreenLocation(-530.0, 400.0, 0.0);
 	const FRotator ScreenRotation(0.0, -90.0, 0.0);
@@ -34,17 +36,33 @@ void ABoarTable::BeginPlay()
 
 	if (HasAuthority())
 	{
-		PaySpot = AInteractiveSpot::SpawnOn(this, FourFacingFearBoarTable::BoxLocation, FVector(34.0, 46.0, 24.0),
-			FString::Printf(TEXT("Pay %d and leave"), AFourFacingFearPlayerState::ReleasePrice));
+		PaySpot = AInteractiveSpot::SpawnOn(this, FourFacingFearBoarTable::DoorLocation, FVector(24.0, 140.0, 225.0), FString());
 		PaySpot->OnUsed.AddUObject(this, &ABoarTable::HandlePay);
+		RefreshPayPrompt();
+		GetWorldTimerManager().SetTimer(PayTimerHandle, this, &ABoarTable::RefreshPayPrompt, 0.5f, true);
 
 		const FTransform& Table = GetActorTransform();
 		const FRotator Rotation = GetActorRotation();
+		GetWorld()->SpawnActor<ADenSigns>(Table.TransformPosition(FourFacingFearBoarTable::DoorstepLocation), Rotation);
 		GetWorld()->SpawnActor<AArmWrestling>(GetActorLocation(), Rotation);
 		GetWorld()->SpawnActor<ADrinkingDuel>(GetActorLocation(), Rotation);
 		GetWorld()->SpawnActor<ABlackjackTable>(Table.TransformPosition(FourFacingFearBoarTable::BlackjackLocation), Rotation);
 		GetWorld()->SpawnActor<ASpyScreen>(Table.TransformPosition(FourFacingFearBoarTable::ScreenLocation), Rotation + FourFacingFearBoarTable::ScreenRotation);
 	}
+}
+
+FVector ABoarTable::GetWayOut() const
+{
+	return GetActorTransform().TransformPosition(FourFacingFearBoarTable::DoorLocation);
+}
+
+void ABoarTable::RefreshPayPrompt()
+{
+	// Free once the rescuers have opened it
+	const ABurrow* Burrow = Find<ABurrow>(GetWorld());
+	const bool bOpen = Burrow && Burrow->IsDoorOpen();
+	PaySpot->SetPrompt(bOpen ? FString() : FString::Printf(TEXT("Pay %d {coin} and leave"), AFourFacingFearPlayerState::ReleasePrice));
+	PaySpot->SetActorEnableCollision(!bOpen);
 }
 
 void ABoarTable::HandlePay(AInteractiveSpot* Spot, APawn* Player)

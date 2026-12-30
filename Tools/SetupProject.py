@@ -57,7 +57,8 @@ GLOWS = {"Glow": 8.0, "GlowScreen": 1.0, "GlowRed": 3.0, "GlowGreen": 2.0, "Glow
 
 DEN_MESHES = ["DenRoom", "Roulette", "RouletteWheel", "BoarTable", "DenSink", "Plate", "DenDoor", "Padlock", "Key",
               "Hatch", "BurrowWall", "BurrowFloor", "BurrowCeiling", "BurrowPost", "Chip10", "Chip50", "Chair",
-              "BeerMug", "Beer", "BlackjackTable", "SpyScreen", "Card"]
+              "BeerMug", "Beer", "BlackjackTable", "SpyScreen", "Card", "CactusPot", "Cactus"]
+DEN_MESHES += ["Sign" + name for name in ("ArmWrestling", "BeerDuel", "Blackjack", "Roulette", "Dishes", "Television", "WayOut")]
 
 # In the cellar: the objects of the rooms, then the building
 DEN_MESHES += ["Cellar" + name for name in (
@@ -83,7 +84,8 @@ DEN_MESHES += ["Studio" + name for name in ("Camera", "Backdrop", "Mark", "Lamp"
 NUM_BACKDROPS = 5
 
 # Drawn on the screen
-UI_TEXTURES = ("T_Key", "T_Dot", "T_Shade", "T_Ring")
+UI_TEXTURES = ("T_Key", "T_Dot", "T_Ring", "T_Coin",
+               "T_Brush", "T_MouseLeft", "T_MouseRight", "T_LeverIcon")
 
 DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_Lose", "S_RouletteSpin", "S_Key",
               "S_Scrub", "S_Plate", "S_Unlock", "S_DenMusic", "S_ArmSlam", "S_ArmBlock", "S_ArmPush",
@@ -94,7 +96,7 @@ DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_
               "S_Cuckoo", "S_BadPiano", "S_Duck", "S_SlideUp", "S_SlideDown", "S_BabyCry", "S_Burp", "S_Cluck", "S_Honk",
               "S_LaughTrack", "S_Raspberry", "S_Boing", "S_Splat", "S_Squeak", "S_Tada", "S_Hiccup", "S_Giggle", "S_Steam",
               "S_Chairs", "S_Party", "S_Pop", "S_Flash", "S_Wood", "S_Photo",
-              "S_Gulp", "S_Card", "S_DrumRoll", "S_Clink"]
+              "S_Gulp", "S_Card", "S_DrumRoll", "S_Clink", "S_Pour", "S_Hmm"]
 
 # Only one of each in the whole house: they are in Lvl_House
 SHARED_ACTORS = {"HouseAmbience", "DirectionalLight", "SkyLight", "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog"}
@@ -351,6 +353,7 @@ def create_den():
     den_materials["Backdrop"] = den_materials["Backdrop1"]
     den_materials["Photo"] = create_picture("M_Photo", unreal.load_asset("/Game/Den/T_PortraitBoar"), parameter="Photo", glow=0.15)
 
+    den_materials["DenSigns"] = create_picture("M_DenSigns", import_texture("Den", "T_DenSigns", True), True, glow=0.6)
     den_materials["Card"] = create_cards(import_texture("Den", "T_Cards", True))
 
     for name in DEN_MESHES:

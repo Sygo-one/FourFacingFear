@@ -236,6 +236,16 @@ void UCaptivityComponent::TakePlayer(AFourFacingFearCharacter* Character, const 
 	const int32 Index = GetPlayers(EPlayerPlace::Den).Num();
 	MovePlayer(Character, Den->GetArrival(Index), EPlayerPlace::Den, Message, FourFacingFearCaptivity::BadNews);
 
+	// The rules of the house, once the first message is over
+	FTimerHandle WelcomeTimerHandle;
+	GetWorld()->GetTimerManager().SetTimer(WelcomeTimerHandle, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		if (ABoar* Boar = ADenActor::Find<ABoar>(GetWorld()))
+		{
+			Boar->React(EBoarEmote::Laugh, FString::Printf(TEXT("Win %d {coin}, and the door behind you is yours. Pick a game!"), AFourFacingFearPlayerState::ReleasePrice));
+		}
+	}), 4.5f, false);
+
 	for (AFourFacingFearCharacter* Other : GetPlayers(EPlayerPlace::House))
 	{
 		if (AFourFacingFearPlayerController* PlayerController = Other->GetController<AFourFacingFearPlayerController>())

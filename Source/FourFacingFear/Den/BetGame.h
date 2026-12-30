@@ -4,10 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "DenActor.h"
+#include "Interaction/Interactable.h"
 #include "BetGame.generated.h"
 
 class AFourFacingFearCharacter;
 class AInteractiveSpot;
+class APlayerState;
 
 /**
  *  Game of the den for one player at a time: they put chips in a circle, then play for them.
@@ -35,8 +37,18 @@ protected:
 	/** Circle where the chips go. Only in a constructor */
 	void AddBetCircle(const FVector& Location);
 
-	/** Lets the players bet in the circle (server only) */
-	void SpawnBetSpot(const FString& Prompt);
+	/** Only place to look at for this game: the players bet there, then start with the interact key (server only) */
+	void SpawnBetSpot(const FString& GameName, const FVector& Location, const FVector& Size);
+	AInteractiveSpot* GetBetSpot() const { return BetSpot; }
+
+	/** Interact key: starts the game. Can be used for something else once it has started (server only) */
+	virtual void HandlePlay(AInteractiveSpot* Spot, APawn* Player) {}
+
+	/** Other keys, when nobody can bet (server only) */
+	virtual void HandleAction(AInteractiveSpot* Spot, APawn* Player, EActionKey Key);
+
+	/** The player will be able to do the same bet again. Called when a game starts (server only) */
+	void RememberBet();
 
 	/** Texts of the spots, after each change of the bet or of the state (server only) */
 	virtual void RefreshPrompts();
@@ -71,6 +83,9 @@ protected:
 
 private:
 
+	/** Puts the same bet, and starts right away */
+	void BetAgain(APawn* Player);
+
 	/** 0 takes the bet back */
 	void HandleBet(AInteractiveSpot* Spot, APawn* Player, int32 Amount);
 
@@ -78,9 +93,12 @@ private:
 	TObjectPtr<AInteractiveSpot> BetSpot;
 
 	FVector BetLocation = FVector::ZeroVector;
-	FString BetPrompt;
+	FString Name;
 	TWeakObjectPtr<AFourFacingFearCharacter> BetOwner;
 	float BetAge = 0.0f;
+
+	/** Server only */
+	TMap<TWeakObjectPtr<APlayerState>, int32> LastBets;
 
 	/** To hear the chips when there are more of them */
 	int32 ShownBet = 0;

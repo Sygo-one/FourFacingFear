@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "DenActor.h"
+#include "BetGame.h"
 #include "ArmWrestling.generated.h"
 
 class ABoar;
@@ -65,7 +65,7 @@ enum class EWrestlingAnswer : uint8
  *  Spawned by the table, at the same place.
  */
 UCLASS(NotPlaceable)
-class FOURFACINGFEAR_API AArmWrestling : public ADenActor
+class FOURFACINGFEAR_API AArmWrestling : public ABetGame
 {
 	GENERATED_BODY()
 
@@ -76,7 +76,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	virtual int32 GetChipsOf(const APawn* Player) const override;
+	virtual bool IsPlaying() const override { return State != EWrestlingState::Idle; }
 
 	/** Match that a character is playing right now, or null */
 	static AArmWrestling* GetMatchOf(const APawn* Pawn);
@@ -120,19 +120,9 @@ protected:
 	/** Presses that were meant for the previous move */
 	static constexpr float IgnoredDuration = 0.14f;
 
-	/** A forgotten bet is given back after this long, in seconds */
-	static constexpr float BetTimeout = 45.0f;
-
 	virtual void BeginPlay() override;
 
-	void HandleStart(AInteractiveSpot* Spot, APawn* Player);
-	/** 0 takes the bet back */
-	void HandleBet(AInteractiveSpot* Spot, APawn* Player, int32 Amount);
-	void RefundBet();
-
-	/** Gives the chips back if their owner has left, or does not play */
-	void UpdateBet(float DeltaSeconds);
-	void RefreshPrompts();
+	virtual void HandlePlay(AInteractiveSpot* Spot, APawn* Player) override;
 
 	/** Everything below is for the server */
 	void SetState(EWrestlingState NewState);
@@ -154,9 +144,6 @@ protected:
 
 	UFUNCTION()
 	void OnRep_State();
-
-	UFUNCTION()
-	void OnRep_Bet();
 
 	/** The boar strains from time to time. Not synchronized */
 	void UpdateEffortSounds(float DeltaSeconds);
@@ -180,9 +167,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> BoarGrip;
 
-	UPROPERTY()
-	FChipPile BetPile;
-
 	UPROPERTY(ReplicatedUsing=OnRep_State)
 	EWrestlingState State = EWrestlingState::Idle;
 
@@ -192,23 +176,12 @@ protected:
 	UPROPERTY(Replicated)
 	float Balance = 0.0f;
 
-	UPROPERTY(ReplicatedUsing=OnRep_Bet)
-	int32 Bet = 0;
-
 private:
-
-	UPROPERTY(Transient)
-	TObjectPtr<AInteractiveSpot> StartSpot;
-
-	UPROPERTY(Transient)
-	TObjectPtr<AInteractiveSpot> BetSpot;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ABoar> Boar;
 
 	/** Server only */
-	TWeakObjectPtr<AFourFacingFearCharacter> BetOwner;
-	float BetAge = 0.0f;
 	int32 LastMoveId = 0;
 	bool bMoveOpen = false;
 	float TimeToNextMove = 0.0f;

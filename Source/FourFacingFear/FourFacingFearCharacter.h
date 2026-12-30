@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+#include "Interaction/Interactable.h"
 #include "FourFacingFearCharacter.generated.h"
 
 class UInputComponent;
@@ -159,31 +160,29 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void ServerInteract(AActor* Target);
 
-	/** Bets on what the player is looking at. 0 takes the bet back */
-	void DoBet(int32 Amount);
+	/** Left click: acts. Held on a bet, keeps adding chips */
+	void DoPrimaryStart();
+	void DoPrimaryEnd() { bHoldingPrimary = false; EndHold(); }
 
-	/** Second key: bets everything, or does the other half of a gesture */
-	void DoAllIn();
-	void DoTakeBack();
+	/** Right click: leaves, or does the opposite */
+	void DoSecondary();
+	void DoAgain();
 
-	/** Leaves what the player is using. Otherwise takes an object, or puts it down */
-	void DoGrab();
+	/** Fights in the games that only need one key. False if there is none */
+	bool StartHold();
+	void EndHold();
+
+	/** Uses a key on what the player looks at. False if it does nothing there */
+	bool DoAction(EActionKey Key);
+
+	/** Adds chips while the button is held */
+	void UpdateHeldBet(float DeltaSeconds);
+
+	/** True while the menu is open */
+	bool IsInMenu() const;
 
 	UFUNCTION(Server, Reliable)
-	void ServerGrab(AActor* Target);
-
-	UFUNCTION(Server, Reliable)
-	void ServerTakeBack(AActor* Target);
-
-	UFUNCTION(Server, Reliable)
-	void ServerBet(AInteractiveSpot* Spot, int32 Amount);
-
-	UFUNCTION(Server, Reliable)
-	void ServerPressSecondKey(AInteractiveSpot* Spot);
-
-	/** Second key on anything else */
-	UFUNCTION(Server, Reliable)
-	void ServerInteractSecond(AActor* Target);
+	void ServerUseAction(AActor* Target, EActionKey Key);
 
 	/** Interact key, or the one to leave, while the player poses or takes a picture */
 	UFUNCTION(Server, Reliable)
@@ -195,6 +194,9 @@ protected:
 	/** Double or nothing against the teammate on the screen */
 	UFUNCTION(Server, Reliable)
 	void ServerGambleTeammate(AFourFacingFearCharacter* Teammate);
+
+	bool bHoldingPrimary = false;
+	float TimeToNextChip = 0.0f;
 
 	/** True while the player cannot do anything else than play or watch */
 	bool IsBusy() const;

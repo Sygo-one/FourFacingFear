@@ -11,15 +11,7 @@ class UAudioComponent;
 class UInputAction;
 class UInputMappingContext;
 
-UENUM()
-enum class EKeyLayout : uint8
-{
-	Qwerty,
-	Azerty,
-	Custom
-};
-
-/** Everything the player can do with a key that can be changed */
+/** Everything the player can do with a key that can be changed. Also the order in the settings */
 UENUM()
 enum class EGameKey : uint8
 {
@@ -28,15 +20,21 @@ enum class EGameKey : uint8
 	MoveLeft,
 	MoveRight,
 	Jump,
-	Interact,
-	Flashlight,
-	PlayerList,
-	AllIn,
-	TakeBack,
-	Radio,
 
-	/** Takes an object, or puts it down. Also leaves a screen, the camera or a hiding place */
-	Grab,
+	/** Opens, takes, puts, starts a game */
+	Interact,
+
+	/** Left click: acts, bets */
+	Primary,
+
+	/** Right click: the opposite, cancels, leaves */
+	Secondary,
+
+	/** Same bet as the last time */
+	Again,
+	Flashlight,
+	Radio,
+	PlayerList,
 	Count UMETA(Hidden)
 };
 
@@ -69,13 +67,13 @@ public:
 	/** Must be called again after each level change */
 	void ApplyMainVolume() const;
 
-	EKeyLayout GetKeyLayout() const { return KeyLayout; }
-	void SetKeyLayout(EKeyLayout NewLayout);
-
 	FKey GetKey(EGameKey GameKey) const;
 
-	/** Switches to the custom layout. If the key is already used, both actions swap their keys */
+	/** If the key is already used, both actions swap their keys */
 	void SetKey(EGameKey GameKey, const FKey& NewKey);
+
+	/** Goes back to the keys made for the keyboard of the player */
+	void ResetKeys();
 
 	static FText GetKeyLabel(EGameKey GameKey);
 
@@ -87,10 +85,10 @@ public:
 
 	UInputAction* GetFlashlightAction() const { return FlashlightAction; }
 	UInputAction* GetPlayerListAction() const { return PlayerListAction; }
-	UInputAction* GetAllInAction() const { return AllInAction; }
-	UInputAction* GetTakeBackAction() const { return TakeBackAction; }
+	UInputAction* GetPrimaryAction() const { return PrimaryAction; }
+	UInputAction* GetSecondaryAction() const { return SecondaryAction; }
+	UInputAction* GetAgainAction() const { return AgainAction; }
 	UInputAction* GetRadioAction() const { return RadioAction; }
-	UInputAction* GetGrabAction() const { return GrabAction; }
 
 	FSimpleMulticastDelegate OnKeysChanged;
 
@@ -98,12 +96,11 @@ private:
 
 	static constexpr int32 NumKeys = static_cast<int32>(EGameKey::Count);
 
-	static FKey GetPresetKey(EKeyLayout Layout, EGameKey GameKey);
+	/** Key at the same place on every keyboard: W on a QWERTY one is Z on an AZERTY one */
+	static FKey FindDefaultKey(EGameKey GameKey);
 
+	/** Only the keys changed by the player are saved */
 	void WriteKeys() const;
-
-	/** Moves the keys saved by an older version of the game */
-	void UpdateOldKeys();
 
 	void ApplyMusicVolume() const;
 
@@ -113,9 +110,10 @@ private:
 	/** Music playing right now, with its own volume */
 	TMap<TWeakObjectPtr<UAudioComponent>, float> PlayingMusic;
 
-	EKeyLayout KeyLayout = EKeyLayout::Qwerty;
+	/** One per action, for the current keyboard */
+	TArray<FKey> DefaultKeys;
 
-	/** Only used by the custom layout */
+	/** Invalid when the player keeps the default one */
 	TArray<FKey> CustomKeys;
 
 	UPROPERTY(Transient)
@@ -125,14 +123,14 @@ private:
 	TObjectPtr<UInputAction> PlayerListAction;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> AllInAction;
+	TObjectPtr<UInputAction> PrimaryAction;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> TakeBackAction;
+	TObjectPtr<UInputAction> SecondaryAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> AgainAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> RadioAction;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> GrabAction;
 };

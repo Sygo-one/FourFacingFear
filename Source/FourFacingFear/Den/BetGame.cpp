@@ -21,17 +21,61 @@ void ABetGame::AddBetCircle(const FVector& Location)
 	BetPile = AddChipPile(TEXT("BetPile"), Location);
 }
 
-void ABetGame::SpawnBetSpot(const FString& Prompt)
+void ABetGame::SpawnBetSpot(const FString& GameName, const FVector& Location, const FVector& Size)
 {
-	BetPrompt = Prompt;
-	BetSpot = AInteractiveSpot::SpawnOn(this, BetLocation + FVector(0.0, 0.0, 4.0), FVector(28.0, 26.0, 12.0), Prompt);
+	Name = GameName;
+	BetSpot = AInteractiveSpot::SpawnOn(this, Location, Size, FString());
 	BetSpot->SetBetting();
 	BetSpot->OnBet.AddUObject(this, &ABetGame::HandleBet);
+	BetSpot->OnUsed.AddUObject(this, &ABetGame::HandlePlay);
+	BetSpot->OnAction.AddUObject(this, &ABetGame::HandleAction);
 }
 
 void ABetGame::RefreshPrompts()
 {
-	BetSpot->SetPrompt(IsPlaying() ? FString() : BetPrompt);
+	const bool bFree = !IsPlaying();
+	const bool bHasBet = bFree && Bet > 0;
+	BetSpot->SetBetting(bFree);
+	BetSpot->SetTitle(bHasBet ? FString::Printf(TEXT("%s  -  BET %d"), *Name, Bet) : (bFree ? Name : FString()));
+	BetSpot->SetPrompt(bHasBet ? TEXT("PLAY") : TEXT(""));
+	BetSpot->SetActionPrompt(EActionKey::Primary, bFree ? TEXT("+10 (hold for more)") : TEXT(""));
+	BetSpot->SetActionPrompt(EActionKey::Secondary, bHasBet ? TEXT("Take back") : TEXT(""));
+	BetSpot->SetActionPrompt(EActionKey::Again, FString());
+	for (const TPair<TWeakObjectPtr<APlayerState>, int32>& LastBet : LastBets)
+	{
+		BetSpot->SetAgainPrompt(LastBet.Key.Get(), bFree && Bet <= 0 ? FString::Printf(TEXT("Bet %d again and play"), LastBet.Value) : FString());
+	}
+}
+
+void ABetGame::HandleAction(AInteractiveSpot* Spot, APawn* Player, EActionKey Key)
+{
+	if (Key == EActionKey::Again)
+	{
+		BetAgain(Player);
+	}
+}
+
+void ABetGame::RememberBet()
+{
+	if (APlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(BetOwner.Get()))
+	{
+		LastBets.Add(PlayerInfo, Bet);
+	}
+}
+
+void ABetGame::BetAgain(APawn* Player)
+{
+	const int32* LastBet = LastBets.Find(AFourFacingFearPlayerState::Get(Player));
+	if (!LastBet || IsPlaying() || Bet > 0)
+	{
+		return;
+	}
+
+	HandleBet(BetSpot, Player, *LastBet);
+	if (Bet > 0)
+	{
+		HandlePlay(BetSpot, Player);
+	}
 }
 
 void ABetGame::OnRep_Bet()
@@ -99,7 +143,7 @@ bool ABetGame::CanStart(APawn* Player) const
 	// Somebody else's chips cannot be played
 	if (Bet <= 0 || BetOwner.Get() != Player)
 	{
-		Warn(Player, TEXT("BET IN THE CIRCLE FIRST."));
+		Warn(Player, TEXT("BET FIRST."));
 		return false;
 	}
 	return true;

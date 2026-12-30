@@ -124,6 +124,9 @@ public:
 	FTransform GetArrival(int32 Index) const;
 	bool Contains(const FVector& Location) const;
 
+	/** True if there is a figure on a mark */
+	bool IsPlaceTaken(int32 Place) const { return Places.IsValidIndex(Place) && Places[Place].Kind != EStudioKind::None; }
+
 	/** What a player can do with a part of the studio. Starts with ! if it is only an explanation */
 	FString Describe(EStudioSpot Kind, int32 Index, const AFourFacingFearCharacter* Player, bool bGrab) const;
 

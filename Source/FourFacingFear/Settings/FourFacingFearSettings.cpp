@@ -5,10 +5,14 @@
 #include "Components/AudioComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
-#include "HAL/PlatformMisc.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Misc/ConfigCacheIni.h"
+
+#if PLATFORM_WINDOWS
+// Same declaration as in the header of Windows, which brings too many macros with it
+extern "C" __declspec(dllimport) unsigned int __stdcall MapVirtualKeyW(unsigned int Code, unsigned int MapType);
+#endif
 
 #define LOCTEXT_NAMESPACE "Settings"
 
@@ -18,7 +22,26 @@ namespace FourFacingFearSettings
 
 	FString GetCustomKeyName(int32 Index)
 	{
-		return FString::Printf(TEXT("CustomKey%d"), Index);
+		return FString::Printf(TEXT("ChangedKey%d"), Index);
+	}
+
+	/** Letter written on a key, found from its place on the keyboard. The other one is used if it is not a letter */
+	FKey GetLetterAt(uint32 ScanCode, const FKey& Default)
+	{
+#if PLATFORM_WINDOWS
+		// 1 is MAPVK_VSC_TO_VK. The code of a letter is the letter itself
+		const uint32 Letter = MapVirtualKeyW(ScanCode, 1);
+		if (Letter >= 'A' && Letter <= 'Z')
+		{
+			const TCHAR Name[] = { static_cast<TCHAR>(Letter), 0 };
+			const FKey Key{ FName(Name) };
+			if (Key.IsValid())
+			{
+				return Key;
+			}
+		}
+#endif
+		return Default;
 	}
 }
 
@@ -28,91 +51,25 @@ void UFourFacingFearSettings::Initialize(FSubsystemCollectionBase& Collection)
 
 	FlashlightAction = NewObject<UInputAction>(this, TEXT("FlashlightAction"));
 	PlayerListAction = NewObject<UInputAction>(this, TEXT("PlayerListAction"));
-	AllInAction = NewObject<UInputAction>(this, TEXT("AllInAction"));
-	TakeBackAction = NewObject<UInputAction>(this, TEXT("TakeBackAction"));
+	PrimaryAction = NewObject<UInputAction>(this, TEXT("PrimaryAction"));
+	SecondaryAction = NewObject<UInputAction>(this, TEXT("SecondaryAction"));
+	AgainAction = NewObject<UInputAction>(this, TEXT("AgainAction"));
 	RadioAction = NewObject<UInputAction>(this, TEXT("RadioAction"));
-	GrabAction = NewObject<UInputAction>(this, TEXT("GrabAction"));
 
 	GConfig->GetFloat(FourFacingFearSettings::Section, TEXT("MainVolume"), MainVolume, GGameUserSettingsIni);
 	MainVolume = FMath::Clamp(MainVolume, 0.0f, 1.0f);
 	GConfig->GetFloat(FourFacingFearSettings::Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	MusicVolume = FMath::Clamp(MusicVolume, 0.0f, 1.0f);
 
-	// First launch: most French keyboards are AZERTY
-	const FString Locale = FPlatformMisc::GetDefaultLocale();
-	const bool bAzerty = Locale.StartsWith(TEXT("fr")) && !Locale.Contains(TEXT("CA")) && !Locale.Contains(TEXT("CH"));
-	int32 LayoutIndex = static_cast<int32>(bAzerty ? EKeyLayout::Azerty : EKeyLayout::Qwerty);
-
-	GConfig->GetInt(FourFacingFearSettings::Section, TEXT("KeyLayout"), LayoutIndex, GGameUserSettingsIni);
-	KeyLayout = static_cast<EKeyLayout>(FMath::Clamp(LayoutIndex, 0, static_cast<int32>(EKeyLayout::Custom)));
-
 	for (int32 Index = 0; Index < NumKeys; ++Index)
 	{
-		FKey Key = GetPresetKey(bAzerty ? EKeyLayout::Azerty : EKeyLayout::Qwerty, static_cast<EGameKey>(Index));
+		DefaultKeys.Add(FindDefaultKey(static_cast<EGameKey>(Index)));
 
 		FString SavedName;
-		if (GConfig->GetString(FourFacingFearSettings::Section, *FourFacingFearSettings::GetCustomKeyName(Index), SavedName, GGameUserSettingsIni))
-		{
-			const FKey SavedKey{ FName(*SavedName) };
-			if (SavedKey.IsValid())
-			{
-				Key = SavedKey;
-			}
-		}
-		CustomKeys.Add(Key);
+		GConfig->GetString(FourFacingFearSettings::Section, *FourFacingFearSettings::GetCustomKeyName(Index), SavedName, GGameUserSettingsIni);
+		const FKey SavedKey{ FName(*SavedName) };
+		CustomKeys.Add(SavedKey.IsValid() ? SavedKey : EKeys::Invalid);
 	}
-
-	UpdateOldKeys();
-}
-
-void UFourFacingFearSettings::UpdateOldKeys()
-{
-	constexpr int32 CurrentVersion = 3;
-	int32 Version = 1;
-	GConfig->GetInt(FourFacingFearSettings::Section, TEXT("KeysVersion"), Version, GGameUserSettingsIni);
-	if (Version >= CurrentVersion)
-	{
-		return;
-	}
-	GConfig->SetInt(FourFacingFearSettings::Section, TEXT("KeysVersion"), CurrentVersion, GGameUserSettingsIni);
-
-	const auto GetCustomKey = [this](EGameKey GameKey) -> FKey&
-	{
-		return CustomKeys[static_cast<int32>(GameKey)];
-	};
-	const auto FindFreeKey = [this](std::initializer_list<FKey> Candidates)
-	{
-		for (const FKey& Candidate : Candidates)
-		{
-			if (!CustomKeys.Contains(Candidate))
-			{
-				return Candidate;
-			}
-		}
-		return FKey(EKeys::Invalid);
-	};
-
-	// The second action was on R, too far from the interact key
-	if (GetCustomKey(EGameKey::AllIn) == EKeys::R)
-	{
-		const FKey NewKey = FindFreeKey({ EKeys::A, EKeys::Q });
-		if (NewKey.IsValid())
-		{
-			GetCustomKey(EGameKey::AllIn) = NewKey;
-		}
-	}
-
-	// F was the flashlight, and is now for the objects
-	if (GetCustomKey(EGameKey::Flashlight) == EKeys::F)
-	{
-		GetCustomKey(EGameKey::Flashlight) = FindFreeKey({ EKeys::R, EKeys::T, EKeys::G, EKeys::C, EKeys::L });
-	}
-	else if (CustomKeys.IndexOfByKey(EKeys::F) != static_cast<int32>(EGameKey::Grab))
-	{
-		// Used by something else that the player has chosen
-		GetCustomKey(EGameKey::Grab) = FindFreeKey({ EKeys::G, EKeys::T, EKeys::R, EKeys::C, EKeys::L });
-	}
-	WriteKeys();
 }
 
 void UFourFacingFearSettings::Save() const
@@ -177,37 +134,36 @@ void UFourFacingFearSettings::ApplyMainVolume() const
 	}
 }
 
-FKey UFourFacingFearSettings::GetPresetKey(EKeyLayout Layout, EGameKey GameKey)
+FKey UFourFacingFearSettings::FindDefaultKey(EGameKey GameKey)
 {
-	const bool bAzerty = Layout == EKeyLayout::Azerty;
+	using namespace FourFacingFearSettings;
 
 	switch (GameKey)
 	{
 	case EGameKey::MoveForward:
-		return bAzerty ? EKeys::Z : EKeys::W;
+		return GetLetterAt(0x11, EKeys::W);
 	case EGameKey::MoveBackward:
-		return EKeys::S;
+		return GetLetterAt(0x1F, EKeys::S);
 	case EGameKey::MoveLeft:
-		return bAzerty ? EKeys::Q : EKeys::A;
+		return GetLetterAt(0x1E, EKeys::A);
 	case EGameKey::MoveRight:
-		return EKeys::D;
+		return GetLetterAt(0x20, EKeys::D);
 	case EGameKey::Jump:
 		return EKeys::SpaceBar;
 	case EGameKey::Interact:
-		return EKeys::E;
+		return GetLetterAt(0x12, EKeys::E);
+	case EGameKey::Primary:
+		return EKeys::LeftMouseButton;
+	case EGameKey::Secondary:
+		return EKeys::RightMouseButton;
+	case EGameKey::Again:
+		return GetLetterAt(0x13, EKeys::R);
 	case EGameKey::Flashlight:
-		return EKeys::R;
+		return GetLetterAt(0x21, EKeys::F);
+	case EGameKey::Radio:
+		return GetLetterAt(0x2F, EKeys::V);
 	case EGameKey::PlayerList:
 		return EKeys::Tab;
-	case EGameKey::AllIn:
-		// Next to the interact key, and never one of the keys to move
-		return bAzerty ? EKeys::A : EKeys::Q;
-	case EGameKey::TakeBack:
-		return EKeys::X;
-	case EGameKey::Radio:
-		return EKeys::V;
-	case EGameKey::Grab:
-		return EKeys::F;
 	default:
 		return EKeys::Invalid;
 	}
@@ -228,19 +184,19 @@ FText UFourFacingFearSettings::GetKeyLabel(EGameKey GameKey)
 	case EGameKey::Jump:
 		return LOCTEXT("Jump", "Jump");
 	case EGameKey::Interact:
-		return LOCTEXT("Interact", "Interact, bet 10");
+		return LOCTEXT("Interact", "Use, take, play");
+	case EGameKey::Primary:
+		return LOCTEXT("Primary", "Act, bet");
+	case EGameKey::Secondary:
+		return LOCTEXT("Secondary", "Cancel, leave");
+	case EGameKey::Again:
+		return LOCTEXT("Again", "Same bet again");
 	case EGameKey::Flashlight:
 		return LOCTEXT("Flashlight", "Flashlight");
-	case EGameKey::PlayerList:
-		return LOCTEXT("PlayerList", "Player list (hold)");
-	case EGameKey::AllIn:
-		return LOCTEXT("AllIn", "Second action, bet everything");
-	case EGameKey::TakeBack:
-		return LOCTEXT("TakeBack", "Take a bet back");
 	case EGameKey::Radio:
 		return LOCTEXT("Radio", "Walkie-talkie (hold)");
-	case EGameKey::Grab:
-		return LOCTEXT("Grab", "Take or put an object, leave");
+	case EGameKey::PlayerList:
+		return LOCTEXT("PlayerList", "Player list (hold)");
 	default:
 		return FText::GetEmpty();
 	}
@@ -248,49 +204,49 @@ FText UFourFacingFearSettings::GetKeyLabel(EGameKey GameKey)
 
 FKey UFourFacingFearSettings::GetKey(EGameKey GameKey) const
 {
-	return KeyLayout == EKeyLayout::Custom ? CustomKeys[static_cast<int32>(GameKey)] : GetPresetKey(KeyLayout, GameKey);
-}
-
-void UFourFacingFearSettings::SetKeyLayout(EKeyLayout NewLayout)
-{
-	if (NewLayout != KeyLayout)
-	{
-		KeyLayout = NewLayout;
-		WriteKeys();
-		OnKeysChanged.Broadcast();
-	}
+	const int32 Index = static_cast<int32>(GameKey);
+	return CustomKeys[Index].IsValid() ? CustomKeys[Index] : DefaultKeys[Index];
 }
 
 void UFourFacingFearSettings::SetKey(EGameKey GameKey, const FKey& NewKey)
 {
-	// Start from the keys currently in use
-	TArray<FKey> NewKeys;
+	const FKey OldKey = GetKey(GameKey);
 	for (int32 Index = 0; Index < NumKeys; ++Index)
 	{
-		NewKeys.Add(GetKey(static_cast<EGameKey>(Index)));
+		if (GetKey(static_cast<EGameKey>(Index)) == NewKey)
+		{
+			CustomKeys[Index] = OldKey;
+		}
 	}
+	CustomKeys[static_cast<int32>(GameKey)] = NewKey;
+	WriteKeys();
+	OnKeysChanged.Broadcast();
+}
 
-	const int32 KeyIndex = static_cast<int32>(GameKey);
-	const int32 OtherIndex = NewKeys.IndexOfByKey(NewKey);
-	if (OtherIndex != INDEX_NONE)
+void UFourFacingFearSettings::ResetKeys()
+{
+	for (int32 Index = 0; Index < NumKeys; ++Index)
 	{
-		NewKeys[OtherIndex] = NewKeys[KeyIndex];
+		DefaultKeys[Index] = FindDefaultKey(static_cast<EGameKey>(Index));
+		CustomKeys[Index] = EKeys::Invalid;
 	}
-	NewKeys[KeyIndex] = NewKey;
-
-	CustomKeys = NewKeys;
-	KeyLayout = EKeyLayout::Custom;
 	WriteKeys();
 	OnKeysChanged.Broadcast();
 }
 
 void UFourFacingFearSettings::WriteKeys() const
 {
-	GConfig->SetInt(FourFacingFearSettings::Section, TEXT("KeyLayout"), static_cast<int32>(KeyLayout), GGameUserSettingsIni);
-
 	for (int32 Index = 0; Index < NumKeys; ++Index)
 	{
-		GConfig->SetString(FourFacingFearSettings::Section, *FourFacingFearSettings::GetCustomKeyName(Index), *CustomKeys[Index].ToString(), GGameUserSettingsIni);
+		const FString Name = FourFacingFearSettings::GetCustomKeyName(Index);
+		if (CustomKeys[Index].IsValid() && CustomKeys[Index] != DefaultKeys[Index])
+		{
+			GConfig->SetString(FourFacingFearSettings::Section, *Name, *CustomKeys[Index].ToString(), GGameUserSettingsIni);
+		}
+		else
+		{
+			GConfig->RemoveKey(FourFacingFearSettings::Section, *Name, GGameUserSettingsIni);
+		}
 	}
 }
 
@@ -326,10 +282,10 @@ UInputMappingContext* UFourFacingFearSettings::MakeExtraMappingContext()
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this);
 	Context->MapKey(FlashlightAction, GetKey(EGameKey::Flashlight));
 	Context->MapKey(PlayerListAction, GetKey(EGameKey::PlayerList));
-	Context->MapKey(AllInAction, GetKey(EGameKey::AllIn));
-	Context->MapKey(TakeBackAction, GetKey(EGameKey::TakeBack));
+	Context->MapKey(PrimaryAction, GetKey(EGameKey::Primary));
+	Context->MapKey(SecondaryAction, GetKey(EGameKey::Secondary));
+	Context->MapKey(AgainAction, GetKey(EGameKey::Again));
 	Context->MapKey(RadioAction, GetKey(EGameKey::Radio));
-	Context->MapKey(GrabAction, GetKey(EGameKey::Grab));
 	return Context;
 }
 

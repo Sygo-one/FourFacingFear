@@ -16,6 +16,8 @@
 #include "Interaction/Interactable.h"
 #include "Interaction/InteractiveSpot.h"
 #include "FourFacingFearGameState.h"
+#include "FourFacingFearPlayerController.h"
+#include "FourFacingFearPlayerState.h"
 #include "Horror/FootstepComponent.h"
 #include "Voice/ProximityVoiceComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -92,6 +94,8 @@ void AFourFacingFearCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	UpdateHeldBet(DeltaSeconds);
+
 	// also works for the other players, whose view rotation is replicated
 	const FRotator AimRotation = GetBaseAimRotation();
 	const FRotator NewRotation = FMath::RInterpTo(Flashlight->GetComponentRotation(), AimRotation, DeltaSeconds, 15.0f);
@@ -113,10 +117,6 @@ void AFourFacingFearCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& Out
 	else if (ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
 	{
 		Screen->GetView(DeltaTime, OutResult);
-	}
-	else if (const ADrinkingDuel* Duel = ADrinkingDuel::GetDuelOf(this))
-	{
-		Duel->AddSway(OutResult);
 	}
 }
 
@@ -213,9 +213,11 @@ void AFourFacingFearCharacter::SetupPlayerInputComponent(UInputComponent* Player
 		if (const UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>())
 		{
 			EnhancedInputComponent->BindAction(GameSettings->GetFlashlightAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::ToggleFlashlight);
-			EnhancedInputComponent->BindAction(GameSettings->GetAllInAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoAllIn);
-			EnhancedInputComponent->BindAction(GameSettings->GetTakeBackAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoTakeBack);
-			EnhancedInputComponent->BindAction(GameSettings->GetGrabAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoGrab);
+			EnhancedInputComponent->BindAction(GameSettings->GetPrimaryAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoPrimaryStart);
+			EnhancedInputComponent->BindAction(GameSettings->GetPrimaryAction(), ETriggerEvent::Completed, this, &AFourFacingFearCharacter::DoPrimaryEnd);
+			EnhancedInputComponent->BindAction(GameSettings->GetPrimaryAction(), ETriggerEvent::Canceled, this, &AFourFacingFearCharacter::DoPrimaryEnd);
+			EnhancedInputComponent->BindAction(GameSettings->GetSecondaryAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoSecondary);
+			EnhancedInputComponent->BindAction(GameSettings->GetAgainAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoAgain);
 		}
 
 		// Interacting
@@ -275,20 +277,39 @@ void AFourFacingFearCharacter::DoMove(float Right, float Forward)
 	}
 }
 
-void AFourFacingFearCharacter::DoJumpStart()
+bool AFourFacingFearCharacter::IsInMenu() const
 {
-	// The key is used to fight during a match
+	const AFourFacingFearPlayerController* PlayerController = GetController<AFourFacingFearPlayerController>();
+	return PlayerController && PlayerController->IsMenuOpen();
+}
+
+bool AFourFacingFearCharacter::StartHold()
+{
 	if (AArmWrestling* Match = AArmWrestling::GetMatchOf(this))
 	{
 		Match->PressLocally();
-		return;
+		return true;
 	}
 	if (ADrinkingDuel* Duel = ADrinkingDuel::GetDuelOf(this))
 	{
 		Duel->SetHoldingLocally(true);
-		return;
+		return true;
 	}
-	if (ASpyScreen::GetUsedBy(this))
+	return false;
+}
+
+void AFourFacingFearCharacter::EndHold()
+{
+	if (ADrinkingDuel* Duel = ADrinkingDuel::GetDuelOf(this))
+	{
+		Duel->SetHoldingLocally(false);
+	}
+}
+
+void AFourFacingFearCharacter::DoJumpStart()
+{
+	// Works like the left click during the games
+	if (IsInMenu() || StartHold() || ASpyScreen::GetUsedBy(this))
 	{
 		return;
 	}
@@ -299,10 +320,7 @@ void AFourFacingFearCharacter::DoJumpStart()
 
 void AFourFacingFearCharacter::DoJumpEnd()
 {
-	if (ADrinkingDuel* Duel = ADrinkingDuel::GetDuelOf(this))
-	{
-		Duel->SetHoldingLocally(false);
-	}
+	EndHold();
 
 	// pass StopJumping to the character
 	StopJumping();
@@ -339,9 +357,18 @@ AActor* AFourFacingFearCharacter::FindInteractable() const
 
 void AFourFacingFearCharacter::DoInteract()
 {
-	if (ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
+	if (IsInMenu())
 	{
-		Screen->ShowNextTarget();
+		return;
+	}
+
+	if (const ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
+	{
+		AFourFacingFearCharacter* Teammate = Screen->GetLocalTarget();
+		if (Teammate && Screen->GetGambleAge() < 0.0f)
+		{
+			ServerGambleTeammate(Teammate);
+		}
 		return;
 	}
 
@@ -397,58 +424,92 @@ void AFourFacingFearCharacter::ServerInteract_Implementation(AActor* Target)
 	}
 }
 
-void AFourFacingFearCharacter::DoBet(int32 Amount)
+bool AFourFacingFearCharacter::DoAction(EActionKey Key)
 {
-	AInteractiveSpot* Spot = IsBusy() ? nullptr : Cast<AInteractiveSpot>(FindInteractable());
-	if (Spot && Spot->IsBetting())
+	AActor* Target = IsInMenu() || IsBusy() ? nullptr : FindInteractable();
+	const IInteractable* Interactable = Cast<IInteractable>(Target);
+	if (!Interactable || Interactable->GetActionPrompt(Key).IsEmpty())
 	{
-		ServerBet(Spot, Amount);
+		return false;
+	}
+	ServerUseAction(Target, Key);
+	return true;
+}
+
+void AFourFacingFearCharacter::DoPrimaryStart()
+{
+	if (IsInMenu())
+	{
+		return;
+	}
+
+	bHoldingPrimary = true;
+	TimeToNextChip = 0.4f;
+	if (StartHold())
+	{
+		return;
+	}
+	if (ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
+	{
+		Screen->ShowNextTarget();
+		return;
+	}
+	if (AStudioPuzzle::GetUsedBy(this))
+	{
+		ServerPressStudioKey(false);
+		return;
+	}
+
+	// Where there is only one thing to do, both keys do it
+	if (!bHiding && !DoAction(EActionKey::Primary))
+	{
+		DoInteract();
 	}
 }
 
-void AFourFacingFearCharacter::DoAllIn()
+void AFourFacingFearCharacter::UpdateHeldBet(float DeltaSeconds)
 {
-	if (const ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
-	{
-		AFourFacingFearCharacter* Teammate = Screen->GetLocalTarget();
-		if (Teammate && Screen->GetGambleAge() < 0.0f)
-		{
-			ServerGambleTeammate(Teammate);
-		}
-		return;
-	}
-	if (IsBusy())
+	if (!bHoldingPrimary || !IsLocallyControlled())
 	{
 		return;
 	}
 
-	AInteractiveSpot* Spot = Cast<AInteractiveSpot>(FindInteractable());
-	if (Spot && Spot->IsAlternating())
+	TimeToNextChip -= DeltaSeconds;
+	if (TimeToNextChip > 0.0f)
 	{
-		ServerPressSecondKey(Spot);
 		return;
 	}
+	TimeToNextChip = 0.08f;
 
-	AActor* Target = FindInteractable();
-	const IInteractable* Interactable = Cast<IInteractable>(Target);
-	if (Interactable && !Interactable->GetSecondPrompt().IsEmpty())
+	// Stops with the last chip, without a message
+	const AInteractiveSpot* Spot = Cast<AInteractiveSpot>(FindInteractable());
+	const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(this);
+	if (Spot && Spot->IsBetting() && PlayerInfo && PlayerInfo->GetMoney() >= 10)
 	{
-		ServerInteractSecond(Target);
-		return;
+		DoAction(EActionKey::Primary);
 	}
-	DoBet(AInteractiveSpot::AllIn);
 }
 
-void AFourFacingFearCharacter::DoTakeBack()
+void AFourFacingFearCharacter::DoSecondary()
 {
-	AActor* Target = IsBusy() ? nullptr : FindInteractable();
-	const IInteractable* Interactable = Cast<IInteractable>(Target);
-	if (Interactable && !Interactable->GetTakeBackPrompt().IsEmpty())
+	if (!IsInMenu() && !LeaveCurrentThing())
 	{
-		ServerTakeBack(Target);
-		return;
+		DoAction(EActionKey::Secondary);
 	}
-	DoBet(0);
+}
+
+void AFourFacingFearCharacter::DoAgain()
+{
+	DoAction(EActionKey::Again);
+}
+
+void AFourFacingFearCharacter::ServerUseAction_Implementation(AActor* Target, EActionKey Key)
+{
+	IInteractable* Interactable = Cast<IInteractable>(Target);
+	if (CanUse(Target) && Interactable)
+	{
+		Interactable->UseAction(Key, this);
+	}
 }
 
 bool AFourFacingFearCharacter::LeaveCurrentThing()
@@ -492,68 +553,10 @@ void AFourFacingFearCharacter::ServerGambleTeammate_Implementation(AFourFacingFe
 	}
 }
 
-void AFourFacingFearCharacter::DoGrab()
-{
-	if (LeaveCurrentThing())
-	{
-		return;
-	}
-
-	AActor* Target = IsBusy() ? nullptr : FindInteractable();
-	const IInteractable* Interactable = Cast<IInteractable>(Target);
-	if (Interactable && !Interactable->GetGrabPrompt().IsEmpty())
-	{
-		ServerGrab(Target);
-	}
-}
-
-void AFourFacingFearCharacter::ServerTakeBack_Implementation(AActor* Target)
-{
-	IInteractable* Interactable = Cast<IInteractable>(Target);
-	if (CanUse(Target) && Interactable)
-	{
-		Interactable->TakeBack(this);
-	}
-}
-
-void AFourFacingFearCharacter::ServerGrab_Implementation(AActor* Target)
-{
-	IInteractable* Interactable = Cast<IInteractable>(Target);
-	if (CanUse(Target) && Interactable)
-	{
-		Interactable->Grab(this);
-	}
-}
-
-void AFourFacingFearCharacter::ServerInteractSecond_Implementation(AActor* Target)
-{
-	IInteractable* Interactable = Cast<IInteractable>(Target);
-	if (CanUse(Target) && Interactable)
-	{
-		Interactable->InteractSecond(this);
-	}
-}
-
 void AFourFacingFearCharacter::ServerPressStudioKey_Implementation(bool bLeave)
 {
 	if (AStudioPuzzle* Studio = AStudioPuzzle::GetUsedBy(this))
 	{
 		Studio->PressKey(this, bLeave);
-	}
-}
-
-void AFourFacingFearCharacter::ServerPressSecondKey_Implementation(AInteractiveSpot* Spot)
-{
-	if (CanUse(Spot))
-	{
-		Spot->PressKey(this, true);
-	}
-}
-
-void AFourFacingFearCharacter::ServerBet_Implementation(AInteractiveSpot* Spot, int32 Amount)
-{
-	if (CanUse(Spot))
-	{
-		Spot->Bet(this, Amount);
 	}
 }

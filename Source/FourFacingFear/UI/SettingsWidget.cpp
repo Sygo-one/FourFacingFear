@@ -103,18 +103,6 @@ void USettingsWidget::BuildAudioPage(UVerticalBox* Page)
 
 void USettingsWidget::BuildControlsPage(UVerticalBox* Page)
 {
-	UHorizontalBox* LayoutRow = WidgetTree->ConstructWidget<UHorizontalBox>();
-	Page->AddChildToVerticalBox(LayoutRow)->SetHorizontalAlignment(HAlign_Center);
-
-	// Same order as EKeyLayout
-	const FText LayoutNames[] = { LOCTEXT("Qwerty", "QWERTY"), LOCTEXT("Azerty", "AZERTY"), LOCTEXT("Custom", "Custom") };
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(LayoutNames); ++Index)
-	{
-		UIndexedButton* Button = MakeButton(MakeLabel(LayoutNames[Index], 16.0f, FLinearColor::Black), Index, &USettingsWidget::HandleLayoutClicked);
-		LayoutButtons.Add(Button);
-		AddToRow(LayoutRow, Button, 160.0f);
-	}
-
 	for (int32 Index = 0; Index < static_cast<int32>(EGameKey::Count); ++Index)
 	{
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
@@ -127,7 +115,11 @@ void USettingsWidget::BuildControlsPage(UVerticalBox* Page)
 		AddToRow(Row, MakeButton(KeyText, Index, &USettingsWidget::HandleKeyClicked), 220.0f);
 	}
 
-	UTextBlock* Help = MakeLabel(LOCTEXT("Help", "Click a key to change it.\nMouse: look around   -   Arrows: also move   -   Escape: menu"), 14.0f, FLinearColor(0.6f, 0.6f, 0.6f));
+	UHorizontalBox* ResetRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Page->AddChildToVerticalBox(ResetRow)->SetHorizontalAlignment(HAlign_Center);
+	AddToRow(ResetRow, MakeButton(MakeLabel(LOCTEXT("Reset", "Default keys"), 16.0f, FLinearColor::Black), 0, &USettingsWidget::HandleResetClicked), 220.0f);
+
+	UTextBlock* Help = MakeLabel(LOCTEXT("Help", "The keys already follow your keyboard. Click one to change it.\nMouse: look around   -   Arrows: also move   -   Escape: menu"), 14.0f, FLinearColor(0.6f, 0.6f, 0.6f));
 	Help->SetJustification(ETextJustify::Center);
 	Page->AddChildToVerticalBox(Help)->SetPadding(FMargin(0.0f, 14.0f));
 }
@@ -168,10 +160,10 @@ void USettingsWidget::HandlePageClicked(int32 Index)
 	Refresh();
 }
 
-void USettingsWidget::HandleLayoutClicked(int32 Index)
+void USettingsWidget::HandleResetClicked(int32 Index)
 {
 	WaitingKey = INDEX_NONE;
-	GetSettings()->SetKeyLayout(static_cast<EKeyLayout>(Index));
+	GetSettings()->ResetKeys();
 	Refresh();
 }
 
@@ -242,10 +234,6 @@ void USettingsWidget::Refresh()
 	for (int32 Index = 0; Index < PageButtons.Num(); ++Index)
 	{
 		PageButtons[Index]->SetBackgroundColor(Index == Pages->GetActiveWidgetIndex() ? ActiveColor : NormalColor);
-	}
-	for (int32 Index = 0; Index < LayoutButtons.Num(); ++Index)
-	{
-		LayoutButtons[Index]->SetBackgroundColor(Index == static_cast<int32>(GameSettings->GetKeyLayout()) ? ActiveColor : NormalColor);
 	}
 	for (int32 Index = 0; Index < KeyTexts.Num(); ++Index)
 	{

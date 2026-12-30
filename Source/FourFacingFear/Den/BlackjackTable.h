@@ -44,7 +44,7 @@ struct FBlackjackHand
 };
 
 /**
- *  Blackjack against the boar. The player takes a card with the interact key, and stops with the second one.
+ *  Blackjack against the boar. The player takes a card with a left click, and stops with a right one.
  *  They can also double their bet for a single card, or split two cards of the same value.
  *  The boar stops at 17. The cards move on their own, he only comments.
  *  The player stands on the -X side.
@@ -76,11 +76,15 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void RefreshPrompts() override;
 
-	/** Starts the game, or takes a card */
-	void HandleMain(AInteractiveSpot* Spot, APawn* Player);
-	void HandleStand(AInteractiveSpot* Spot, APawn* Player);
-	void HandleDouble(AInteractiveSpot* Spot, APawn* Player);
-	void HandleSplit(AInteractiveSpot* Spot, APawn* Player);
+	/** Starts the game, or doubles the bet */
+	virtual void HandlePlay(AInteractiveSpot* Spot, APawn* Player) override;
+	virtual void HandleAction(AInteractiveSpot* Spot, APawn* Player, EActionKey Key) override;
+
+	/** The four choices of the turn of the player */
+	void TakeCard();
+	void Stand();
+	void DoubleBet();
+	void Split();
 
 	/** True if this player can choose something now. Tells the others why they cannot (server only) */
 	bool CanChoose(const APawn* Player) const;
@@ -134,9 +138,6 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> CardMaterials;
-
-	UPROPERTY(Transient)
-	TObjectPtr<AInteractiveSpot> MainSpot;
 
 	/** Server only */
 	TArray<uint8> Deck;

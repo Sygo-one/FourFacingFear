@@ -35,9 +35,9 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
-	virtual void Grab(APawn* InstigatorPawn) override;
+	virtual void UseAction(EActionKey Key, APawn* InstigatorPawn) override;
 	virtual FString GetPrompt() const override;
-	virtual FString GetGrabPrompt() const override;
+	virtual FString GetActionPrompt(EActionKey Key) const override;
 	virtual bool IsUsable() const override;
 	virtual FVector GetMarkerOffset() const override;
 
@@ -48,6 +48,9 @@ protected:
 
 	/** For the player of this machine. Starts with ! if it is only an explanation */
 	FString Describe(bool bGrab) const;
+
+	/** True on a figure, whose pose changes with a left click */
+	bool IsOnFigure() const;
 
 	UFUNCTION()
 	void OnRep_Size();

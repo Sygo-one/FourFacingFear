@@ -8,10 +8,25 @@
 #include "InteractiveSpot.generated.h"
 
 class AInteractiveSpot;
+class APlayerState;
 class UBoxComponent;
 
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnSpotUsed, AInteractiveSpot*, APawn*);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnSpotBet, AInteractiveSpot*, APawn*, int32);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnSpotAction, AInteractiveSpot*, APawn*, EActionKey);
+
+/** Text that only one player sees */
+USTRUCT()
+struct FPersonalPrompt
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<APlayerState> Player;
+
+	UPROPERTY()
+	FString Text;
+};
 
 /**
  *  Invisible box that players can use, with a text that says what it does.
@@ -29,61 +44,50 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
 	virtual FString GetPrompt() const override;
-	virtual FString GetGrabPrompt() const override { return bGrab && IsUsable() ? Prompt : GrabPrompt; }
-	virtual FString GetTakeBackPrompt() const override { return TakeBackPrompt; }
-	virtual void TakeBack(APawn* InstigatorPawn) override;
-	virtual void Grab(APawn* InstigatorPawn) override;
-	virtual bool IsUsable() const override { return !Prompt.IsEmpty() && !Prompt.StartsWith(TEXT("!")); }
+	virtual FString GetTitle() const override { return bAlternating ? Prompt : Title; }
+	virtual FString GetActionPrompt(EActionKey Key) const override;
+	virtual void UseAction(EActionKey Key, APawn* InstigatorPawn) override;
+	virtual bool IsUsable() const override;
+	virtual bool CanInteract() const override { return !Prompt.IsEmpty() && !IsExplanation() && !bAlternating; }
 	virtual bool HasMarker() const override { return !bQuiet; }
-	virtual FString GetSecondPrompt() const override { return SecondPrompt; }
-	virtual void InteractSecond(APawn* InstigatorPawn) override;
 
 	/** Spawns a spot. The location and the size are relative to its owner (server only) */
 	static AInteractiveSpot* SpawnOn(AActor* SpotOwner, const FVector& Location, const FVector& SpotSize, const FString& SpotPrompt);
 
-	/** A spot without a text cannot be used. After a !, the text only explains why it is not possible (server only) */
+	/** What the interact key does. After a !, the text only explains why it is not possible (server only) */
 	void SetPrompt(const FString& NewPrompt);
+	void SetTitle(const FString& NewTitle);
 
-	/** What the second key does, when there is a choice (server only) */
-	void SetSecondPrompt(const FString& NewPrompt);
+	/** What another key does, empty for nothing (server only) */
+	void SetActionPrompt(EActionKey Key, const FString& Text);
 
-	/** Two more actions, for the games with a lot of choices (server only) */
-	void SetExtraPrompts(const FString& NewGrabPrompt, const FString& NewTakeBackPrompt);
+	/** Bet that a player can do again, empty for nothing (server only) */
+	void SetAgainPrompt(APlayerState* Player, const FString& Text);
 
-	/** Something to take: used with the key for the objects instead of the interact key (server only) */
-	void SetGrab();
-
-	/** The interact key bets 10 on this spot, and two other keys bet everything or take the bet back (server only) */
-	void SetBetting();
+	/** The left click bets 10 on this spot, and the right one takes the bet back (server only) */
+	void SetBetting(bool bNewBetting = true);
 	bool IsBetting() const { return bBetting; }
-
-	/** Amount asked by a player to bet all their money */
-	static constexpr int32 AllIn = -1;
-
-	/** Asked by a player. 0 takes the bet back (server only) */
-	void Bet(APawn* Player, int32 Amount);
 
 	/** No dot when a player comes close, for the places with too many spots (server only) */
 	void SetQuiet();
 
-	/** Used by pressing the interact key and the second one in turn (server only) */
+	/** Used with a left click and a right one in turn (server only) */
 	void SetAlternating();
 	bool IsAlternating() const { return bAlternating; }
 	bool IsSecondKeyNext() const { return bSecondKeyNext; }
 
-	/** Asked by a player. The wrong key does nothing (server only) */
-	void PressKey(APawn* Player, bool bSecondKey);
-
 	/** Broadcast on the server */
 	FOnSpotUsed OnUsed;
-	FOnSpotUsed OnSecondUsed;
-	FOnSpotUsed OnGrabUsed;
-	FOnSpotUsed OnTakeBackUsed;
+	FOnSpotAction OnAction;
 
-	/** Used instead of the other one on the spots for betting */
+	/** The amount is 0 when the player takes the bet back */
 	FOnSpotBet OnBet;
 
 protected:
+
+	static constexpr int32 BetStep = 10;
+
+	bool IsExplanation() const { return Prompt.StartsWith(TEXT("!")); }
 
 	UFUNCTION()
 	void OnRep_Size();
@@ -98,19 +102,17 @@ protected:
 	FString Prompt;
 
 	UPROPERTY(Replicated)
-	FString SecondPrompt;
+	FString Title;
+
+	/** One per action key */
+	UPROPERTY(Replicated)
+	TArray<FString> ActionPrompts;
 
 	UPROPERTY(Replicated)
-	FString GrabPrompt;
-
-	UPROPERTY(Replicated)
-	FString TakeBackPrompt;
+	TArray<FPersonalPrompt> AgainPrompts;
 
 	UPROPERTY(Replicated)
 	bool bBetting = false;
-
-	UPROPERTY(Replicated)
-	bool bGrab = false;
 
 	UPROPERTY(Replicated)
 	bool bQuiet = false;

@@ -2,10 +2,12 @@
 
 #include "FourFacingFearHUD.h"
 #include "Den/ArmWrestling.h"
+#include "Den/BoarTable.h"
 #include "Den/Burrow.h"
 #include "Den/DrinkingDuel.h"
 #include "Den/SpyScreen.h"
 #include "CanvasItem.h"
+#include "CanvasTypes.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
 #include "Engine/GameInstance.h"
@@ -26,7 +28,26 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/SlateRenderer.h"
 #include "Settings/FourFacingFearSettings.h"
+#include "UI/HandFonts.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace FourFacingFearHUDStyle
+{
+	const FLinearColor Cream(0.90f, 0.84f, 0.69f);
+	const FLinearColor Gold(1.0f, 0.64f, 0.07f);
+	const FLinearColor Green(0.26f, 0.75f, 0.11f);
+	const FLinearColor Ink(0.007f, 0.004f, 0.003f);
+	const FLinearColor Stroke(0.004f, 0.003f, 0.003f, 0.88f);
+
+	/** From this size, the texts use the marker */
+	constexpr float TitleScale = 2.0f;
+
+	/** The handwritten letters are smaller than the ones of a normal font */
+	constexpr float TextFactor = 1.3f;
+
+	const TCHAR* const LeftMouse = TEXT("LMB");
+	const TCHAR* const RightMouse = TEXT("RMB");
+}
 
 AFourFacingFearHUD::AFourFacingFearHUD()
 {
@@ -41,7 +62,11 @@ void AFourFacingFearHUD::BeginPlay()
 
 	KeyTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Key.T_Key"));
 	DotTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Dot.T_Dot"));
-	ShadeTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Shade.T_Shade"));
+	BrushTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Brush.T_Brush"));
+	MouseLeftTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_MouseLeft.T_MouseLeft"));
+	MouseRightTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_MouseRight.T_MouseRight"));
+	CoinTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Coin.T_Coin"));
+	LeverTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_LeverIcon.T_LeverIcon"));
 	RingTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Ring.T_Ring"));
 }
 
@@ -75,31 +100,84 @@ void AFourFacingFearHUD::DrawHUD()
 
 	if (const AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetOwningPlayerController()))
 	{
-		DrawCenteredText(PlayerController->GetMessage(), PlayerController->GetMessageColor(), 0.3f, 1.8f);
-		DrawCenteredText(PlayerController->GetSubtitle(), FLinearColor(1.0f, 0.9f, 0.7f), 0.86f, 1.3f);
+		DrawMessage();
+		DrawCenteredText(PlayerController->GetSubtitle(), FourFacingFearHUDStyle::Cream, 0.86f, 1.5f);
 	}
 }
 
 FSlateFontInfo AFourFacingFearHUD::GetFont(float Scale) const
 {
+	using namespace FourFacingFearHUDStyle;
+
 	// Same size on every screen. A whole number, because every size has its own letters in memory
-	const float Size = FMath::Max(6.0f, FMath::RoundToFloat(13.0f * Scale * Canvas->ClipY / 1080.0f));
-	return FSlateFontInfo(TextFont.Get(), Size, TEXT("Bold"));
+	const bool bTitle = Scale >= TitleScale;
+	const UFont* HandFont = bTitle ? FHandFonts::GetTitle() : FHandFonts::GetText();
+	const float Factor = HandFont && !bTitle ? TextFactor : 1.0f;
+	const float Size = FMath::Max(6.0f, FMath::RoundToFloat(13.0f * Factor * Scale * Canvas->ClipY / 1080.0f));
+	return HandFont ? FSlateFontInfo(HandFont, Size, TEXT("Default")) : FSlateFontInfo(TextFont.Get(), Size, TEXT("Bold"));
 }
 
-FVector2D AFourFacingFearHUD::MeasureText(const FString& Text, float Scale) const
+FVector2D AFourFacingFearHUD::MeasurePlainText(const FString& Text, float Scale) const
 {
 	return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(FStringView(Text), GetFont(Scale));
 }
 
-void AFourFacingFearHUD::DrawWords(const FString& Text, const FLinearColor& Color, const FVector2D& Center, float Scale, bool bShadow)
+TArray<TPair<FString, UTexture2D*>> AFourFacingFearHUD::CutAroundIcons(const FString& Text) const
 {
-	if (Text.IsEmpty())
+	const TPair<FString, UTexture2D*> Icons[] = {
+		TPair<FString, UTexture2D*>(TEXT("{coin}"), CoinTexture.Get()),
+		TPair<FString, UTexture2D*>(TEXT("{lever}"), LeverTexture.Get())
+	};
+
+	TArray<TPair<FString, UTexture2D*>> Pieces;
+	FString Rest = Text;
+	while (!Rest.IsEmpty())
 	{
-		return;
+		// The first one in what is left
+		int32 First = INDEX_NONE;
+		const TPair<FString, UTexture2D*>* Icon = nullptr;
+		for (const TPair<FString, UTexture2D*>& Candidate : Icons)
+		{
+			const int32 Place = Rest.Find(Candidate.Key, ESearchCase::CaseSensitive);
+			if (Place != INDEX_NONE && (First == INDEX_NONE || Place < First))
+			{
+				First = Place;
+				Icon = &Candidate;
+			}
+		}
+
+		if (!Icon)
+		{
+			Pieces.Emplace(Rest, static_cast<UTexture2D*>(nullptr));
+			break;
+		}
+		if (First > 0)
+		{
+			Pieces.Emplace(Rest.Left(First), static_cast<UTexture2D*>(nullptr));
+		}
+		Pieces.Emplace(FString(), Icon->Value);
+		Rest.RightChopInline(First + Icon->Key.Len());
+	}
+	return Pieces;
+}
+
+FVector2D AFourFacingFearHUD::MeasureText(const FString& Text, float Scale) const
+{
+	if (!Text.Contains(TEXT("{")))
+	{
+		return MeasurePlainText(Text, Scale);
 	}
 
-	const FVector2D Corner = Center - MeasureText(Text, Scale) * 0.5;
+	FVector2D Size(0.0, MeasurePlainText(TEXT("A"), Scale).Y);
+	for (const TPair<FString, UTexture2D*>& Piece : CutAroundIcons(Text))
+	{
+		Size.X += Piece.Key.IsEmpty() ? Size.Y : MeasurePlainText(Piece.Key, Scale).X;
+	}
+	return Size;
+}
+
+void AFourFacingFearHUD::DrawPlainWords(const FString& Text, const FLinearColor& Color, const FVector2D& Corner, float Scale, bool bShadow)
+{
 	FCanvasTextItem Item(FVector2D(FMath::RoundToDouble(Corner.X), FMath::RoundToDouble(Corner.Y)), FText::FromString(Text), GetFont(Scale), Color);
 	if (bShadow)
 	{
@@ -109,21 +187,141 @@ void AFourFacingFearHUD::DrawWords(const FString& Text, const FLinearColor& Colo
 	Canvas->DrawItem(Item);
 }
 
+void AFourFacingFearHUD::DrawWords(const FString& Text, const FLinearColor& Color, const FVector2D& Center, float Scale, bool bShadow)
+{
+	if (Text.IsEmpty())
+	{
+		return;
+	}
+
+	const FVector2D Size = MeasureText(Text, Scale);
+	FVector2D Corner = Center - Size * 0.5;
+	if (!Text.Contains(TEXT("{")))
+	{
+		DrawPlainWords(Text, Color, Corner, Scale, bShadow);
+		return;
+	}
+
+	// A picture is as big as a line, and a bit more
+	for (const TPair<FString, UTexture2D*>& Piece : CutAroundIcons(Text))
+	{
+		if (!Piece.Key.IsEmpty())
+		{
+			DrawPlainWords(Piece.Key, Color, Corner, Scale, bShadow);
+			Corner.X += MeasurePlainText(Piece.Key, Scale).X;
+			continue;
+		}
+		if (Piece.Value)
+		{
+			const double IconSize = Size.Y * 1.05;
+			DrawTexture(Piece.Value, Corner.X + (Size.Y - IconSize) * 0.5, Center.Y - IconSize * 0.5, IconSize, IconSize, 0.0f, 0.0f, 1.0f, 1.0f, FLinearColor(1.0f, 1.0f, 1.0f, Color.A));
+		}
+		Corner.X += Size.Y;
+	}
+}
+
+void AFourFacingFearHUD::DrawBrush(const FVector2D& Center, const FVector2D& TextSize, const FLinearColor& Color)
+{
+	const double Height = TextSize.Y * 1.5;
+	const double Width = TextSize.X + Height * 1.3;
+	const FVector2D Corner = Center - FVector2D(Width, Height) * 0.5;
+	if (!BrushTexture)
+	{
+		DrawRect(Color, Corner.X, Corner.Y, Width, Height);
+		return;
+	}
+
+	// The ends of the stroke keep their shape
+	constexpr double LeftPart = 0.09;
+	constexpr double RightPart = 0.2;
+	const double LeftWidth = Height * 0.36;
+	const double RightWidth = Height * 0.8;
+	DrawTexture(BrushTexture, Corner.X, Corner.Y, LeftWidth, Height, 0.0f, 0.0f, LeftPart, 1.0f, Color);
+	DrawTexture(BrushTexture, Corner.X + LeftWidth, Corner.Y, Width - LeftWidth - RightWidth, Height, LeftPart, 0.0f, 1.0 - LeftPart - RightPart, 1.0f, Color);
+	DrawTexture(BrushTexture, Corner.X + Width - RightWidth, Corner.Y, RightWidth, Height, 1.0 - RightPart, 0.0f, RightPart, 1.0f, Color);
+}
+
+void AFourFacingFearHUD::PushTilt(const FVector2D& Center, double Degrees, double Zoom)
+{
+	const FVector Pivot(Center.X, Center.Y, 0.0);
+	Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-Pivot) * FScaleMatrix(FVector(Zoom, Zoom, 1.0)) * FRotationMatrix(FRotator(0.0, Degrees, 0.0)) * FTranslationMatrix(Pivot));
+}
+
+void AFourFacingFearHUD::PopTilt()
+{
+	Canvas->Canvas->PopTransform();
+}
+
 void AFourFacingFearHUD::DrawCenteredText(const FString& Text, const FLinearColor& Color, float Y, float Scale, float OffsetX)
 {
-	DrawWords(Text, Color, FVector2D(Canvas->ClipX * 0.5 + Canvas->ClipY * OffsetX, Canvas->ClipY * Y), Scale);
+	if (Text.IsEmpty())
+	{
+		return;
+	}
+
+	// The numbers of the countdowns need no background
+	const FVector2D Center(Canvas->ClipX * 0.5 + Canvas->ClipY * OffsetX, Canvas->ClipY * Y);
+	if (Text.IsNumeric())
+	{
+		DrawWords(Text, Color, Center, Scale);
+		return;
+	}
+
+	const FVector2D Size = MeasureText(Text, Scale);
+	const double Zoom = FMath::Min(1.0, Canvas->ClipX * 0.88 / FMath::Max(1.0, Size.X));
+	PushTilt(Center, Scale >= FourFacingFearHUDStyle::TitleScale ? -1.5 : 0.0, Zoom);
+	DrawBrush(Center, Size, FourFacingFearHUDStyle::Stroke);
+	DrawWords(Text, Color, Center, Scale);
+	PopTilt();
+}
+
+void AFourFacingFearHUD::DrawMessage()
+{
+	const AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetOwningPlayerController());
+	const FString Text = PlayerController ? PlayerController->GetMessage() : FString();
+	if (Text.IsEmpty())
+	{
+		return;
+	}
+
+	// Thrown on the screen, a little too big at first
+	constexpr float Scale = 2.9f;
+	const FVector2D Center(Canvas->ClipX * 0.5, Canvas->ClipY * 0.3);
+	const FVector2D Size = MeasureText(Text, Scale);
+	const double Arrival = FMath::Clamp(1.0 - PlayerController->GetMessageAge() / 0.16, 0.0, 1.0);
+	const double Zoom = FMath::Min(1.0, Canvas->ClipX * 0.84 / FMath::Max(1.0, Size.X)) * (1.0 + 0.35 * Arrival);
+
+	const FLinearColor Color = PlayerController->GetMessageColor();
+	const FLinearColor Paint(Color.R * 0.3f, Color.G * 0.22f, Color.B * 0.2f, 0.94f);
+	PushTilt(Center, -2.5, Zoom);
+	DrawBrush(Center, Size, Paint);
+	DrawWords(Text, FLinearColor(1.0f, 0.78f, 0.28f), Center, Scale);
+	PopTilt();
 }
 
 double AFourFacingFearHUD::GetKeyWidth(const FString& KeyName, double Height) const
 {
-	const float TextScale = static_cast<float>(Height / Canvas->ClipY * 1080.0 / 32.0);
+	if (KeyName == FourFacingFearHUDStyle::LeftMouse || KeyName == FourFacingFearHUDStyle::RightMouse)
+	{
+		return Height * 0.8;
+	}
+	const float TextScale = static_cast<float>(Height / Canvas->ClipY * 1080.0 / 38.0);
 	return FMath::Max(Height, MeasureText(KeyName, TextScale).X + Height * 0.6);
 }
 
 void AFourFacingFearHUD::DrawKey(const FString& KeyName, const FVector2D& Center, double Height, const FLinearColor& Tint)
 {
+	const bool bLeft = KeyName == FourFacingFearHUDStyle::LeftMouse;
+	if (UTexture2D* Mouse = bLeft ? MouseLeftTexture.Get() : (KeyName == FourFacingFearHUDStyle::RightMouse ? MouseRightTexture.Get() : nullptr))
+	{
+		const double Size = Height * 1.22;
+		DrawTexture(Mouse, Center.X - Size * 0.5, Center.Y - Size * 0.5, Size, Size, 0.0f, 0.0f, 1.0f, 1.0f, Tint);
+		return;
+	}
+
 	const double Width = GetKeyWidth(KeyName, Height);
 	const FVector2D Corner = Center - FVector2D(Width, Height) * 0.5;
+	PushTilt(Center, -3.0);
 	if (KeyTexture)
 	{
 		// The sides keep their shape, and the middle is stretched for the long names
@@ -135,20 +333,22 @@ void AFourFacingFearHUD::DrawKey(const FString& KeyName, const FVector2D& Center
 	}
 	else
 	{
-		DrawRect(FLinearColor(0.85f, 0.8f, 0.7f) * Tint, Corner.X, Corner.Y, Width, Height);
+		DrawRect(FourFacingFearHUDStyle::Cream * Tint, Corner.X, Corner.Y, Width, Height);
 	}
 
 	// The face of the key is a bit higher than its middle
-	const float TextScale = static_cast<float>(Height / Canvas->ClipY * 1080.0 / 32.0);
-	DrawWords(KeyName, FLinearColor(0.03f, 0.022f, 0.015f, Tint.A), Center - FVector2D(0.0, Height * 0.05), TextScale, false);
+	const float TextScale = static_cast<float>(Height / Canvas->ClipY * 1080.0 / 38.0);
+	const FLinearColor Ink = FourFacingFearHUDStyle::Ink;
+	DrawWords(KeyName, FLinearColor(Ink.R, Ink.G, Ink.B, Tint.A), Center - FVector2D(0.0, Height * 0.04), TextScale, false);
+	PopTilt();
 }
 
-void AFourFacingFearHUD::DrawWithKeys(const FString& Text, const FLinearColor& Color, const FVector2D& Center, float Scale)
+void AFourFacingFearHUD::DrawWithKeys(const FString& Text, const FLinearColor& Color, const FVector2D& Center, float Scale, double Zoom)
 {
 	TArray<FString> Pieces;
 	Text.ParseIntoArray(Pieces, TEXT("|"));
 
-	const double KeyHeight = 30.0 * Scale * Canvas->ClipY / 1080.0;
+	const double KeyHeight = 34.0 * Scale * Canvas->ClipY / 1080.0;
 	const double Gap = KeyHeight * 0.3;
 	TArray<double> Widths;
 	double Total = -Gap;
@@ -159,6 +359,8 @@ void AFourFacingFearHUD::DrawWithKeys(const FString& Text, const FLinearColor& C
 		Total += Widths.Last() + Gap;
 	}
 
+	PushTilt(Center, 0.0, Zoom);
+	DrawBrush(Center, FVector2D(Total, KeyHeight), FourFacingFearHUDStyle::Stroke);
 	double X = Center.X - Total * 0.5;
 	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
 	{
@@ -173,27 +375,31 @@ void AFourFacingFearHUD::DrawWithKeys(const FString& Text, const FLinearColor& C
 		}
 		X += Widths[Index] + Gap;
 	}
+	PopTilt();
 }
 
 void AFourFacingFearHUD::DrawLabel(const FString& Text, const FVector2D& Center, float Scale)
 {
-	if (Text.IsEmpty())
+	if (!Text.IsEmpty())
 	{
-		return;
+		DrawBrush(Center, MeasureText(Text, Scale), FourFacingFearHUDStyle::Stroke);
+		DrawWords(Text, FourFacingFearHUDStyle::Cream, Center, Scale);
 	}
-	if (ShadeTexture)
-	{
-		// The sides of the shade are transparent
-		const FVector2D Size = MeasureText(Text, Scale) * FVector2D(1.0, 1.7) + FVector2D(Canvas->ClipY * 0.07, 0.0);
-		DrawTexture(ShadeTexture, Center.X - Size.X * 0.5, Center.Y - Size.Y * 0.5, Size.X, Size.Y, 0.0f, 0.0f, 1.0f, 1.0f, FLinearColor(1.0f, 1.0f, 1.0f, 0.8f));
-	}
-	DrawWords(Text, FLinearColor(1.0f, 0.94f, 0.82f), Center, Scale);
 }
 
 FString AFourFacingFearHUD::GetKeyName(EGameKey Key) const
 {
 	const UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>();
-	return GameSettings ? GameSettings->GetKey(Key).GetDisplayName().ToString() : FString();
+	const FKey GameKey = GameSettings ? GameSettings->GetKey(Key) : FKey();
+	if (GameKey == EKeys::LeftMouseButton)
+	{
+		return FourFacingFearHUDStyle::LeftMouse;
+	}
+	if (GameKey == EKeys::RightMouseButton)
+	{
+		return FourFacingFearHUDStyle::RightMouse;
+	}
+	return GameKey == EKeys::SpaceBar ? FString(TEXT("Space")) : GameKey.GetDisplayName().ToString();
 }
 
 bool AFourFacingFearHUD::FindMarker(const AActor* Actor, FVector& OutWorld, FVector2D& OutScreen) const
@@ -275,7 +481,7 @@ void AFourFacingFearHUD::DrawPrompt()
 	}
 	if (Character->IsHiding())
 	{
-		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Grab) + TEXT("|Come out"), FLinearColor::White, FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.72), 1.4f);
+		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Interact) + TEXT("|Come out"), FLinearColor::White, FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.72), 1.4f);
 		return;
 	}
 
@@ -284,29 +490,20 @@ void AFourFacingFearHUD::DrawPrompt()
 	DrawMarkers(Target);
 
 	const FString Prompt = Interactable ? Interactable->GetPrompt() : FString();
-	const bool bUsable = Interactable && Interactable->IsUsable() && !Prompt.IsEmpty();
+	const bool bUsable = Interactable && Interactable->CanInteract();
 
-	// Same order as on the keyboard
-	struct FAction
+	const auto GetPart = [&](EGameKey Key, EActionKey Action)
 	{
-		EGameKey Key;
-		FString Text;
+		const FString Text = Interactable ? Interactable->GetActionPrompt(Action) : FString();
+		return Text.IsEmpty() ? FString() : FString::Printf(TEXT("#%s|%s"), *GetKeyName(Key), *Text);
 	};
-	const FAction Actions[] = {
-		{ EGameKey::AllIn, Interactable ? Interactable->GetSecondPrompt() : FString() },
-		{ EGameKey::Interact, bUsable ? Prompt : FString() },
-		{ EGameKey::Grab, Interactable ? Interactable->GetGrabPrompt() : FString() },
-		{ EGameKey::TakeBack, Interactable ? Interactable->GetTakeBackPrompt() : FString() }
-	};
-	TArray<FString> Lines;
-	for (const FAction& Action : Actions)
-	{
-		if (!Action.Text.IsEmpty())
-		{
-			Lines.Add(FString::Printf(TEXT("#%s|%s"), *GetKeyName(Action.Key), *Action.Text));
-		}
-	}
-	if (Prompt.IsEmpty() && Lines.IsEmpty())
+	const FString Title = Interactable ? Interactable->GetTitle() : FString();
+	const FString PrimaryPart = GetPart(EGameKey::Primary, EActionKey::Primary);
+	const FString SecondaryPart = GetPart(EGameKey::Secondary, EActionKey::Secondary);
+	const FString AgainPart = GetPart(EGameKey::Again, EActionKey::Again);
+	const FString InteractPart = bUsable ? FString::Printf(TEXT("#%s|%s"), *GetKeyName(EGameKey::Interact), *Prompt) : FString();
+	const bool bHasAction = !PrimaryPart.IsEmpty() || !SecondaryPart.IsEmpty() || !AgainPart.IsEmpty();
+	if (Prompt.IsEmpty() && !bHasAction)
 	{
 		FocusedActor = nullptr;
 		return;
@@ -333,51 +530,72 @@ void AFourFacingFearHUD::DrawPrompt()
 	const double Age = FMath::Clamp((Time - FocusTime) / 0.18, 0.0, 1.0);
 	const double Pop = 0.5 + 0.5 * Age + 0.25 * FMath::Sin(Age * UE_DOUBLE_PI);
 	const double Unit = Canvas->ClipY / 1080.0;
-	const FVector2D Below(Screen.X, Screen.Y + 48.0 * Unit);
+	const FLinearColor Cream = FourFacingFearHUDStyle::Cream;
 
-	if (Lines.Num() > 1)
-	{
-		DrawWithKeys(FString::Join(Lines, TEXT("   |")), FLinearColor(1.0f, 0.94f, 0.82f), Screen, 1.45f);
-		return;
-	}
-	if (Lines.Num() == 1 && !bUsable)
-	{
-		// Something to take, or a single action on another key
-		FString KeyPart;
-		FString TextPart;
-		Lines[0].RightChop(1).Split(TEXT("|"), &KeyPart, &TextPart);
-		DrawKey(KeyPart, Screen, 52.0 * Unit * Pop);
-		DrawLabel(TextPart, Below, 1.3f);
-		return;
-	}
-	if (!bUsable)
-	{
-		DrawLabel(Prompt, Screen, 1.3f);
-		return;
-	}
-
-	const FString KeyName = GetKeyName(EGameKey::Interact);
 	const AInteractiveSpot* Spot = Cast<AInteractiveSpot>(Target);
+	if (Spot && Spot->IsAlternating())
+	{
+		// The button to press now is the big one
+		const bool bSecond = Spot->IsSecondKeyNext();
+		const FLinearColor Other(0.4f, 0.4f, 0.4f, 0.9f);
+		const FVector2D Offset(44.0 * Unit, 0.0);
+		DrawKey(GetKeyName(EGameKey::Primary), Screen - Offset, (bSecond ? 50.0 : 84.0) * Unit, bSecond ? Other : FLinearColor::White);
+		DrawKey(GetKeyName(EGameKey::Secondary), Screen + Offset, (bSecond ? 84.0 : 50.0) * Unit, bSecond ? FLinearColor::White : Other);
+		DrawLabel(Title, Screen + FVector2D(0.0, 82.0 * Unit), 1.5f);
+		return;
+	}
+
+	if (!bHasAction)
+	{
+		// Only one thing to do, or the reason why it is not possible
+		if (bUsable && !Interactable->HasMarker())
+		{
+			// Small, so that the gates of the map can still be seen: the key on the gate, and the text below
+			const FVector2D Below(Screen.X, Screen.Y + 46.0 * Unit);
+			const FLinearColor LightStroke(0.004f, 0.003f, 0.003f, 0.55f);
+			DrawKey(GetKeyName(EGameKey::Interact), Screen, 48.0 * Unit * Pop);
+			DrawBrush(Below, MeasureText(Prompt, 1.2f) * FVector2D(1.0, 0.8), LightStroke);
+			DrawWords(Prompt, Cream, Below, 1.2f);
+		}
+		else if (bUsable)
+		{
+			DrawWithKeys(InteractPart, Cream, Screen, 1.5f, Pop);
+		}
+		else
+		{
+			DrawLabel(Prompt, Screen, 1.5f);
+		}
+		return;
+	}
+
+	// Name, mouse, then keyboard
+	double Y = Screen.Y;
+	if (!Title.IsEmpty())
+	{
+		const FVector2D TitleCenter(Screen.X, Y - 72.0 * Unit);
+		PushTilt(TitleCenter, -1.5);
+		DrawBrush(TitleCenter, MeasureText(Title, 2.0f), FourFacingFearHUDStyle::Stroke);
+		DrawWords(Title, FourFacingFearHUDStyle::Gold, TitleCenter, 2.0f);
+		PopTilt();
+	}
+	const auto DrawLine = [&](const FString& First, const FString& Second, const FLinearColor& Color, float Scale)
+	{
+		if (!First.IsEmpty() || !Second.IsEmpty())
+		{
+			DrawWithKeys(First + (First.IsEmpty() || Second.IsEmpty() ? TEXT("") : TEXT("    |")) + Second, Color, FVector2D(Screen.X, Y), Scale);
+			Y += (28.0 + 26.0 * Scale) * Unit;
+		}
+	};
+	DrawLine(PrimaryPart, SecondaryPart, Cream, 1.45f);
 	if (Spot && Spot->IsBetting())
 	{
-		const FString Line = FString::Printf(TEXT("#%s|All in   |#%s|+10   |#%s|Take back"), *GetKeyName(EGameKey::AllIn), *KeyName, *GetKeyName(EGameKey::TakeBack));
-		DrawWithKeys(Line, FLinearColor(1.0f, 0.78f, 0.3f), Screen, 1.3f);
-		DrawLabel(Prompt, Below, 1.3f);
-	}
-	else if (Spot && Spot->IsAlternating())
-	{
-		// The key to press now is the big one
-		const bool bSecond = Spot->IsSecondKeyNext();
-		const FLinearColor Other(0.35f, 0.35f, 0.35f, 0.9f);
-		const FVector2D Offset(42.0 * Unit, 0.0);
-		DrawKey(KeyName, Screen + Offset, (bSecond ? 42.0 : 66.0) * Unit, bSecond ? Other : FLinearColor::White);
-		DrawKey(GetKeyName(EGameKey::AllIn), Screen - Offset, (bSecond ? 66.0 : 42.0) * Unit, bSecond ? FLinearColor::White : Other);
-		DrawLabel(Prompt, Below + FVector2D(0.0, 14.0 * Unit), 1.3f);
+		// What starts the game stands out
+		DrawLine(InteractPart, FString(), FourFacingFearHUDStyle::Green, 1.9f);
+		DrawLine(AgainPart, FString(), FourFacingFearHUDStyle::Gold, 1.45f);
 	}
 	else
 	{
-		DrawKey(KeyName, Screen, 52.0 * Unit * Pop);
-		DrawLabel(Prompt, Below, 1.3f);
+		DrawLine(InteractPart, AgainPart, Cream, 1.45f);
 	}
 }
 
@@ -406,7 +624,7 @@ void AFourFacingFearHUD::DrawMatch()
 	const bool bPlaying = AArmWrestling::GetMatchOf(GetOwningPawn()) != nullptr;
 	const FLinearColor Good(0.25f, 0.9f, 0.3f);
 	const FLinearColor Bad(0.9f, 0.18f, 0.12f);
-	const FString KeyName = GetKeyName(EGameKey::Jump);
+	const FString KeyName = GetKeyName(EGameKey::Primary);
 	const double CenterX = Canvas->ClipX * 0.5;
 
 	if (Match->GetState() == EWrestlingState::Countdown)
@@ -491,7 +709,7 @@ void AFourFacingFearHUD::DrawDuel()
 
 	const APawn* Pawn = GetOwningPawn();
 	const bool bPlaying = ADrinkingDuel::GetDuelOf(Pawn) != nullptr;
-	const FString KeyName = GetKeyName(EGameKey::Jump);
+	const FString KeyName = GetKeyName(EGameKey::Primary);
 	const double CenterX = Canvas->ClipX * 0.5;
 	const double Unit = Canvas->ClipY / 1080.0;
 	const FLinearColor Good(0.25f, 0.9f, 0.3f);
@@ -502,7 +720,8 @@ void AFourFacingFearHUD::DrawDuel()
 	{
 		if (bPlaying)
 		{
-			DrawWithKeys(FString::Printf(TEXT("Hold|#%s|to drink, release before the red"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.2), 2.0f);
+			DrawWithKeys(FString::Printf(TEXT("Hold|#%s|to pour your beer on the cactus"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.2), 2.0f);
+			DrawCenteredText(TEXT("BUT NOT WHEN THE BOAR LOOKS AT YOU!"), Bad, 0.27f, 2.0f);
 		}
 
 		const int32 SecondsLeft = FMath::CeilToInt32(Duel->GetCountdown());
@@ -537,31 +756,32 @@ void AFourFacingFearHUD::DrawDuel()
 		return;
 	}
 
-	DrawCenteredText(Duel->GetHint(), FLinearColor(1.0f, 0.78f, 0.3f), 0.22f, 1.8f);
-
-	// Belly, with the part to avoid in red
-	const FBox2D Bar = DrawBar(0.72f, 0.45f, 0.034f);
-	const double BarWidth = Bar.GetSize().X;
-	const double BarHeight = Bar.GetSize().Y;
-	const float Limit = FMath::Clamp(Duel->GetBellyLimit(), 0.0f, 1.0f);
-	const float Belly = FMath::Clamp(Duel->GetBelly(), 0.0f, 1.0f);
-
-	// Fills the last part of the bar, even when the limit is at the end
-	const float RedStart = FMath::Min(Limit, 1.0f) * 0.94f;
-	DrawRect(FLinearColor(0.25f, 0.22f, 0.2f), Bar.Min.X, Bar.Min.Y, BarWidth, BarHeight);
-	DrawRect(Bad, Bar.Min.X + BarWidth * RedStart, Bar.Min.Y, BarWidth * (1.0f - RedStart), BarHeight);
-	DrawRect(Good, Bar.Min.X, Bar.Min.Y, BarWidth * Belly * 0.94f, BarHeight);
-	DrawRect(FLinearColor::White, Bar.Min.X + BarWidth * Belly * 0.94f - 3.0, Bar.Min.Y - 8.0, 6.0, BarHeight + 16.0);
-
-	if (Duel->IsBurping())
+	if (Duel->IsStunned())
 	{
 		const float Shake = 0.006f * FMath::Sin(GetWorld()->GetTimeSeconds() * 60.0f);
-		DrawCenteredText(TEXT("BUUUUURP!"), Bad, 0.5f + Shake, 5.0f, Shake);
+		DrawCenteredText(TEXT("CAUGHT!"), Bad, 0.5f + Shake, 5.0f, Shake);
+		DrawCenteredText(TEXT("HE FILLS YOUR MUG AGAIN"), FLinearColor::White, 0.6f, 1.6f);
+		return;
 	}
-	else
+
+	DrawWithKeys(FString::Printf(TEXT("#%s|Hold to pour"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.86), 1.4f);
+	if (Duel->GetPlayerProgress() >= 1.0f)
 	{
-		DrawWithKeys(FString::Printf(TEXT("#%s|HOLD TO DRINK"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.79), 1.4f);
+		// The player knows the rules by now
+		const bool bLast = Duel->GetPlayerProgress() >= ADrinkingDuel::NumMugs - 1;
+		DrawCenteredText(bLast ? TEXT("LAST MUG: HE IS SILENT NOW") : TEXT("NO MORE HELP: WATCH HIS MUG"), Gold, 0.21f, 1.6f);
+		return;
 	}
+
+	// For the first mug, what the boar does is also written, with the colors of a traffic light
+	const EBoarGaze Gaze = Duel->GetGaze();
+	const FLinearColor Color = Gaze == EBoarGaze::Drinking ? Good : (Gaze == EBoarGaze::Suspicious ? Gold : Bad);
+	const TCHAR* const GazeText = Gaze == EBoarGaze::Drinking ? TEXT("HE IS DRINKING: POUR!") : (Gaze == EBoarGaze::Suspicious ? TEXT("CAREFUL...") : TEXT("HE IS LOOKING!"));
+	const FVector2D Size(Canvas->ClipY * 0.5, Canvas->ClipY * 0.06);
+	const FVector2D Corner(CenterX - Size.X * 0.5, Canvas->ClipY * 0.75);
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), Corner.X - 4.0, Corner.Y - 4.0, Size.X + 8.0, Size.Y + 8.0);
+	DrawRect(Color * FLinearColor(0.55f, 0.55f, 0.55f, 1.0f), Corner.X, Corner.Y, Size.X, Size.Y);
+	DrawWords(GazeText, FLinearColor::White, Corner + Size * 0.5, 2.0f);
 }
 
 void AFourFacingFearHUD::DrawSpyScreen()
@@ -598,7 +818,7 @@ void AFourFacingFearHUD::DrawSpyScreen()
 		if (!Screen->IsGambleOver())
 		{
 			const bool bWin = Screen->IsHesitatingOnWin();
-			DrawCenteredText(TEXT("DOUBLE OR NOTHING"), FLinearColor(1.0f, 0.78f, 0.3f), 0.3f, 2.2f);
+			DrawCenteredText(TEXT("DOUBLE OR NOTHING"), FourFacingFearHUDStyle::Gold, 0.3f, 2.2f);
 			DrawCenteredText(bWin ? FString(TEXT("YOU LEAVE")) : FString::Printf(TEXT("%s JOINS YOU"), *TargetName), bWin ? Good : Bad, 0.42f, 4.0f);
 		}
 		else if (Screen->IsGambleWon())
@@ -618,12 +838,83 @@ void AFourFacingFearHUD::DrawSpyScreen()
 		}
 	}
 	const FString Title = FString::Printf(TEXT("LIVE   %s"), *TargetName);
-	DrawWords(Title, FLinearColor::White, FVector2D(100.0 * Unit + MeasureText(Title, 1.8f).X * 0.5, 67.0 * Unit), 1.8f);
+	DrawLabel(Title, FVector2D(130.0 * Unit + MeasureText(Title, 1.8f).X * 0.5, 67.0 * Unit), 1.8f);
 
-	const FString Next = Screen->GetNumTargets() > 1 ? FString::Printf(TEXT("|#%s|Next teammate"), *GetKeyName(EGameKey::Interact)) : FString();
-	const FString Keys = FString::Printf(TEXT("#%s|Double or nothing     %s     |#%s|Leave"), *GetKeyName(EGameKey::AllIn), *Next, *GetKeyName(EGameKey::Grab));
-	DrawCenteredText(FString::Printf(TEXT("DOUBLE OR NOTHING: YOU LEAVE, OR %s JOINS YOU"), *TargetName), FLinearColor(1.0f, 0.78f, 0.3f), 0.87f, 1.4f);
-	DrawWithKeys(Keys, FLinearColor(1.0f, 0.94f, 0.82f), FVector2D(Width * 0.5, Height * 0.93), 1.5f);
+	const FString Next = Screen->GetNumTargets() > 1 ? FString::Printf(TEXT("#%s|Next teammate     |"), *GetKeyName(EGameKey::Primary)) : FString();
+	const FString Keys = Next + FString::Printf(TEXT("#%s|Double or nothing     |#%s|Leave"), *GetKeyName(EGameKey::Interact), *GetKeyName(EGameKey::Secondary));
+	DrawCenteredText(FString::Printf(TEXT("DOUBLE OR NOTHING: YOU LEAVE, OR %s JOINS YOU"), *TargetName), FourFacingFearHUDStyle::Gold, 0.87f, 1.4f);
+	DrawWithKeys(Keys, FourFacingFearHUDStyle::Cream, FVector2D(Width * 0.5, Height * 0.93), 1.5f);
+}
+
+void AFourFacingFearHUD::DrawWayOut()
+{
+	const ABoarTable* Table = ADenActor::Find<ABoarTable>(GetWorld());
+	const APlayerController* PlayerController = GetOwningPlayerController();
+	const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(GetOwningPawn());
+	if (!Table || !PlayerController || AArmWrestling::GetMatchOf(Character) || ADrinkingDuel::GetDuelOf(Character) || ASpyScreen::GetUsedBy(Character))
+	{
+		return;
+	}
+
+	FVector View;
+	FRotator ViewRotation;
+	PlayerController->GetPlayerViewPoint(View, ViewRotation);
+	const FVector Local = ViewRotation.UnrotateVector(Table->GetWayOut() - View);
+
+	// On the door, or on the side of the screen where the player must turn
+	const FVector Projected = Project(Table->GetWayOut());
+	const double Margin = Canvas->ClipX * 0.12;
+	if (Local.X > 0.0 && Projected.X > Margin && Projected.X < Canvas->ClipX - Margin)
+	{
+		const double Bounce = Canvas->ClipY * 0.01 * FMath::Sin(GetWorld()->GetTimeSeconds() * 4.0);
+		DrawLabel(TEXT("YOU CAN LEAVE!"), FVector2D(Projected.X, FMath::Clamp(Projected.Y - Canvas->ClipY * 0.1, Canvas->ClipY * 0.18, Canvas->ClipY * 0.7) + Bounce), 1.8f);
+	}
+	else
+	{
+		const bool bRight = Local.Y > 0.0;
+		const FString Direction = bRight ? TEXT("WAY OUT  >>>") : TEXT("<<<  WAY OUT");
+		const FVector2D Center(bRight ? Canvas->ClipX - Margin : Margin, Canvas->ClipY * 0.5);
+		DrawBrush(Center, MeasureText(Direction, 1.8f), FourFacingFearHUDStyle::Stroke);
+		DrawWords(Direction, FourFacingFearHUDStyle::Green, Center, 1.8f);
+	}
+}
+
+void AFourFacingFearHUD::DrawWallet(const AFourFacingFearPlayerState& PlayerInfo)
+{
+	const double Unit = Canvas->ClipY / 1080.0;
+	const FVector2D CoinCenter(100.0 * Unit, Canvas->ClipY - 95.0 * Unit);
+	const FString Money = FString::FromInt(PlayerInfo.GetMoney());
+	const FString Goal = FString::Printf(TEXT("/ %d"), AFourFacingFearPlayerState::ReleasePrice);
+	const bool bRich = PlayerInfo.GetMoney() >= AFourFacingFearPlayerState::ReleasePrice;
+	constexpr float MoneyScale = 3.2f;
+	constexpr float GoalScale = 1.6f;
+	const double MoneyWidth = MeasureText(Money, MoneyScale).X;
+	const double GoalWidth = MeasureText(Goal, GoalScale).X;
+	const double TextLeft = CoinCenter.X + 72.0 * Unit;
+
+	const double Right = TextLeft + MoneyWidth + 14.0 * Unit + GoalWidth;
+	const double Left = CoinCenter.X - 34.0 * Unit;
+	DrawBrush(FVector2D((Left + Right) * 0.5, CoinCenter.Y), FVector2D(Right - Left, 72.0 * Unit), FourFacingFearHUDStyle::Stroke);
+
+	// The coin jumps when the money changes
+	const float ChangeAge = GetWorld()->GetTimeSeconds() - PlayerInfo.GetLastChangeTime();
+	const double Pop = 1.0 + 0.3 * FMath::Max(0.0f, 1.0f - ChangeAge / 0.35f);
+	if (CoinTexture)
+	{
+		const double Size = 96.0 * Unit * Pop;
+		DrawTexture(CoinTexture, CoinCenter.X - Size * 0.5, CoinCenter.Y - Size * 0.5, Size, Size, 0.0f, 0.0f, 1.0f, 1.0f);
+	}
+
+	DrawWords(Money, bRich ? FLinearColor(0.35f, 1.0f, 0.4f) : FLinearColor(1.0f, 0.66f, 0.16f), FVector2D(TextLeft + MoneyWidth * 0.5, CoinCenter.Y), MoneyScale);
+	DrawWords(Goal, FLinearColor(0.75f, 0.68f, 0.55f), FVector2D(TextLeft + MoneyWidth + 14.0 * Unit + GoalWidth * 0.5, CoinCenter.Y + 11.0 * Unit), GoalScale);
+
+	// The last change goes up and fades away
+	if (ChangeAge < 1.8f && PlayerInfo.GetLastChange() != 0)
+	{
+		FLinearColor Color = PlayerInfo.GetLastChange() > 0 ? FLinearColor(0.3f, 1.0f, 0.35f) : FLinearColor(1.0f, 0.3f, 0.25f);
+		Color.A = 1.0f - ChangeAge / 1.8f;
+		DrawWords(FString::Printf(TEXT("%+d"), PlayerInfo.GetLastChange()), Color, FVector2D(TextLeft + MoneyWidth * 0.5, CoinCenter.Y - (62.0 + 30.0 * ChangeAge) * Unit), 2.2f);
+	}
 }
 
 void AFourFacingFearHUD::DrawPlace()
@@ -637,16 +928,11 @@ void AFourFacingFearHUD::DrawPlace()
 
 	if (State->GetPlace() == EPlayerPlace::Den)
 	{
-		const FString Wallet = FString::Printf(TEXT("COINS  %d / %d"), State->GetMoney(), AFourFacingFearPlayerState::ReleasePrice);
-		DrawCenteredText(Wallet, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
-
-		// The last change goes up and fades away
-		const float Age = GetWorld()->GetTimeSeconds() - State->GetLastChangeTime();
-		if (Age < 1.5f && State->GetLastChange() != 0)
+		const bool bRich = State->GetMoney() >= AFourFacingFearPlayerState::ReleasePrice;
+		DrawWallet(*State);
+		if (bRich)
 		{
-			FLinearColor Color = State->GetLastChange() > 0 ? FLinearColor(0.3f, 1.0f, 0.35f) : FLinearColor(1.0f, 0.3f, 0.25f);
-			Color.A = 1.0f - Age / 1.5f;
-			DrawCenteredText(FString::Printf(TEXT("%+d"), State->GetLastChange()), Color, 0.11f - 0.02f * Age, 1.6f);
+			DrawWayOut();
 		}
 	}
 	else if (State->GetPlace() == EPlayerPlace::Burrow)
@@ -654,7 +940,7 @@ void AFourFacingFearHUD::DrawPlace()
 		if (const ABurrow* Burrow = ADenActor::Find<ABurrow>(GetWorld()))
 		{
 			const FString Keys = Burrow->IsDoorOpen() ? FString(TEXT("THE DOOR IS OPEN!")) : FString::Printf(TEXT("KEYS  %d / %d"), Burrow->GetNumKeys(), ABurrow::GetNumLocks());
-			DrawCenteredText(Keys, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
+			DrawCenteredText(Keys, FourFacingFearHUDStyle::Gold, 0.05f, 1.6f);
 		}
 	}
 }
@@ -708,13 +994,13 @@ void AFourFacingFearHUD::DrawCellar()
 	}
 	else if (Cellar->GetNumPulled() < ACellarPuzzle::NumLevers)
 	{
-		Objective = FString::Printf(TEXT("LEVERS  %d / %d"), Cellar->GetNumPulled(), ACellarPuzzle::NumLevers);
+		Objective = FString::Printf(TEXT("{lever}  %d / %d"), Cellar->GetNumPulled(), ACellarPuzzle::NumLevers);
 	}
 	else
 	{
 		Objective = TEXT("FIND THE KEY");
 	}
-	DrawCenteredText(Objective, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
+	DrawCenteredText(Objective, FourFacingFearHUDStyle::Gold, 0.05f, 1.6f);
 
 	DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Radio) + TEXT("|Hold to talk in the walkie-talkie"), FLinearColor(0.7f, 0.7f, 0.7f), FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.97), 1.0f);
 }
@@ -891,20 +1177,20 @@ void AFourFacingFearHUD::DrawStudio()
 	if (bActive)
 	{
 		const FString Title = FString::Printf(TEXT("PHOTO %d / %d"), Studio->GetRound() + 1, AStudioPuzzle::NumRounds);
-		DrawCenteredText(Title, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
+		DrawCenteredText(Title, FourFacingFearHUDStyle::Gold, 0.05f, 1.6f);
 		if (!bShooting)
 		{
 			const APlayerState* PhotographerState = Studio->GetPhotographer() ? Studio->GetPhotographer()->GetPlayerState() : nullptr;
 			const FString PhotographerText = Studio->GetPhotographer() == Character ? FString(TEXT("YOU ARE THE PHOTOGRAPHER"))
 				: FString::Printf(TEXT("PHOTOGRAPHER: %s"), PhotographerState ? *PhotographerState->GetPlayerName() : TEXT("?"));
-			DrawCenteredText(PhotographerText, FLinearColor(0.85f, 0.85f, 0.85f), 0.09f, 1.2f);
+			DrawCenteredText(PhotographerText, FourFacingFearHUDStyle::Cream, 0.115f, 1.2f);
 		}
 	}
 
 	if (bUsed && bActive)
 	{
 		const FString Main = FString(bShooting ? TEXT("|Take the picture     |#") : TEXT("|Change pose     |#"));
-		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Interact) + Main + GetKeyName(EGameKey::Grab) + TEXT("|Leave"), FLinearColor(1.0f, 0.94f, 0.82f), FVector2D(CenterX, Canvas->ClipY * 0.93), 1.5f);
+		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Primary) + Main + GetKeyName(EGameKey::Secondary) + TEXT("|Leave"), FourFacingFearHUDStyle::Cream, FVector2D(CenterX, Canvas->ClipY * 0.93), 1.5f);
 	}
 	if (Studio->GetPhase() == EStudioPhase::Countdown && Studio->GetSecondsLeft() > 0)
 	{

@@ -73,12 +73,15 @@ void ARouletteTable::BeginPlay()
 			AInteractiveSpot* Spot = AInteractiveSpot::SpawnOn(this, FourFacingFearRoulette::FieldLocations[Color] + FVector(0.0, 0.0, 3.0), FVector(FourFacingFearRoulette::FieldWidths[Color], 68.0, 8.0), FString());
 			Spot->SetBetting();
 			Spot->OnBet.AddUObject(this, &ARouletteTable::HandleBet);
+			Spot->OnUsed.AddUObject(this, &ARouletteTable::HandleSpin);
+			Spot->OnAction.AddUObject(this, &ARouletteTable::HandleAction);
 			BetSpots.Add(Spot);
 		}
 
 		// The wheel itself, away from the fields
 		SpinSpot = AInteractiveSpot::SpawnOn(this, FourFacingFearRoulette::WheelLocation + FVector(-4.0, 0.0, 8.0), FVector(94.0, 100.0, 26.0), FString());
 		SpinSpot->OnUsed.AddUObject(this, &ARouletteTable::HandleSpin);
+		SpinSpot->OnAction.AddUObject(this, &ARouletteTable::HandleAction);
 		RefreshBets();
 	}
 }
@@ -221,11 +224,31 @@ void ARouletteTable::RefreshBets()
 	for (int32 Index = 0; Index < BetSpots.Num(); ++Index)
 	{
 		const ERouletteColor Color = static_cast<ERouletteColor>(Index);
-		BetSpots[Index]->SetPrompt(bSpinning ? FString() : FString::Printf(TEXT("%s (pays x%d)"), GetColorName(Color), GetPayout(Color)));
+		AInteractiveSpot* Spot = BetSpots[Index];
+		Spot->SetTitle(bSpinning ? FString() : FString::Printf(TEXT("%s  -  PAYS x%d"), GetColorName(Color), GetPayout(Color)));
+		Spot->SetPrompt(!bSpinning && !Bets.IsEmpty() ? TEXT("SPIN") : TEXT(""));
+		Spot->SetBetting(!bSpinning);
+		Spot->SetActionPrompt(EActionKey::Primary, bSpinning ? TEXT("") : TEXT("+10 (hold for more)"));
+		Spot->SetActionPrompt(EActionKey::Secondary, !bSpinning && !Bets.IsEmpty() ? TEXT("Take back") : TEXT(""));
 	}
 	if (SpinSpot)
 	{
-		SpinSpot->SetPrompt(bSpinning ? FString() : FString(Bets.IsEmpty() ? TEXT("!Put a chip on a color first") : TEXT("Spin the wheel")));
+		SpinSpot->SetPrompt(bSpinning ? FString() : FString(Bets.IsEmpty() ? TEXT("!Bet on a color first") : TEXT("SPIN")));
+	}
+
+	// Each player only sees their own
+	for (const FRouletteBet& LastBet : LastBets)
+	{
+		const bool bHasBet = Bets.ContainsByPredicate([&LastBet](const FRouletteBet& Other) { return Other.Player == LastBet.Player; });
+		const FString Text = bSpinning || bHasBet ? FString() : FString::Printf(TEXT("%d on %s again, and spin"), LastBet.Amount, GetColorName(LastBet.Color));
+		for (AInteractiveSpot* Spot : BetSpots)
+		{
+			Spot->SetAgainPrompt(LastBet.Player.Get(), Text);
+		}
+		if (SpinSpot)
+		{
+			SpinSpot->SetAgainPrompt(LastBet.Player.Get(), Text);
+		}
 	}
 }
 
@@ -240,11 +263,34 @@ void ARouletteTable::OnRep_Totals()
 	}
 }
 
+void ARouletteTable::HandleAction(AInteractiveSpot* Spot, APawn* Player, EActionKey Key)
+{
+	const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Player);
+	const auto IsMine = [PlayerInfo](const FRouletteBet& Other) { return Other.Player.Get() == PlayerInfo; };
+	const FRouletteBet* LastBet = PlayerInfo ? LastBets.FindByPredicate(IsMine) : nullptr;
+	if (Key != EActionKey::Again || bSpinning || !LastBet || Bets.ContainsByPredicate(IsMine))
+	{
+		return;
+	}
+
+	HandleBet(BetSpots[static_cast<int32>(LastBet->Color)], Player, LastBet->Amount);
+	if (Bets.ContainsByPredicate(IsMine))
+	{
+		HandleSpin(Spot, Player);
+	}
+}
+
 void ARouletteTable::HandleSpin(AInteractiveSpot* Spot, APawn* Player)
 {
 	if (bSpinning || Bets.IsEmpty())
 	{
 		return;
+	}
+
+	for (const FRouletteBet& Bet : Bets)
+	{
+		LastBets.RemoveAll([&Bet](const FRouletteBet& Other) { return Other.Player == Bet.Player; });
+		LastBets.Add(Bet);
 	}
 
 	bSpinning = true;

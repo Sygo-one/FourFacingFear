@@ -82,7 +82,7 @@ AArmWrestling::AArmWrestling()
 		Arm->SetVisibility(false);
 	}
 
-	BetPile = AddChipPile(TEXT("BetPile"), FourFacingFearWrestling::BetLocation);
+	AddBetCircle(FourFacingFearWrestling::BetLocation);
 }
 
 void AArmWrestling::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -92,7 +92,6 @@ void AArmWrestling::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AArmWrestling, State);
 	DOREPLIFETIME(AArmWrestling, Wrestler);
 	DOREPLIFETIME(AArmWrestling, Balance);
-	DOREPLIFETIME(AArmWrestling, Bet);
 }
 
 void AArmWrestling::BeginPlay()
@@ -101,13 +100,8 @@ void AArmWrestling::BeginPlay()
 
 	if (HasAuthority())
 	{
-		StartSpot = AInteractiveSpot::SpawnOn(this, FVector(-12.0, 0.0, 93.0), FVector(56.0, 42.0, 20.0), FString());
-		StartSpot->OnUsed.AddUObject(this, &AArmWrestling::HandleStart);
-
-		// The circle on the left of the player
-		BetSpot = AInteractiveSpot::SpawnOn(this, FourFacingFearWrestling::BetLocation + FVector(0.0, 0.0, 4.0), FVector(28.0, 26.0, 12.0), FString());
-		BetSpot->SetBetting();
-		BetSpot->OnBet.AddUObject(this, &AArmWrestling::HandleBet);
+		// The whole frame painted on the table
+		SpawnBetSpot(TEXT("ARM WRESTLING"), FVector(0.0, -11.0, 92.0), FVector(74.0, 78.0, 16.0));
 		RefreshPrompts();
 	}
 }
@@ -118,104 +112,12 @@ AArmWrestling* AArmWrestling::GetMatchOf(const APawn* Pawn)
 	return Match && Match->State != EWrestlingState::Idle && Match->Wrestler.Get() == Pawn ? Match : nullptr;
 }
 
-void AArmWrestling::RefreshPrompts()
-{
-	const bool bIdle = State == EWrestlingState::Idle;
-	if (!bIdle)
-	{
-		StartSpot->SetPrompt(FString());
-		BetSpot->SetPrompt(FString());
-		return;
-	}
-
-	StartSpot->SetPrompt(Bet > 0
-		? FString::Printf(TEXT("Arm wrestle for %d"), Bet)
-		: FString(TEXT("!Bet in the black circle first")));
-	BetSpot->SetPrompt(TEXT("Arm wrestling bet"));
-}
-
-void AArmWrestling::OnRep_Bet()
-{
-	BetPile.Show(Bet);
-	if (Bet > 0 && State == EWrestlingState::Idle)
-	{
-		AHouseAmbience::PlayWorldSound(this, TEXT("S_Chip"), GetActorTransform().TransformPosition(FourFacingFearWrestling::BetLocation), 0.8f);
-	}
-}
-
-void AArmWrestling::HandleBet(AInteractiveSpot* Spot, APawn* Player, int32 Amount)
+void AArmWrestling::HandlePlay(AInteractiveSpot* Spot, APawn* Player)
 {
 	AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(Player);
-	if (State != EWrestlingState::Idle || !Character)
-	{
-		return;
-	}
-
-	if (Bet > 0 && BetOwner != Character)
-	{
-		Warn(Player, TEXT("SOMEONE IS ALREADY BETTING HERE."));
-		return;
-	}
-
-	if (Amount == 0)
-	{
-		RefundBet();
-	}
-	else if (Pay(Player, Amount))
-	{
-		Bet += Amount;
-		BetOwner = Character;
-		BetAge = 0.0f;
-		OnRep_Bet();
-		RefreshPrompts();
-	}
-}
-
-int32 AArmWrestling::GetChipsOf(const APawn* Player) const
-{
-	return Player && BetOwner.Get() == Player ? Bet : 0;
-}
-
-void AArmWrestling::RefundBet()
-{
-	if (AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(BetOwner.Get()))
-	{
-		PlayerInfo->AddMoney(Bet);
-	}
-	Bet = 0;
-	OnRep_Bet();
-	RefreshPrompts();
-}
-
-void AArmWrestling::UpdateBet(float DeltaSeconds)
-{
-	if (Bet <= 0)
-	{
-		return;
-	}
-
-	BetAge += DeltaSeconds;
-	const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(BetOwner.Get());
-	if (!PlayerInfo || PlayerInfo->GetPlace() != EPlayerPlace::Den || BetAge >= BetTimeout)
-	{
-		RefundBet();
-	}
-}
-
-void AArmWrestling::HandleStart(AInteractiveSpot* Spot, APawn* Player)
-{
-	AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(Player);
-	AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Player);
 	AFourFacingFearPlayerController* PlayerController = Character ? Character->GetController<AFourFacingFearPlayerController>() : nullptr;
-	if (State != EWrestlingState::Idle || !PlayerInfo || !PlayerController || PlayerInfo->GetPlace() != EPlayerPlace::Den)
+	if (!PlayerController || !CanStart(Player))
 	{
-		return;
-	}
-
-	// Somebody else's chips cannot be played
-	if (Bet <= 0 || BetOwner != Character)
-	{
-		Warn(Player, TEXT("BET IN THE BLACK CIRCLE FIRST."));
 		return;
 	}
 
@@ -226,6 +128,7 @@ void AArmWrestling::HandleStart(AInteractiveSpot* Spot, APawn* Player)
 		return;
 	}
 
+	RememberBet();
 	Wrestler = Character;
 	Balance = 0.0f;
 	bMoveOpen = false;
@@ -508,7 +411,7 @@ void AArmWrestling::FinishMatch(bool bPlayerWins)
 
 	if (AFourFacingFearPlayerController* PlayerController = Wrestler ? Wrestler->GetController<AFourFacingFearPlayerController>() : nullptr)
 	{
-		PlayerController->ClientShowMessage(bPlayerWins ? FString::Printf(TEXT("YOU WIN %d COINS!"), Bet) : FString::Printf(TEXT("YOU LOSE %d COINS."), Bet), bPlayerWins ? FLinearColor(0.3f, 1.0f, 0.35f) : FLinearColor(1.0f, 0.25f, 0.2f));
+		PlayerController->ClientShowMessage(bPlayerWins ? FString::Printf(TEXT("YOU WIN %d {coin}!"), Bet) : FString::Printf(TEXT("YOU LOSE %d {coin}."), Bet), bPlayerWins ? FLinearColor(0.3f, 1.0f, 0.35f) : FLinearColor(1.0f, 0.25f, 0.2f));
 		PlayerController->ClientPlaySoundByName(bPlayerWins ? TEXT("S_Win") : TEXT("S_Lose"), 0.6f);
 	}
 
@@ -527,8 +430,7 @@ void AArmWrestling::LeaveTable()
 		PlayerController->ClientIgnoreMoveInput(false);
 	}
 
-	Bet = 0;
-	OnRep_Bet();
+	ClearChips();
 	Wrestler = nullptr;
 	SetState(EWrestlingState::Idle);
 	RefreshPrompts();
@@ -538,7 +440,6 @@ void AArmWrestling::UpdateMatch(float DeltaSeconds)
 {
 	if (State == EWrestlingState::Idle)
 	{
-		UpdateBet(DeltaSeconds);
 		return;
 	}
 

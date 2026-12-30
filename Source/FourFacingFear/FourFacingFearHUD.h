@@ -8,6 +8,7 @@
 #include "FourFacingFearHUD.generated.h"
 
 class UFont;
+class AFourFacingFearPlayerState;
 class AStudioPuzzle;
 class UTexture;
 class UTexture2D;
@@ -37,10 +38,27 @@ protected:
 	FSlateFontInfo GetFont(float Scale) const;
 	FVector2D MeasureText(const FString& Text, float Scale) const;
 
+	/** Cuts a text around {coin} and {lever}, which are replaced by a picture. The pieces are null for a text */
+	TArray<TPair<FString, UTexture2D*>> CutAroundIcons(const FString& Text) const;
+
+	/** Without any picture inside */
+	FVector2D MeasurePlainText(const FString& Text, float Scale) const;
+	void DrawPlainWords(const FString& Text, const FLinearColor& Color, const FVector2D& Corner, float Scale, bool bShadow);
+
 	/** Text around a point, in pixels */
 	void DrawWords(const FString& Text, const FLinearColor& Color, const FVector2D& Center, float Scale, bool bShadow = true);
 
-	/** Same thing, on a soft shade that makes it easy to read */
+	/** Dark brush stroke, or another color, behind a text. The size is the one of the text */
+	void DrawBrush(const FVector2D& Center, const FVector2D& TextSize, const FLinearColor& Color);
+
+	/** Everything drawn until PopTilt turns and grows around a point */
+	void PushTilt(const FVector2D& Center, double Degrees, double Zoom = 1.0);
+	void PopTilt();
+
+	/** Big message in the middle of the screen, on a brush stroke of its color */
+	void DrawMessage();
+
+	/** Text on a brush stroke */
 	void DrawLabel(const FString& Text, const FVector2D& Center, float Scale);
 
 	/** Key of a keyboard with its name. The sizes are in pixels */
@@ -48,9 +66,9 @@ protected:
 	double GetKeyWidth(const FString& KeyName, double Height) const;
 
 	/** Texts and keys on the same line, separated by |. The keys start with # */
-	void DrawWithKeys(const FString& Text, const FLinearColor& Color, const FVector2D& Center, float Scale);
+	void DrawWithKeys(const FString& Text, const FLinearColor& Color, const FVector2D& Center, float Scale, double Zoom = 1.0);
 
-	/** Name of the key chosen in the settings */
+	/** Name of the key chosen in the settings. LMB and RMB are drawn as a mouse */
 	FString GetKeyName(EGameKey Key) const;
 
 	/** Where to draw something on an object. False if it is behind the player */
@@ -59,7 +77,7 @@ protected:
 	/** Dots on what can be used around the player */
 	void DrawMarkers(const AActor* Target);
 
-	/** Text with a shadow, centered on the screen. Y and OffsetX are fractions of the height */
+	/** Text on a brush stroke, centered on the screen. Smaller if it does not fit. Y and OffsetX are fractions of the height */
 	void DrawCenteredText(const FString& Text, const FLinearColor& Color, float Y, float Scale, float OffsetX = 0.0f);
 
 	/** Countdown and result of the run */
@@ -71,7 +89,13 @@ protected:
 	/** Arm wrestling: balance for everyone in the den, rules and moves for the player */
 	void DrawMatch();
 
-	/** Beer duel: mugs of both sides for everyone in the den, belly for the player */
+	/** Coin and money of the player, in the bottom left corner */
+	void DrawWallet(const AFourFacingFearPlayerState& PlayerInfo);
+
+	/** Shows the door to a player who has enough money to leave the den */
+	void DrawWayOut();
+
+	/** Beer duel: mugs of both sides for everyone in the den, what the boar does for the player */
 	void DrawDuel();
 
 	/** Television of the den: name of the teammate, keys, then the double or nothing */
@@ -113,7 +137,19 @@ private:
 	TObjectPtr<UTexture2D> DotTexture;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTexture2D> ShadeTexture;
+	TObjectPtr<UTexture2D> BrushTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> MouseLeftTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> MouseRightTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> CoinTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> LeverTexture;
 
 	/** Red circle drawn by hand */
 	UPROPERTY(Transient)

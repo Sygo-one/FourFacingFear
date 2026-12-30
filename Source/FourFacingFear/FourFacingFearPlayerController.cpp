@@ -190,11 +190,11 @@ void AFourFacingFearPlayerController::ServerAnswerBoar_Implementation(int32 Move
 	}
 }
 
-void AFourFacingFearPlayerController::ServerReportDrinking_Implementation(float Progress, bool bDrinking, bool bBurp)
+void AFourFacingFearPlayerController::ServerReportDrinking_Implementation(float Progress, bool bPouring, bool bCaught)
 {
 	if (ADrinkingDuel* Duel = ADrinkingDuel::GetDuelOf(GetPawn()))
 	{
-		Duel->HandleReport(GetPawn(), Progress, bDrinking, bBurp);
+		Duel->HandleReport(GetPawn(), Progress, bPouring, bCaught);
 	}
 }
 
@@ -230,7 +230,7 @@ void AFourFacingFearPlayerController::ClientShowMessage_Implementation(const FSt
 {
 	Message = Text;
 	MessageColor = Color;
-	MessageEndTime = GetWorld()->GetTimeSeconds() + 4.5f;
+	MessageEndTime = GetWorld()->GetTimeSeconds() + MessageDuration;
 }
 
 void AFourFacingFearPlayerController::ClientPlaySoundByName_Implementation(const FString& SoundName, float Volume)
@@ -250,6 +250,11 @@ void AFourFacingFearPlayerController::ShowSubtitle(const FString& Text)
 FString AFourFacingFearPlayerController::GetMessage() const
 {
 	return GetWorld()->GetTimeSeconds() < MessageEndTime ? Message : FString();
+}
+
+float AFourFacingFearPlayerController::GetMessageAge() const
+{
+	return GetWorld()->GetTimeSeconds() - (MessageEndTime - MessageDuration);
 }
 
 FString AFourFacingFearPlayerController::GetSubtitle() const

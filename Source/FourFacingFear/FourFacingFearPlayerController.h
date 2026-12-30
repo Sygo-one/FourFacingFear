@@ -30,6 +30,7 @@ public:
 
 	/** Opens or closes the in-game menu */
 	void TogglePauseMenu();
+	bool IsMenuOpen() const { return PauseMenu != nullptr; }
 
 	/** Tells the server how the player dealt with a move of the boar */
 	UFUNCTION(Server, Reliable)
@@ -37,7 +38,7 @@ public:
 
 	/** Progress of the player in the beer duel, in mugs */
 	UFUNCTION(Server, Reliable)
-	void ServerReportDrinking(float Progress, bool bDrinking, bool bBurp);
+	void ServerReportDrinking(float Progress, bool bPouring, bool bCaught);
 
 	/** Shows a big text in the middle of the screen for a few seconds */
 	UFUNCTION(Client, Reliable)
@@ -58,6 +59,9 @@ public:
 	FString GetMessage() const;
 	FString GetSubtitle() const;
 	FLinearColor GetMessageColor() const { return MessageColor; }
+
+	/** Seconds since the last message */
+	float GetMessageAge() const;
 
 protected:
 
@@ -108,6 +112,7 @@ protected:
 	FString Message;
 	FLinearColor MessageColor = FLinearColor::White;
 	float MessageEndTime = 0.0f;
+	static constexpr float MessageDuration = 4.5f;
 
 	FString Subtitle;
 	float SubtitleEndTime = 0.0f;

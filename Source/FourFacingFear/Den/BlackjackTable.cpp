@@ -105,12 +105,7 @@ void ABlackjackTable::BeginPlay()
 
 	if (HasAuthority())
 	{
-		SpawnBetSpot(TEXT("Blackjack bet"));
-		MainSpot = AInteractiveSpot::SpawnOn(this, FVector(-10.0, 18.0, 88.0), FVector(46.0, 84.0, 10.0), FString());
-		MainSpot->OnUsed.AddUObject(this, &ABlackjackTable::HandleMain);
-		MainSpot->OnSecondUsed.AddUObject(this, &ABlackjackTable::HandleStand);
-		MainSpot->OnGrabUsed.AddUObject(this, &ABlackjackTable::HandleDouble);
-		MainSpot->OnTakeBackUsed.AddUObject(this, &ABlackjackTable::HandleSplit);
+		SpawnBetSpot(TEXT("BLACKJACK"), FVector(-11.0, 4.0, 88.0), FVector(50.0, 114.0, 10.0));
 		RefreshPrompts();
 	}
 }
@@ -132,22 +127,16 @@ void ABlackjackTable::RefreshPrompts()
 {
 	Super::RefreshPrompts();
 
-	const bool bTurn = State == EBlackjackState::PlayerTurn;
-	MainSpot->SetSecondPrompt(bTurn ? TEXT("Stop") : TEXT(""));
-	const int32 HandBet = bTurn && Hands.IsValidIndex(ActiveHand) ? Hands[ActiveHand].Bet : 0;
-	MainSpot->SetExtraPrompts(bTurn && CanDouble() ? FString::Printf(TEXT("Double (+%d)"), HandBet) : FString(),
-		bTurn && CanSplit() ? FString::Printf(TEXT("Split (+%d)"), HandBet) : FString());
+	// Four choices at the same place during the turn of the player
+	const bool bTurn = State == EBlackjackState::PlayerTurn && Hands.IsValidIndex(ActiveHand);
 	if (bTurn)
 	{
-		MainSpot->SetPrompt(TEXT("Card"));
-	}
-	else if (IsPlaying())
-	{
-		MainSpot->SetPrompt(FString());
-	}
-	else
-	{
-		MainSpot->SetPrompt(Bet > 0 ? FString::Printf(TEXT("Play blackjack for %d"), Bet) : FString(TEXT("!Bet in the black circle first")));
+		const int32 HandBet = Hands[ActiveHand].Bet;
+		GetBetSpot()->SetTitle(FString::Printf(TEXT("YOU HAVE %d"), GetTotal(Hands[ActiveHand].Cards)));
+		GetBetSpot()->SetActionPrompt(EActionKey::Primary, TEXT("Card"));
+		GetBetSpot()->SetActionPrompt(EActionKey::Secondary, TEXT("Stop"));
+		GetBetSpot()->SetPrompt(CanDouble() ? FString::Printf(TEXT("Double (+%d)"), HandBet) : FString());
+		GetBetSpot()->SetActionPrompt(EActionKey::Again, CanSplit() ? FString::Printf(TEXT("Split (+%d)"), HandBet) : FString());
 	}
 }
 
@@ -168,14 +157,47 @@ void ABlackjackTable::DrawCard(TArray<uint8>& Cards)
 	}
 }
 
-void ABlackjackTable::HandleMain(AInteractiveSpot* Spot, APawn* Player)
+void ABlackjackTable::HandleAction(AInteractiveSpot* Spot, APawn* Player, EActionKey Key)
+{
+	if (State != EBlackjackState::PlayerTurn)
+	{
+		Super::HandleAction(Spot, Player, Key);
+		return;
+	}
+	if (!CanChoose(Player))
+	{
+		return;
+	}
+
+	switch (Key)
+	{
+	case EActionKey::Primary:
+		TakeCard();
+		break;
+	case EActionKey::Secondary:
+		Stand();
+		break;
+	case EActionKey::Again:
+		Split();
+		break;
+	default:
+		break;
+	}
+}
+
+void ABlackjackTable::TakeCard()
+{
+	DrawCard(Hands[ActiveHand].Cards);
+	PlayNextHand();
+}
+
+void ABlackjackTable::HandlePlay(AInteractiveSpot* Spot, APawn* Player)
 {
 	if (State == EBlackjackState::PlayerTurn)
 	{
 		if (CanChoose(Player))
 		{
-			DrawCard(Hands[ActiveHand].Cards);
-			PlayNextHand();
+			DoubleBet();
 		}
 		return;
 	}
@@ -196,6 +218,7 @@ void ABlackjackTable::HandleMain(AInteractiveSpot* Spot, APawn* Player)
 		Deck.Swap(Index, FMath::RandRange(0, Index));
 	}
 
+	RememberBet();
 	Hands.Reset();
 	Hands.AddDefaulted_GetRef().Bet = Bet;
 	ActiveHand = 0;
@@ -247,18 +270,15 @@ bool ABlackjackTable::IsNatural(const FBlackjackHand& Hand) const
 	return Hands.Num() == 1 && Hand.Cards.Num() == 2 && GetTotal(Hand.Cards) == 21;
 }
 
-void ABlackjackTable::HandleStand(AInteractiveSpot* Spot, APawn* Player)
+void ABlackjackTable::Stand()
 {
-	if (CanChoose(Player))
-	{
-		Hands[ActiveHand].bDone = true;
-		PlayNextHand();
-	}
+	Hands[ActiveHand].bDone = true;
+	PlayNextHand();
 }
 
-void ABlackjackTable::HandleDouble(AInteractiveSpot* Spot, APawn* Player)
+void ABlackjackTable::DoubleBet()
 {
-	if (CanChoose(Player) && CanDouble() && RaiseBet(Hands[ActiveHand].Bet))
+	if (CanDouble() && RaiseBet(Hands[ActiveHand].Bet))
 	{
 		FBlackjackHand& Hand = Hands[ActiveHand];
 		Hand.Bet *= 2;
@@ -269,9 +289,9 @@ void ABlackjackTable::HandleDouble(AInteractiveSpot* Spot, APawn* Player)
 	}
 }
 
-void ABlackjackTable::HandleSplit(AInteractiveSpot* Spot, APawn* Player)
+void ABlackjackTable::Split()
 {
-	if (!CanChoose(Player) || !CanSplit() || !RaiseBet(Hands[ActiveHand].Bet))
+	if (!CanSplit() || !RaiseBet(Hands[ActiveHand].Bet))
 	{
 		return;
 	}
@@ -453,14 +473,14 @@ void ABlackjackTable::Finish()
 	{
 		Emote = EBoarEmote::Angry;
 		Line = TEXT("BLACKJACK?! Show me your sleeves!");
-		TellResult(FString::Printf(TEXT("BLACKJACK! YOU WIN %d COINS!"), Gain), true);
+		TellResult(FString::Printf(TEXT("BLACKJACK! YOU WIN %d {coin}!"), Gain), true);
 	}
 	else if (Gain > 0)
 	{
 		const TCHAR* const Lines[] = { TEXT("These cards are broken."), TEXT("I let you win. Out of pity."), TEXT("Who shuffled this? Oh. Me.") };
 		Emote = EBoarEmote::Grunt;
 		Line = Pick(Lines);
-		TellResult(FString::Printf(TEXT("%s YOU WIN %d COINS!"), *Scores, Gain), true);
+		TellResult(FString::Printf(TEXT("%s YOU WIN %d {coin}!"), *Scores, Gain), true);
 	}
 	else if (Gain == 0)
 	{
@@ -472,13 +492,13 @@ void ABlackjackTable::Finish()
 	{
 		const TCHAR* const Lines[] = { TEXT("Greedy little thing. I like that."), TEXT("Too much! Story of my life."), TEXT("You can count, right?") };
 		Line = Pick(Lines);
-		TellResult(FString::Printf(TEXT("%s YOU LOSE %d COINS."), *Scores, -Gain), false);
+		TellResult(FString::Printf(TEXT("%s YOU LOSE %d {coin}."), *Scores, -Gain), false);
 	}
 	else
 	{
 		const TCHAR* const Lines[] = { TEXT("Read them and weep. If you can read."), TEXT("Your chips are happier with me."), TEXT("Again? Please say again.") };
 		Line = Pick(Lines);
-		TellResult(FString::Printf(TEXT("%s YOU LOSE %d COINS."), *Scores, -Gain), false);
+		TellResult(FString::Printf(TEXT("%s YOU LOSE %d {coin}."), *Scores, -Gain), false);
 	}
 
 	if (ABoar* Boar = Find<ABoar>(GetWorld()))

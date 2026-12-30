@@ -130,7 +130,7 @@ bool ADenActor::Pay(const APawn* Player, int32 Amount)
 
 		if (PlayerInfo->GetMoney() >= 10)
 		{
-			Warn(Player, FString::Printf(TEXT("YOU DO NOT HAVE %d COINS."), Amount));
+			Warn(Player, FString::Printf(TEXT("YOU DO NOT HAVE %d {coin}."), Amount));
 		}
 		else
 		{

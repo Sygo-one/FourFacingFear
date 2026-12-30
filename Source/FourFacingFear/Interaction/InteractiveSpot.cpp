@@ -3,7 +3,8 @@
 #include "InteractiveSpot.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
-#include "FourFacingFearPlayerState.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 
 AInteractiveSpot::AInteractiveSpot()
@@ -19,6 +20,8 @@ AInteractiveSpot::AInteractiveSpot()
 	Box->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	SetRootComponent(Box);
 	OnRep_Size();
+
+	ActionPrompts.SetNum(static_cast<int32>(EActionKey::Count));
 }
 
 void AInteractiveSpot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -27,11 +30,10 @@ void AInteractiveSpot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 	DOREPLIFETIME(AInteractiveSpot, Size);
 	DOREPLIFETIME(AInteractiveSpot, Prompt);
-	DOREPLIFETIME(AInteractiveSpot, SecondPrompt);
-	DOREPLIFETIME(AInteractiveSpot, GrabPrompt);
-	DOREPLIFETIME(AInteractiveSpot, TakeBackPrompt);
+	DOREPLIFETIME(AInteractiveSpot, Title);
+	DOREPLIFETIME(AInteractiveSpot, ActionPrompts);
+	DOREPLIFETIME(AInteractiveSpot, AgainPrompts);
 	DOREPLIFETIME(AInteractiveSpot, bBetting);
-	DOREPLIFETIME(AInteractiveSpot, bGrab);
 	DOREPLIFETIME(AInteractiveSpot, bQuiet);
 	DOREPLIFETIME(AInteractiveSpot, bAlternating);
 	DOREPLIFETIME(AInteractiveSpot, bSecondKeyNext);
@@ -63,91 +65,130 @@ void AInteractiveSpot::SetPrompt(const FString& NewPrompt)
 	}
 }
 
+void AInteractiveSpot::SetTitle(const FString& NewTitle)
+{
+	if (HasAuthority() && Title != NewTitle)
+	{
+		Title = NewTitle;
+		ForceNetUpdate();
+	}
+}
+
+void AInteractiveSpot::SetActionPrompt(EActionKey Key, const FString& Text)
+{
+	FString& Current = ActionPrompts[static_cast<int32>(Key)];
+	if (HasAuthority() && Current != Text)
+	{
+		Current = Text;
+		ForceNetUpdate();
+	}
+}
+
+void AInteractiveSpot::SetAgainPrompt(APlayerState* Player, const FString& Text)
+{
+	if (!HasAuthority() || !Player)
+	{
+		return;
+	}
+
+	FPersonalPrompt* Found = AgainPrompts.FindByPredicate([Player](const FPersonalPrompt& Other) { return Other.Player.Get() == Player; });
+	if (!Found)
+	{
+		Found = &AgainPrompts.AddDefaulted_GetRef();
+		Found->Player = Player;
+	}
+	if (Found->Text != Text)
+	{
+		Found->Text = Text;
+		ForceNetUpdate();
+	}
+}
+
 FString AInteractiveSpot::GetPrompt() const
 {
-	if (!IsUsable())
+	if (IsExplanation())
 	{
 		return Prompt.RightChop(1);
 	}
-	return bGrab ? FString() : Prompt;
+	return bAlternating ? FString() : Prompt;
 }
 
-void AInteractiveSpot::SetGrab()
+FString AInteractiveSpot::GetActionPrompt(EActionKey Key) const
 {
-	if (HasAuthority())
+	if (bAlternating)
 	{
-		bGrab = true;
+		return Key != EActionKey::Again && !Prompt.IsEmpty() ? TEXT("Scrub") : TEXT("");
 	}
+
+	const int32 Index = static_cast<int32>(Key);
+	if (Key != EActionKey::Again || !ActionPrompts[Index].IsEmpty())
+	{
+		return ActionPrompts[Index];
+	}
+
+	// Depends on the player of this machine
+	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	const APlayerState* LocalPlayer = PlayerController ? PlayerController->PlayerState.Get() : nullptr;
+	const FPersonalPrompt* Found = AgainPrompts.FindByPredicate([LocalPlayer](const FPersonalPrompt& Other) { return LocalPlayer && Other.Player.Get() == LocalPlayer; });
+	return Found ? Found->Text : FString();
 }
 
-void AInteractiveSpot::Grab(APawn* InstigatorPawn)
+bool AInteractiveSpot::IsUsable() const
 {
-	if (HasAuthority() && bGrab && !Prompt.IsEmpty())
+	if (!Prompt.IsEmpty() && !IsExplanation())
 	{
-		OnUsed.Broadcast(this, InstigatorPawn);
+		return true;
 	}
-	else if (HasAuthority() && !GrabPrompt.IsEmpty())
+	for (int32 Index = 0; Index < static_cast<int32>(EActionKey::Count); ++Index)
 	{
-		OnGrabUsed.Broadcast(this, InstigatorPawn);
+		if (!GetActionPrompt(static_cast<EActionKey>(Index)).IsEmpty())
+		{
+			return true;
+		}
 	}
-}
-
-void AInteractiveSpot::TakeBack(APawn* InstigatorPawn)
-{
-	if (HasAuthority() && !TakeBackPrompt.IsEmpty())
-	{
-		OnTakeBackUsed.Broadcast(this, InstigatorPawn);
-	}
-}
-
-void AInteractiveSpot::SetExtraPrompts(const FString& NewGrabPrompt, const FString& NewTakeBackPrompt)
-{
-	if (HasAuthority() && (GrabPrompt != NewGrabPrompt || TakeBackPrompt != NewTakeBackPrompt))
-	{
-		GrabPrompt = NewGrabPrompt;
-		TakeBackPrompt = NewTakeBackPrompt;
-		ForceNetUpdate();
-	}
-}
-
-void AInteractiveSpot::SetSecondPrompt(const FString& NewPrompt)
-{
-	if (HasAuthority() && SecondPrompt != NewPrompt)
-	{
-		SecondPrompt = NewPrompt;
-		ForceNetUpdate();
-	}
-}
-
-void AInteractiveSpot::InteractSecond(APawn* InstigatorPawn)
-{
-	if (HasAuthority() && !SecondPrompt.IsEmpty())
-	{
-		OnSecondUsed.Broadcast(this, InstigatorPawn);
-	}
+	return false;
 }
 
 void AInteractiveSpot::Interact_Implementation(APawn* InstigatorPawn)
 {
-	if (bBetting)
-	{
-		Bet(InstigatorPawn, 10);
-	}
-	else if (bAlternating)
-	{
-		PressKey(InstigatorPawn, false);
-	}
-	else if (HasAuthority() && !bGrab && !Prompt.IsEmpty())
+	if (HasAuthority() && !bAlternating && !Prompt.IsEmpty())
 	{
 		OnUsed.Broadcast(this, InstigatorPawn);
 	}
 }
 
-void AInteractiveSpot::SetBetting()
+void AInteractiveSpot::UseAction(EActionKey Key, APawn* InstigatorPawn)
+{
+	if (!HasAuthority() || Key == EActionKey::Count)
+	{
+		return;
+	}
+
+	if (bAlternating)
+	{
+		// The wrong button does nothing
+		if (Key != EActionKey::Again && !Prompt.IsEmpty() && (Key == EActionKey::Secondary) == bSecondKeyNext)
+		{
+			bSecondKeyNext = !bSecondKeyNext;
+			ForceNetUpdate();
+			OnUsed.Broadcast(this, InstigatorPawn);
+		}
+	}
+	else if (bBetting && Key != EActionKey::Again)
+	{
+		OnBet.Broadcast(this, InstigatorPawn, Key == EActionKey::Primary ? BetStep : 0);
+	}
+	else
+	{
+		OnAction.Broadcast(this, InstigatorPawn, Key);
+	}
+}
+
+void AInteractiveSpot::SetBetting(bool bNewBetting)
 {
 	if (HasAuthority())
 	{
-		bBetting = true;
+		bBetting = bNewBetting;
 	}
 }
 
@@ -164,32 +205,6 @@ void AInteractiveSpot::SetAlternating()
 	if (HasAuthority())
 	{
 		bAlternating = true;
-	}
-}
-
-void AInteractiveSpot::PressKey(APawn* Player, bool bSecondKey)
-{
-	if (HasAuthority() && bAlternating && bSecondKey == bSecondKeyNext && !Prompt.IsEmpty())
-	{
-		bSecondKeyNext = !bSecondKeyNext;
-		ForceNetUpdate();
-		OnUsed.Broadcast(this, Player);
-	}
-}
-
-void AInteractiveSpot::Bet(APawn* Player, int32 Amount)
-{
-	// The client could send anything
-	const bool bValid = Amount == 0 || Amount == 10 || Amount == AllIn;
-	if (HasAuthority() && bBetting && bValid && !Prompt.IsEmpty())
-	{
-		if (Amount == AllIn)
-		{
-			// Without any money, asks for the smallest bet: the table says why it is refused
-			const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Player);
-			Amount = FMath::Max(10, PlayerInfo ? PlayerInfo->GetMoney() : 0);
-		}
-		OnBet.Broadcast(this, Player, Amount);
 	}
 }
 

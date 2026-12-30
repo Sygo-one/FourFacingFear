@@ -1,0 +1,5 @@
+src=open('snd5.py').read(); i=src.index("save('S_Cuckoo'"); exec(src[:i])
+def noise(d,a,b,k): return nz(N(d,a,b,k))
+r=np.random.default_rng(4)
+save('S_Pour',room(mixat(.62,[(0,noise(.5,500,3800,1.5)*env(.5,.08,.16)*.35)]+[(x,tone([380+260*r.random(),760+500*r.random()],.05,(1,.2),.004,.03)*.45) for x in np.linspace(.02,.46,13)])),.6)
+save('S_Hmm',room(np.concatenate([voice([150,165,210,235],.5,(300,900,2200),.15,.05,.12,51)])),.75)

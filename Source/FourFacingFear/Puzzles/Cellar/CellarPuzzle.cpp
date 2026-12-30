@@ -620,7 +620,7 @@ void ACellarPuzzle::SpawnSpots()
 	for (int32 Index = 0; Index < LeverCells.Num(); ++Index)
 	{
 		const FVector Location = LeverHandles[Index]->GetRelativeLocation();
-		AInteractiveSpot* Spot = AInteractiveSpot::SpawnOn(this, Location, FVector(90.0, 60.0, 70.0), TEXT("Pull the lever"));
+		AInteractiveSpot* Spot = AInteractiveSpot::SpawnOn(this, Location, FVector(90.0, 60.0, 70.0), TEXT("Pull the {lever}"));
 		Spot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleLeverUsed);
 		LeverSpots.Add(Spot);
 	}
@@ -665,7 +665,6 @@ void ACellarPuzzle::DropKey(const FVector& LocalLocation)
 	ExitSpot->SetPrompt(TEXT("!Locked: find the key"));
 	KeyLocation = FVector(LocalLocation.X, LocalLocation.Y, 0.0);
 	KeySpot = AInteractiveSpot::SpawnOn(this, KeyLocation + FVector(0.0, 0.0, 45.0), FVector(80.0, 80.0, 90.0), TEXT("Take the key"));
-	KeySpot->SetGrab();
 	KeySpot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleKeyTaken);
 	ForceNetUpdate();
 }
@@ -984,7 +983,7 @@ void ACellarPuzzle::HandleLeverUsed(AInteractiveSpot* Spot, APawn* Player)
 
 	// Time to read before the walls move
 	GetWorldTimerManager().SetTimer(MazeTimerHandle, this, &ACellarPuzzle::ChangeMaze, FourFacingFearCellar::MazeDelay, false);
-	ShowMessage(GetNumPulled() == NumLevers ? TEXT("THE WALLS ARE MOVING! NOW FIND THE KEY.") : TEXT("THE WALLS ARE MOVING! ONE MORE LEVER."), FLinearColor(1.0f, 0.8f, 0.45f));
+	ShowMessage(GetNumPulled() == NumLevers ? TEXT("THE WALLS ARE MOVING! NOW FIND THE KEY.") : TEXT("THE WALLS ARE MOVING! ONE MORE {lever}"), FLinearColor(1.0f, 0.8f, 0.45f));
 
 	if (Creature)
 	{

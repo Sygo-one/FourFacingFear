@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "DenActor.h"
+#include "Interaction/Interactable.h"
 #include "RouletteTable.generated.h"
 
 class AFourFacingFearPlayerState;
@@ -70,6 +71,9 @@ protected:
 	void HandleSpin(AInteractiveSpot* Spot, APawn* Player);
 	void FinishSpin();
 
+	/** Same amount on the same color, and spins right away */
+	void HandleAction(AInteractiveSpot* Spot, APawn* Player, EActionKey Key);
+
 	/** Gives a bet back, and removes it */
 	void Refund(int32 BetIndex);
 
@@ -119,6 +123,9 @@ private:
 	TObjectPtr<AInteractiveSpot> SpinSpot;
 
 	TArray<FRouletteBet> Bets;
+
+	/** One per player, from the last spin they have played */
+	TArray<FRouletteBet> LastBets;
 	bool bSpinning = false;
 	FTimerHandle SpinTimerHandle;
 
