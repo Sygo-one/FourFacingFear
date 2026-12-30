@@ -56,6 +56,9 @@ public:
 		return It ? *It : nullptr;
 	}
 
+	/** Chips of a player on this table (server only) */
+	virtual int32 GetChipsOf(const APawn* Player) const { return 0; }
+
 protected:
 
 	virtual void BeginPlay() override;

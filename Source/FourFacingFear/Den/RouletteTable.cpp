@@ -164,6 +164,13 @@ void ARouletteTable::HandleBet(AInteractiveSpot* Spot, APawn* Player, int32 Amou
 	RefreshBets();
 }
 
+int32 ARouletteTable::GetChipsOf(const APawn* Player) const
+{
+	const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Player);
+	const FRouletteBet* Found = Bets.FindByPredicate([PlayerInfo](const FRouletteBet& Other) { return Other.Player.Get() == PlayerInfo; });
+	return PlayerInfo && Found ? Found->Amount : 0;
+}
+
 void ARouletteTable::Refund(int32 BetIndex)
 {
 	if (AFourFacingFearPlayerState* State = Bets[BetIndex].Player.Get())

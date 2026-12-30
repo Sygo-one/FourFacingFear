@@ -31,6 +31,7 @@ void UFourFacingFearSettings::Initialize(FSubsystemCollectionBase& Collection)
 	AllInAction = NewObject<UInputAction>(this, TEXT("AllInAction"));
 	TakeBackAction = NewObject<UInputAction>(this, TEXT("TakeBackAction"));
 	RadioAction = NewObject<UInputAction>(this, TEXT("RadioAction"));
+	GrabAction = NewObject<UInputAction>(this, TEXT("GrabAction"));
 
 	GConfig->GetFloat(FourFacingFearSettings::Section, TEXT("MainVolume"), MainVolume, GGameUserSettingsIni);
 	MainVolume = FMath::Clamp(MainVolume, 0.0f, 1.0f);
@@ -60,6 +61,58 @@ void UFourFacingFearSettings::Initialize(FSubsystemCollectionBase& Collection)
 		}
 		CustomKeys.Add(Key);
 	}
+
+	UpdateOldKeys();
+}
+
+void UFourFacingFearSettings::UpdateOldKeys()
+{
+	constexpr int32 CurrentVersion = 3;
+	int32 Version = 1;
+	GConfig->GetInt(FourFacingFearSettings::Section, TEXT("KeysVersion"), Version, GGameUserSettingsIni);
+	if (Version >= CurrentVersion)
+	{
+		return;
+	}
+	GConfig->SetInt(FourFacingFearSettings::Section, TEXT("KeysVersion"), CurrentVersion, GGameUserSettingsIni);
+
+	const auto GetCustomKey = [this](EGameKey GameKey) -> FKey&
+	{
+		return CustomKeys[static_cast<int32>(GameKey)];
+	};
+	const auto FindFreeKey = [this](std::initializer_list<FKey> Candidates)
+	{
+		for (const FKey& Candidate : Candidates)
+		{
+			if (!CustomKeys.Contains(Candidate))
+			{
+				return Candidate;
+			}
+		}
+		return FKey(EKeys::Invalid);
+	};
+
+	// The second action was on R, too far from the interact key
+	if (GetCustomKey(EGameKey::AllIn) == EKeys::R)
+	{
+		const FKey NewKey = FindFreeKey({ EKeys::A, EKeys::Q });
+		if (NewKey.IsValid())
+		{
+			GetCustomKey(EGameKey::AllIn) = NewKey;
+		}
+	}
+
+	// F was the flashlight, and is now for the objects
+	if (GetCustomKey(EGameKey::Flashlight) == EKeys::F)
+	{
+		GetCustomKey(EGameKey::Flashlight) = FindFreeKey({ EKeys::R, EKeys::T, EKeys::G, EKeys::C, EKeys::L });
+	}
+	else if (CustomKeys.IndexOfByKey(EKeys::F) != static_cast<int32>(EGameKey::Grab))
+	{
+		// Used by something else that the player has chosen
+		GetCustomKey(EGameKey::Grab) = FindFreeKey({ EKeys::G, EKeys::T, EKeys::R, EKeys::C, EKeys::L });
+	}
+	WriteKeys();
 }
 
 void UFourFacingFearSettings::Save() const
@@ -143,15 +196,18 @@ FKey UFourFacingFearSettings::GetPresetKey(EKeyLayout Layout, EGameKey GameKey)
 	case EGameKey::Interact:
 		return EKeys::E;
 	case EGameKey::Flashlight:
-		return EKeys::F;
+		return EKeys::R;
 	case EGameKey::PlayerList:
 		return EKeys::Tab;
 	case EGameKey::AllIn:
-		return EKeys::R;
+		// Next to the interact key, and never one of the keys to move
+		return bAzerty ? EKeys::A : EKeys::Q;
 	case EGameKey::TakeBack:
 		return EKeys::X;
 	case EGameKey::Radio:
 		return EKeys::V;
+	case EGameKey::Grab:
+		return EKeys::F;
 	default:
 		return EKeys::Invalid;
 	}
@@ -178,11 +234,13 @@ FText UFourFacingFearSettings::GetKeyLabel(EGameKey GameKey)
 	case EGameKey::PlayerList:
 		return LOCTEXT("PlayerList", "Player list (hold)");
 	case EGameKey::AllIn:
-		return LOCTEXT("AllIn", "Bet everything");
+		return LOCTEXT("AllIn", "Second action, bet everything");
 	case EGameKey::TakeBack:
 		return LOCTEXT("TakeBack", "Take a bet back");
 	case EGameKey::Radio:
 		return LOCTEXT("Radio", "Walkie-talkie (hold)");
+	case EGameKey::Grab:
+		return LOCTEXT("Grab", "Take or put an object, leave");
 	default:
 		return FText::GetEmpty();
 	}
@@ -271,6 +329,7 @@ UInputMappingContext* UFourFacingFearSettings::MakeExtraMappingContext()
 	Context->MapKey(AllInAction, GetKey(EGameKey::AllIn));
 	Context->MapKey(TakeBackAction, GetKey(EGameKey::TakeBack));
 	Context->MapKey(RadioAction, GetKey(EGameKey::Radio));
+	Context->MapKey(GrabAction, GetKey(EGameKey::Grab));
 	return Context;
 }
 

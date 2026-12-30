@@ -63,7 +63,7 @@ void AStudioSpot::Interact_Implementation(APawn* InstigatorPawn)
 	}
 }
 
-void AStudioSpot::InteractSecond(APawn* InstigatorPawn)
+void AStudioSpot::Grab(APawn* InstigatorPawn)
 {
 	if (AStudioPuzzle* Studio = Cast<AStudioPuzzle>(GetOwner()))
 	{
@@ -71,29 +71,36 @@ void AStudioSpot::InteractSecond(APawn* InstigatorPawn)
 	}
 }
 
-FString AStudioSpot::Describe(bool bSecond) const
+FString AStudioSpot::Describe(bool bGrab) const
 {
 	const AStudioPuzzle* Studio = Cast<AStudioPuzzle>(GetOwner());
 	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
 	const AFourFacingFearCharacter* Player = PlayerController ? Cast<AFourFacingFearCharacter>(PlayerController->GetPawn()) : nullptr;
-	return Studio && Player ? Studio->Describe(Kind, Index, Player, bSecond) : FString();
+	return Studio && Player ? Studio->Describe(Kind, Index, Player, bGrab) : FString();
 }
 
 FString AStudioSpot::GetPrompt() const
 {
-	const FString Text = Describe(false);
+	FString Text = Describe(false);
+	if (Text.IsEmpty())
+	{
+		// Also tells why something cannot be taken
+		Text = Describe(true);
+		return Text.StartsWith(TEXT("!")) ? Text.RightChop(1) : FString();
+	}
 	return Text.StartsWith(TEXT("!")) ? Text.RightChop(1) : Text;
 }
 
-FString AStudioSpot::GetSecondPrompt() const
+FString AStudioSpot::GetGrabPrompt() const
 {
-	return Describe(true);
+	const FString Text = Describe(true);
+	return Text.StartsWith(TEXT("!")) ? FString() : Text;
 }
 
 bool AStudioSpot::IsUsable() const
 {
 	const FString Text = Describe(false);
-	return !Text.IsEmpty() && !Text.StartsWith(TEXT("!"));
+	return (!Text.IsEmpty() && !Text.StartsWith(TEXT("!"))) || !GetGrabPrompt().IsEmpty();
 }
 
 FVector AStudioSpot::GetMarkerOffset() const

@@ -2,6 +2,7 @@
 
 #include "ArmWrestling.h"
 #include "Boar.h"
+#include "DrinkingDuel.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -170,6 +171,11 @@ void AArmWrestling::HandleBet(AInteractiveSpot* Spot, APawn* Player, int32 Amoun
 	}
 }
 
+int32 AArmWrestling::GetChipsOf(const APawn* Player) const
+{
+	return Player && BetOwner.Get() == Player ? Bet : 0;
+}
+
 void AArmWrestling::RefundBet()
 {
 	if (AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(BetOwner.Get()))
@@ -210,6 +216,13 @@ void AArmWrestling::HandleStart(AInteractiveSpot* Spot, APawn* Player)
 	if (Bet <= 0 || BetOwner != Character)
 	{
 		Warn(Player, TEXT("BET IN THE BLACK CIRCLE FIRST."));
+		return;
+	}
+
+	const ADrinkingDuel* Duel = Find<ADrinkingDuel>(GetWorld());
+	if (Duel && Duel->IsPlaying())
+	{
+		Warn(Player, TEXT("THE BOAR IS BUSY DRINKING. WAIT."));
 		return;
 	}
 

@@ -76,6 +76,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	virtual int32 GetChipsOf(const APawn* Player) const override;
+
 	/** Match that a character is playing right now, or null */
 	static AArmWrestling* GetMatchOf(const APawn* Pawn);
 

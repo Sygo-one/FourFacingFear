@@ -410,7 +410,7 @@ int32 AStudioPuzzle::GetColorOf(const AFourFacingFearCharacter* Player)
 	return GameState ? FMath::Max(0, GameState->PlayerArray.IndexOfByKey(Player->GetPlayerState())) : 0;
 }
 
-FString AStudioPuzzle::Describe(EStudioSpot Kind, int32 Index, const AFourFacingFearCharacter* Player, bool bSecond) const
+FString AStudioPuzzle::Describe(EStudioSpot Kind, int32 Index, const AFourFacingFearCharacter* Player, bool bGrab) const
 {
 	using namespace FourFacingFearStudio;
 
@@ -430,7 +430,7 @@ FString AStudioPuzzle::Describe(EStudioSpot Kind, int32 Index, const AFourFacing
 	case EStudioSpot::Prop:
 	{
 		const EStudioProp Wanted = static_cast<EStudioProp>(Index);
-		if (bSecond)
+		if (!bGrab)
 		{
 			return FString();
 		}
@@ -442,7 +442,7 @@ FString AStudioPuzzle::Describe(EStudioSpot Kind, int32 Index, const AFourFacing
 	}
 
 	case EStudioSpot::Pile:
-		if (bSecond)
+		if (!bGrab)
 		{
 			return FString();
 		}
@@ -457,7 +457,7 @@ FString AStudioPuzzle::Describe(EStudioSpot Kind, int32 Index, const AFourFacing
 		return Prop != EStudioProp::None ? TEXT("!Your hands are full") : TEXT("Take a dummy");
 
 	case EStudioSpot::Camera:
-		if (bSecond || bCountdown)
+		if (bGrab || bCountdown)
 		{
 			return FString();
 		}
@@ -480,13 +480,9 @@ FString AStudioPuzzle::Describe(EStudioSpot Kind, int32 Index, const AFourFacing
 	}
 	if (Place.Kind == EStudioKind::None)
 	{
-		if (bSecond)
+		if (bGrab || bHasDummy)
 		{
-			return FString();
-		}
-		if (bHasDummy)
-		{
-			return TEXT("Put the dummy here");
+			return bGrab && bHasDummy ? TEXT("Put the dummy here") : TEXT("");
 		}
 		if (Photographer == Player && Round != LastRound)
 		{
@@ -495,30 +491,31 @@ FString AStudioPuzzle::Describe(EStudioSpot Kind, int32 Index, const AFourFacing
 		return TEXT("Pose here");
 	}
 
-	if (bSecond)
+	if (bGrab)
 	{
-		// Undresses first
-		if (Carry)
+		if (bHasDummy)
 		{
 			return FString();
 		}
+		if (Prop != EStudioProp::None)
+		{
+			return FString::Printf(TEXT("Put the %s on"), GetPropName(Prop));
+		}
+
+		// Undresses first
 		if (Place.Prop != EStudioProp::None)
 		{
 			return FString::Printf(TEXT("Take the %s"), GetPropName(Place.Prop));
 		}
 		return Place.Kind == EStudioKind::Dummy ? TEXT("Take the dummy") : TEXT("");
 	}
-	if (Prop != EStudioProp::None)
-	{
-		return FString::Printf(TEXT("Put the %s on"), GetPropName(Prop));
-	}
-	return Place.Kind == EStudioKind::Dummy && !bHasDummy ? TEXT("Change its pose") : TEXT("");
+	return Place.Kind == EStudioKind::Dummy ? TEXT("Change its pose") : TEXT("");
 }
 
-void AStudioPuzzle::Use(EStudioSpot Kind, int32 Index, AFourFacingFearCharacter* Player, bool bSecond)
+void AStudioPuzzle::Use(EStudioSpot Kind, int32 Index, AFourFacingFearCharacter* Player, bool bGrab)
 {
 	// The text tells whether it is possible
-	const FString Text = Describe(Kind, Index, Player, bSecond);
+	const FString Text = Describe(Kind, Index, Player, bGrab);
 	if (!HasAuthority() || !Player || Player->IsHiding() || Text.IsEmpty() || Text.StartsWith(TEXT("!")))
 	{
 		return;
@@ -569,23 +566,23 @@ void AStudioPuzzle::Use(EStudioSpot Kind, int32 Index, AFourFacingFearCharacter*
 				}
 			}
 		}
-		else if (bSecond && Place.Prop != EStudioProp::None)
-		{
-			SetCarry(Player, false, Place.Prop);
-			Place.Prop = EStudioProp::None;
-			SoundName = TEXT("S_Pop");
-		}
-		else if (bSecond)
-		{
-			Place = FStudioPlace();
-			SetCarry(Player, true, EStudioProp::None);
-		}
-		else if (Carry.Prop != EStudioProp::None)
+		else if (bGrab && Carry.Prop != EStudioProp::None)
 		{
 			// Swaps if the figure already wears something
 			SetCarry(Player, false, Place.Prop);
 			Place.Prop = Carry.Prop;
 			SoundName = TEXT("S_Squeak");
+		}
+		else if (bGrab && Place.Prop != EStudioProp::None)
+		{
+			SetCarry(Player, false, Place.Prop);
+			Place.Prop = EStudioProp::None;
+			SoundName = TEXT("S_Pop");
+		}
+		else if (bGrab)
+		{
+			Place = FStudioPlace();
+			SetCarry(Player, true, EStudioProp::None);
 		}
 		else
 		{

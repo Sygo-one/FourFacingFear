@@ -56,7 +56,8 @@ DEN_COLORS = {
 GLOWS = {"Glow": 8.0, "GlowScreen": 1.0, "GlowRed": 3.0, "GlowGreen": 2.0, "GlowBlue": 3.0}
 
 DEN_MESHES = ["DenRoom", "Roulette", "RouletteWheel", "BoarTable", "DenSink", "Plate", "DenDoor", "Padlock", "Key",
-              "Hatch", "BurrowWall", "BurrowFloor", "BurrowCeiling", "BurrowPost", "Chip10", "Chip50", "Chair"]
+              "Hatch", "BurrowWall", "BurrowFloor", "BurrowCeiling", "BurrowPost", "Chip10", "Chip50", "Chair",
+              "BeerMug", "Beer", "BlackjackTable", "SpyScreen", "Card"]
 
 # In the cellar: the objects of the rooms, then the building
 DEN_MESHES += ["Cellar" + name for name in (
@@ -92,7 +93,8 @@ DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_
               "S_Lever", "S_Gate", "S_Blip",
               "S_Cuckoo", "S_BadPiano", "S_Duck", "S_SlideUp", "S_SlideDown", "S_BabyCry", "S_Burp", "S_Cluck", "S_Honk",
               "S_LaughTrack", "S_Raspberry", "S_Boing", "S_Splat", "S_Squeak", "S_Tada", "S_Hiccup", "S_Giggle", "S_Steam",
-              "S_Chairs", "S_Party", "S_Pop", "S_Flash", "S_Wood", "S_Photo"]
+              "S_Chairs", "S_Party", "S_Pop", "S_Flash", "S_Wood", "S_Photo",
+              "S_Gulp", "S_Card", "S_DrumRoll", "S_Clink"]
 
 # Only one of each in the whole house: they are in Lvl_House
 SHARED_ACTORS = {"HouseAmbience", "DirectionalLight", "SkyLight", "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog"}
@@ -240,6 +242,44 @@ def create_picture(name, texture, cut_out=False, parameter=None, glow=0.35):
     return finish_material(material)
 
 
+def create_cards(texture):
+    """13 cards on each line of the picture, one line per suit, then the back. The game picks the column and the row"""
+    material = get_material("Den", "M_Card")
+    if not material:
+        return unreal.load_asset("/Game/Den/M_Card")
+
+    def add(node_class, x, y):
+        return materials.create_material_expression(material, node_class, x, y)
+
+    corner = add(unreal.MaterialExpressionAppendVector, -900, 200)
+    for index, name in enumerate(("Column", "Row")):
+        parameter = add(unreal.MaterialExpressionScalarParameter, -1150, 200 + 120 * index)
+        parameter.set_editor_property("parameter_name", name)
+        materials.connect_material_expressions(parameter, "", corner, "AB"[index])
+    total = add(unreal.MaterialExpressionAdd, -700, 0)
+    materials.connect_material_expressions(add(unreal.MaterialExpressionTextureCoordinate, -900, 0), "", total, "A")
+    materials.connect_material_expressions(corner, "", total, "B")
+    size = add(unreal.MaterialExpressionConstant2Vector, -700, 200)
+    size.set_editor_property("r", 1.0 / 13.0)
+    size.set_editor_property("g", 1.0 / 5.0)
+    place = add(unreal.MaterialExpressionMultiply, -550, 0)
+    materials.connect_material_expressions(total, "", place, "A")
+    materials.connect_material_expressions(size, "", place, "B")
+
+    sample = add(unreal.MaterialExpressionTextureSample, -400, 0)
+    sample.set_editor_property("texture", texture)
+    materials.connect_material_expressions(place, "", sample, "UVs")
+    materials.connect_material_property(sample, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    # Always easy to read
+    glow = add(unreal.MaterialExpressionMultiply, -200, 300)
+    glow.set_editor_property("const_b", 0.12)
+    materials.connect_material_expressions(sample, "RGB", glow, "A")
+    materials.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    material.set_editor_property("two_sided", True)
+    return finish_material(material)
+
+
 def create_ui():
     for name in UI_TEXTURES:
         texture = import_file(os.path.join(MESHES, "UI", name + ".png"), "/Game/UI")
@@ -310,6 +350,8 @@ def create_den():
         den_materials[f"Backdrop{index}"] = create_picture(f"M_Backdrop{index}", texture)
     den_materials["Backdrop"] = den_materials["Backdrop1"]
     den_materials["Photo"] = create_picture("M_Photo", unreal.load_asset("/Game/Den/T_PortraitBoar"), parameter="Photo", glow=0.15)
+
+    den_materials["Card"] = create_cards(import_texture("Den", "T_Cards", True))
 
     for name in DEN_MESHES:
         mesh = import_mesh("Den", name, True)

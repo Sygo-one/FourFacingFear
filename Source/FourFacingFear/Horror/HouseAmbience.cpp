@@ -272,6 +272,22 @@ void AHouseAmbience::StartLocalBlackout(float Duration)
 	}
 }
 
+bool AHouseAmbience::ScareLocalPlayer()
+{
+	APawn* Pawn = GetLocalPawn();
+	if (!Pawn || !IsLocalPlayerHome())
+	{
+		return false;
+	}
+
+	HideApparition();
+	Victim = Pawn;
+	Reaction = EHouseReaction::Caught;
+	ReactionTime = 0.0f;
+	bApparitionDone = false;
+	return true;
+}
+
 void AHouseAmbience::TakeVictim()
 {
 	if (UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld()))
@@ -317,7 +333,7 @@ void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, A
 
 	Reaction = NewReaction;
 	ReactionTime = 0.0f;
-	BlackoutDuration = 1.0f;
+	BlackoutDuration = 2.0f;
 	bApparitionDone = false;
 
 	// An apparition gives no warning, except for the silence

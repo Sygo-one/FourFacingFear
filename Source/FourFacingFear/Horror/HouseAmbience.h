@@ -70,11 +70,14 @@ public:
 	/** The monster jumps on a player and takes them to the boar (server only) */
 	void Catch(AFourFacingFearCharacter* Player);
 
-	/** Turns off the lamps and the flashlights for a second (server only) */
+	/** Turns off the lamps and the flashlights for two seconds (server only) */
 	void StartBlackout();
 
 	/** Same thing for this machine only, without a sound and for as long as needed */
 	void StartLocalBlackout(float Duration);
+
+	/** The monster jumps at the player of this machine, without taking them. Only in the house, false anywhere else */
+	bool ScareLocalPlayer();
 
 	/** True while everything is dark on this machine */
 	bool IsBlackout() const { return Reaction == EHouseReaction::Blackout; }

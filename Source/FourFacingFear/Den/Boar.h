@@ -39,6 +39,15 @@ public:
 	/** Sits down and leans over the table, with the right elbow on it. Must be called at every frame, on every machine */
 	void SetWrestling(bool bNewWrestling, const FVector& NewElbowLocation, const FRotator& NewHeadPose);
 
+	/** Holds a mug in the right hand, up to his mouth when Raise is 1. Must be called at every frame, on every machine */
+	void SetDrinking(bool bNewDrinking, float Raise);
+
+	/** Middle of the hand that holds the mug, in world space */
+	FVector GetMugHand(float Raise) const;
+
+	/** True once the mug can be shown in his hand */
+	bool IsHoldingMug() const { return DrinkingWeight > 0.98f; }
+
 	/** True once he is in place, and the hands can be shown */
 	bool IsReadyToWrestle() const { return WrestlingWeight > 0.98f; }
 
@@ -53,8 +62,8 @@ protected:
 	/** Side is -1 for the left arm, 1 for the right one */
 	void AddArm(int32 Side);
 
-	/** Moves the left arm so that the hand goes to a place, in world space */
-	void PlaceLeftHand(const FVector& HandLocation, float Weight);
+	/** Moves an arm so that the hand goes to a place, in world space. The elbow goes in a direction relative to the boar */
+	void PlaceHand(int32 Arm, const FVector& HandLocation, const FVector& ElbowDirection, float Weight);
 
 	/** The upper body is attached to it. Pivots around the hips */
 	UPROPERTY(VisibleAnywhere, Category="Components")
@@ -103,4 +112,9 @@ private:
 	bool bWrestling = false;
 	FVector ElbowLocation = FVector::ZeroVector;
 	FRotator WrestlingHeadPose = FRotator::ZeroRotator;
+
+	/** From 0, arms down, to 1, a mug in the hand */
+	float DrinkingWeight = 0.0f;
+	bool bDrinking = false;
+	float MugRaise = 0.0f;
 };

@@ -35,9 +35,9 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
-	virtual void InteractSecond(APawn* InstigatorPawn) override;
+	virtual void Grab(APawn* InstigatorPawn) override;
 	virtual FString GetPrompt() const override;
-	virtual FString GetSecondPrompt() const override;
+	virtual FString GetGrabPrompt() const override;
 	virtual bool IsUsable() const override;
 	virtual FVector GetMarkerOffset() const override;
 
@@ -47,7 +47,7 @@ public:
 protected:
 
 	/** For the player of this machine. Starts with ! if it is only an explanation */
-	FString Describe(bool bSecond) const;
+	FString Describe(bool bGrab) const;
 
 	UFUNCTION()
 	void OnRep_Size();

@@ -42,6 +42,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	virtual int32 GetChipsOf(const APawn* Player) const override;
+
 protected:
 
 	static constexpr int32 NumPockets = 19;

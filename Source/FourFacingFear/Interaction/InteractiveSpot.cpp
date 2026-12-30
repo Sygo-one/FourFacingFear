@@ -27,7 +27,11 @@ void AInteractiveSpot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 	DOREPLIFETIME(AInteractiveSpot, Size);
 	DOREPLIFETIME(AInteractiveSpot, Prompt);
+	DOREPLIFETIME(AInteractiveSpot, SecondPrompt);
+	DOREPLIFETIME(AInteractiveSpot, GrabPrompt);
+	DOREPLIFETIME(AInteractiveSpot, TakeBackPrompt);
 	DOREPLIFETIME(AInteractiveSpot, bBetting);
+	DOREPLIFETIME(AInteractiveSpot, bGrab);
 	DOREPLIFETIME(AInteractiveSpot, bQuiet);
 	DOREPLIFETIME(AInteractiveSpot, bAlternating);
 	DOREPLIFETIME(AInteractiveSpot, bSecondKeyNext);
@@ -59,6 +63,70 @@ void AInteractiveSpot::SetPrompt(const FString& NewPrompt)
 	}
 }
 
+FString AInteractiveSpot::GetPrompt() const
+{
+	if (!IsUsable())
+	{
+		return Prompt.RightChop(1);
+	}
+	return bGrab ? FString() : Prompt;
+}
+
+void AInteractiveSpot::SetGrab()
+{
+	if (HasAuthority())
+	{
+		bGrab = true;
+	}
+}
+
+void AInteractiveSpot::Grab(APawn* InstigatorPawn)
+{
+	if (HasAuthority() && bGrab && !Prompt.IsEmpty())
+	{
+		OnUsed.Broadcast(this, InstigatorPawn);
+	}
+	else if (HasAuthority() && !GrabPrompt.IsEmpty())
+	{
+		OnGrabUsed.Broadcast(this, InstigatorPawn);
+	}
+}
+
+void AInteractiveSpot::TakeBack(APawn* InstigatorPawn)
+{
+	if (HasAuthority() && !TakeBackPrompt.IsEmpty())
+	{
+		OnTakeBackUsed.Broadcast(this, InstigatorPawn);
+	}
+}
+
+void AInteractiveSpot::SetExtraPrompts(const FString& NewGrabPrompt, const FString& NewTakeBackPrompt)
+{
+	if (HasAuthority() && (GrabPrompt != NewGrabPrompt || TakeBackPrompt != NewTakeBackPrompt))
+	{
+		GrabPrompt = NewGrabPrompt;
+		TakeBackPrompt = NewTakeBackPrompt;
+		ForceNetUpdate();
+	}
+}
+
+void AInteractiveSpot::SetSecondPrompt(const FString& NewPrompt)
+{
+	if (HasAuthority() && SecondPrompt != NewPrompt)
+	{
+		SecondPrompt = NewPrompt;
+		ForceNetUpdate();
+	}
+}
+
+void AInteractiveSpot::InteractSecond(APawn* InstigatorPawn)
+{
+	if (HasAuthority() && !SecondPrompt.IsEmpty())
+	{
+		OnSecondUsed.Broadcast(this, InstigatorPawn);
+	}
+}
+
 void AInteractiveSpot::Interact_Implementation(APawn* InstigatorPawn)
 {
 	if (bBetting)
@@ -69,7 +137,7 @@ void AInteractiveSpot::Interact_Implementation(APawn* InstigatorPawn)
 	{
 		PressKey(InstigatorPawn, false);
 	}
-	else if (HasAuthority() && !Prompt.IsEmpty())
+	else if (HasAuthority() && !bGrab && !Prompt.IsEmpty())
 	{
 		OnUsed.Broadcast(this, InstigatorPawn);
 	}

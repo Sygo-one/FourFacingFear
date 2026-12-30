@@ -35,6 +35,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerAnswerBoar(int32 MoveId, EWrestlingAnswer Answer);
 
+	/** Progress of the player in the beer duel, in mugs */
+	UFUNCTION(Server, Reliable)
+	void ServerReportDrinking(float Progress, bool bDrinking, bool bBurp);
+
 	/** Shows a big text in the middle of the screen for a few seconds */
 	UFUNCTION(Client, Reliable)
 	void ClientShowMessage(const FString& Text, FLinearColor Color);

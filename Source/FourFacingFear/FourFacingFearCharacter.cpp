@@ -9,6 +9,8 @@
 #include "InputActionValue.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Den/ArmWrestling.h"
+#include "Den/DrinkingDuel.h"
+#include "Den/SpyScreen.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "Interaction/Interactable.h"
@@ -108,6 +110,19 @@ void AFourFacingFearCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& Out
 	{
 		Studio->GetView(this, OutResult);
 	}
+	else if (ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
+	{
+		Screen->GetView(DeltaTime, OutResult);
+	}
+	else if (const ADrinkingDuel* Duel = ADrinkingDuel::GetDuelOf(this))
+	{
+		Duel->AddSway(OutResult);
+	}
+}
+
+bool AFourFacingFearCharacter::IsBusy() const
+{
+	return AArmWrestling::GetMatchOf(this) || ADrinkingDuel::GetDuelOf(this) || ASpyScreen::GetUsedBy(this);
 }
 
 void AFourFacingFearCharacter::SetFlashlightMultiplier(float Multiplier)
@@ -200,6 +215,7 @@ void AFourFacingFearCharacter::SetupPlayerInputComponent(UInputComponent* Player
 			EnhancedInputComponent->BindAction(GameSettings->GetFlashlightAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::ToggleFlashlight);
 			EnhancedInputComponent->BindAction(GameSettings->GetAllInAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoAllIn);
 			EnhancedInputComponent->BindAction(GameSettings->GetTakeBackAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoTakeBack);
+			EnhancedInputComponent->BindAction(GameSettings->GetGrabAction(), ETriggerEvent::Started, this, &AFourFacingFearCharacter::DoGrab);
 		}
 
 		// Interacting
@@ -241,7 +257,7 @@ void AFourFacingFearCharacter::LookInput(const FInputActionValue& Value)
 
 void AFourFacingFearCharacter::DoAim(float Yaw, float Pitch)
 {
-	if (GetController())
+	if (GetController() && !ASpyScreen::GetUsedBy(this))
 	{
 		// pass the rotation inputs
 		AddControllerYawInput(Yaw);
@@ -251,7 +267,7 @@ void AFourFacingFearCharacter::DoAim(float Yaw, float Pitch)
 
 void AFourFacingFearCharacter::DoMove(float Right, float Forward)
 {
-	if (GetController())
+	if (GetController() && !ASpyScreen::GetUsedBy(this))
 	{
 		// pass the move inputs
 		AddMovementInput(GetActorRightVector(), Right);
@@ -267,6 +283,15 @@ void AFourFacingFearCharacter::DoJumpStart()
 		Match->PressLocally();
 		return;
 	}
+	if (ADrinkingDuel* Duel = ADrinkingDuel::GetDuelOf(this))
+	{
+		Duel->SetHoldingLocally(true);
+		return;
+	}
+	if (ASpyScreen::GetUsedBy(this))
+	{
+		return;
+	}
 
 	// pass Jump to the character
 	Jump();
@@ -274,6 +299,11 @@ void AFourFacingFearCharacter::DoJumpStart()
 
 void AFourFacingFearCharacter::DoJumpEnd()
 {
+	if (ADrinkingDuel* Duel = ADrinkingDuel::GetDuelOf(this))
+	{
+		Duel->SetHoldingLocally(false);
+	}
+
 	// pass StopJumping to the character
 	StopJumping();
 }
@@ -309,8 +339,14 @@ AActor* AFourFacingFearCharacter::FindInteractable() const
 
 void AFourFacingFearCharacter::DoInteract()
 {
+	if (ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
+	{
+		Screen->ShowNextTarget();
+		return;
+	}
+
 	// Nothing else can be used during a match
-	if (AArmWrestling::GetMatchOf(this))
+	if (IsBusy())
 	{
 		return;
 	}
@@ -335,7 +371,7 @@ void AFourFacingFearCharacter::DoInteract()
 bool AFourFacingFearCharacter::CanUse(const AActor* Target) const
 {
 	// never trust the client: check the target again on the server
-	if (bHiding || !IsValid(Target) || !Target->Implements<UInteractable>())
+	if (bHiding || IsBusy() || !IsValid(Target) || !Target->Implements<UInteractable>())
 	{
 		return false;
 	}
@@ -363,7 +399,7 @@ void AFourFacingFearCharacter::ServerInteract_Implementation(AActor* Target)
 
 void AFourFacingFearCharacter::DoBet(int32 Amount)
 {
-	AInteractiveSpot* Spot = AArmWrestling::GetMatchOf(this) ? nullptr : Cast<AInteractiveSpot>(FindInteractable());
+	AInteractiveSpot* Spot = IsBusy() ? nullptr : Cast<AInteractiveSpot>(FindInteractable());
 	if (Spot && Spot->IsBetting())
 	{
 		ServerBet(Spot, Amount);
@@ -372,7 +408,21 @@ void AFourFacingFearCharacter::DoBet(int32 Amount)
 
 void AFourFacingFearCharacter::DoAllIn()
 {
-	AInteractiveSpot* Spot = AArmWrestling::GetMatchOf(this) ? nullptr : Cast<AInteractiveSpot>(FindInteractable());
+	if (const ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
+	{
+		AFourFacingFearCharacter* Teammate = Screen->GetLocalTarget();
+		if (Teammate && Screen->GetGambleAge() < 0.0f)
+		{
+			ServerGambleTeammate(Teammate);
+		}
+		return;
+	}
+	if (IsBusy())
+	{
+		return;
+	}
+
+	AInteractiveSpot* Spot = Cast<AInteractiveSpot>(FindInteractable());
 	if (Spot && Spot->IsAlternating())
 	{
 		ServerPressSecondKey(Spot);
@@ -391,12 +441,88 @@ void AFourFacingFearCharacter::DoAllIn()
 
 void AFourFacingFearCharacter::DoTakeBack()
 {
-	if (AStudioPuzzle::GetUsedBy(this))
+	AActor* Target = IsBusy() ? nullptr : FindInteractable();
+	const IInteractable* Interactable = Cast<IInteractable>(Target);
+	if (Interactable && !Interactable->GetTakeBackPrompt().IsEmpty())
 	{
-		ServerPressStudioKey(true);
+		ServerTakeBack(Target);
 		return;
 	}
 	DoBet(0);
+}
+
+bool AFourFacingFearCharacter::LeaveCurrentThing()
+{
+	if (const AStudioPuzzle* Studio = AStudioPuzzle::GetUsedBy(this))
+	{
+		// Nobody can leave while the picture comes out
+		const bool bActive = Studio->GetPhase() == EStudioPhase::Posing || Studio->GetPhase() == EStudioPhase::Countdown;
+		if (bActive)
+		{
+			ServerPressStudioKey(true);
+		}
+		return bActive;
+	}
+	if (ASpyScreen::GetUsedBy(this))
+	{
+		ServerLeaveScreen();
+		return true;
+	}
+	if (bHiding)
+	{
+		ServerStopHiding();
+		return true;
+	}
+	return false;
+}
+
+void AFourFacingFearCharacter::ServerLeaveScreen_Implementation()
+{
+	if (ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
+	{
+		Screen->StopWatching(this);
+	}
+}
+
+void AFourFacingFearCharacter::ServerGambleTeammate_Implementation(AFourFacingFearCharacter* Teammate)
+{
+	if (ASpyScreen* Screen = ASpyScreen::GetUsedBy(this))
+	{
+		Screen->Gamble(this, Teammate);
+	}
+}
+
+void AFourFacingFearCharacter::DoGrab()
+{
+	if (LeaveCurrentThing())
+	{
+		return;
+	}
+
+	AActor* Target = IsBusy() ? nullptr : FindInteractable();
+	const IInteractable* Interactable = Cast<IInteractable>(Target);
+	if (Interactable && !Interactable->GetGrabPrompt().IsEmpty())
+	{
+		ServerGrab(Target);
+	}
+}
+
+void AFourFacingFearCharacter::ServerTakeBack_Implementation(AActor* Target)
+{
+	IInteractable* Interactable = Cast<IInteractable>(Target);
+	if (CanUse(Target) && Interactable)
+	{
+		Interactable->TakeBack(this);
+	}
+}
+
+void AFourFacingFearCharacter::ServerGrab_Implementation(AActor* Target)
+{
+	IInteractable* Interactable = Cast<IInteractable>(Target);
+	if (CanUse(Target) && Interactable)
+	{
+		Interactable->Grab(this);
+	}
 }
 
 void AFourFacingFearCharacter::ServerInteractSecond_Implementation(AActor* Target)

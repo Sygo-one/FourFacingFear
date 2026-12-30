@@ -71,6 +71,12 @@ protected:
 	/** Arm wrestling: balance for everyone in the den, rules and moves for the player */
 	void DrawMatch();
 
+	/** Beer duel: mugs of both sides for everyone in the den, belly for the player */
+	void DrawDuel();
+
+	/** Television of the den: name of the teammate, keys, then the double or nothing */
+	void DrawSpyScreen();
+
 	/** Bar centered on the screen. Y and the size are fractions of the height */
 	FBox2D DrawBar(float Y, float Width, float Height);
 

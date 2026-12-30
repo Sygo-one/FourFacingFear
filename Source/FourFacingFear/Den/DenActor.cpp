@@ -121,7 +121,21 @@ bool ADenActor::Pay(const APawn* Player, int32 Amount)
 
 	if (PlayerInfo->GetMoney() < Amount)
 	{
-		Warn(Player, PlayerInfo->GetMoney() < 10 ? FString(TEXT("YOU ARE BROKE. GO WASH THE DISHES.")) : FString::Printf(TEXT("YOU DO NOT HAVE %d COINS."), Amount));
+		// Nobody is broke before they have lost
+		bool bHasChips = false;
+		for (TActorIterator<ADenActor> It(Player->GetWorld()); It; ++It)
+		{
+			bHasChips |= It->GetChipsOf(Player) > 0;
+		}
+
+		if (PlayerInfo->GetMoney() >= 10)
+		{
+			Warn(Player, FString::Printf(TEXT("YOU DO NOT HAVE %d COINS."), Amount));
+		}
+		else
+		{
+			Warn(Player, bHasChips ? TEXT("ALL YOUR MONEY IS ALREADY IN PLAY.") : TEXT("YOU ARE BROKE. GO WASH THE DISHES."));
+		}
 		return false;
 	}
 

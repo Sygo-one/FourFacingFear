@@ -109,6 +109,9 @@ public:
 	/** What the player can use right now, or null */
 	AActor* FindInteractable() const;
 
+	/** Leaves the screen, the camera, the pose or the hiding place. False if the player uses nothing like that */
+	bool LeaveCurrentThing();
+
 protected:
 
 	/** Called from Input Actions for movement input */
@@ -163,6 +166,15 @@ protected:
 	void DoAllIn();
 	void DoTakeBack();
 
+	/** Leaves what the player is using. Otherwise takes an object, or puts it down */
+	void DoGrab();
+
+	UFUNCTION(Server, Reliable)
+	void ServerGrab(AActor* Target);
+
+	UFUNCTION(Server, Reliable)
+	void ServerTakeBack(AActor* Target);
+
 	UFUNCTION(Server, Reliable)
 	void ServerBet(AInteractiveSpot* Spot, int32 Amount);
 
@@ -176,6 +188,16 @@ protected:
 	/** Interact key, or the one to leave, while the player poses or takes a picture */
 	UFUNCTION(Server, Reliable)
 	void ServerPressStudioKey(bool bLeave);
+
+	UFUNCTION(Server, Reliable)
+	void ServerLeaveScreen();
+
+	/** Double or nothing against the teammate on the screen */
+	UFUNCTION(Server, Reliable)
+	void ServerGambleTeammate(AFourFacingFearCharacter* Teammate);
+
+	/** True while the player cannot do anything else than play or watch */
+	bool IsBusy() const;
 
 	/** Checks again on the server that a player can use something */
 	bool CanUse(const AActor* Target) const;

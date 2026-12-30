@@ -28,15 +28,30 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
-	virtual FString GetPrompt() const override { return IsUsable() ? Prompt : Prompt.RightChop(1); }
+	virtual FString GetPrompt() const override;
+	virtual FString GetGrabPrompt() const override { return bGrab && IsUsable() ? Prompt : GrabPrompt; }
+	virtual FString GetTakeBackPrompt() const override { return TakeBackPrompt; }
+	virtual void TakeBack(APawn* InstigatorPawn) override;
+	virtual void Grab(APawn* InstigatorPawn) override;
 	virtual bool IsUsable() const override { return !Prompt.IsEmpty() && !Prompt.StartsWith(TEXT("!")); }
 	virtual bool HasMarker() const override { return !bQuiet; }
+	virtual FString GetSecondPrompt() const override { return SecondPrompt; }
+	virtual void InteractSecond(APawn* InstigatorPawn) override;
 
 	/** Spawns a spot. The location and the size are relative to its owner (server only) */
 	static AInteractiveSpot* SpawnOn(AActor* SpotOwner, const FVector& Location, const FVector& SpotSize, const FString& SpotPrompt);
 
 	/** A spot without a text cannot be used. After a !, the text only explains why it is not possible (server only) */
 	void SetPrompt(const FString& NewPrompt);
+
+	/** What the second key does, when there is a choice (server only) */
+	void SetSecondPrompt(const FString& NewPrompt);
+
+	/** Two more actions, for the games with a lot of choices (server only) */
+	void SetExtraPrompts(const FString& NewGrabPrompt, const FString& NewTakeBackPrompt);
+
+	/** Something to take: used with the key for the objects instead of the interact key (server only) */
+	void SetGrab();
 
 	/** The interact key bets 10 on this spot, and two other keys bet everything or take the bet back (server only) */
 	void SetBetting();
@@ -61,6 +76,9 @@ public:
 
 	/** Broadcast on the server */
 	FOnSpotUsed OnUsed;
+	FOnSpotUsed OnSecondUsed;
+	FOnSpotUsed OnGrabUsed;
+	FOnSpotUsed OnTakeBackUsed;
 
 	/** Used instead of the other one on the spots for betting */
 	FOnSpotBet OnBet;
@@ -80,7 +98,19 @@ protected:
 	FString Prompt;
 
 	UPROPERTY(Replicated)
+	FString SecondPrompt;
+
+	UPROPERTY(Replicated)
+	FString GrabPrompt;
+
+	UPROPERTY(Replicated)
+	FString TakeBackPrompt;
+
+	UPROPERTY(Replicated)
 	bool bBetting = false;
+
+	UPROPERTY(Replicated)
+	bool bGrab = false;
 
 	UPROPERTY(Replicated)
 	bool bQuiet = false;

@@ -32,6 +32,11 @@ namespace FourFacingFearBoar
 	const FVector LeftHandOffset(-2.0, -60.0, 0.0);
 	const FVector LeftElbowDirection(-0.5, -1.0, 0.1);
 
+	/** Where the right hand holds a mug: above the table, then in front of his mouth */
+	const FVector LowMugHand(41.0, 30.0, 106.0);
+	const FVector HighMugHand(57.0, 15.0, 191.0);
+	const FVector RightElbowDirection(-0.3, 1.0, -0.6);
+
 	/** On the chair, with the right shoulder in front of the opponent */
 	const FVector WrestlingOffset(0.0, -22.0, -50.0);
 	constexpr float WrestlingLean = -20.0f;
@@ -97,6 +102,17 @@ void ABoar::SetWrestling(bool bNewWrestling, const FVector& NewElbowLocation, co
 	WrestlingHeadPose = NewHeadPose;
 }
 
+void ABoar::SetDrinking(bool bNewDrinking, float Raise)
+{
+	bDrinking = bNewDrinking;
+	MugRaise = Raise;
+}
+
+FVector ABoar::GetMugHand(float Raise) const
+{
+	return GetActorTransform().TransformPosition(FMath::Lerp(FourFacingFearBoar::LowMugHand, FourFacingFearBoar::HighMugHand, static_cast<double>(Raise)));
+}
+
 void ABoar::React(EBoarEmote NewEmote, const FString& Line)
 {
 	if (HasAuthority())
@@ -141,10 +157,10 @@ void ABoar::PlayVoice(const TCHAR* SoundName, float Volume) const
 	AHouseAmbience::PlayWorldSound(this, AHouseAmbience::LoadSound(SoundName), Head->GetComponentLocation(), Volume, FourFacingFearBoar::VoicePitch);
 }
 
-void ABoar::PlaceLeftHand(const FVector& HandLocation, float Weight)
+void ABoar::PlaceHand(int32 Arm, const FVector& HandLocation, const FVector& ElbowDirection, float Weight)
 {
-	USceneComponent* Shoulder = Shoulders[0];
-	USceneComponent* Elbow = Elbows[0];
+	USceneComponent* Shoulder = Shoulders[Arm];
+	USceneComponent* Elbow = Elbows[Arm];
 
 	// Two bones of a known length: the elbow is on a circle around the line from the shoulder to the hand
 	const double UpperLength = FourFacingFearBoar::UpperArmLength;
@@ -154,7 +170,7 @@ void ABoar::PlaceLeftHand(const FVector& HandLocation, float Weight)
 	const double Distance = FMath::Clamp(FVector::Dist(Start, HandLocation), LowerLength - UpperLength + 1.0, LowerLength + UpperLength - 1.0);
 	const double Along = (FMath::Square(UpperLength) - FMath::Square(LowerLength) + FMath::Square(Distance)) / (2.0 * Distance);
 	const double Away = FMath::Sqrt(FMath::Max(0.0, FMath::Square(UpperLength) - FMath::Square(Along)));
-	const FVector Side = FVector::VectorPlaneProject(GetActorRotation().RotateVector(FourFacingFearBoar::LeftElbowDirection), Direction).GetSafeNormal();
+	const FVector Side = FVector::VectorPlaneProject(GetActorRotation().RotateVector(ElbowDirection), Direction).GetSafeNormal();
 	const FVector ElbowTarget = Start + Direction * Along + Side * Away;
 
 	const FQuat UpperRotation = FRotationMatrix::MakeFromZX(Start - ElbowTarget, FVector::UpVector).ToQuat();
@@ -225,6 +241,10 @@ void ABoar::Tick(float DeltaSeconds)
 		HeadOffset.Yaw += FMath::Sin(EmoteTime * 22.0f) * 8.0f * Raise;
 	}
 
+	// His head goes back with the mug
+	DrinkingWeight = FMath::FInterpConstantTo(DrinkingWeight, bDrinking ? 1.0f : 0.0f, DeltaSeconds, 2.5f);
+	HeadOffset.Pitch += 22.0f * MugRaise * DrinkingWeight;
+
 	// Sits down at the table, and stays there until the end of the match
 	WrestlingWeight = FMath::FInterpConstantTo(WrestlingWeight, bWrestling ? 1.0f : 0.0f, DeltaSeconds, 1.6f);
 	const float Weight = FMath::SmoothStep(0.0f, 1.0f, WrestlingWeight);
@@ -259,7 +279,7 @@ void ABoar::Tick(float DeltaSeconds)
 	// The left forearm lies on the table during a match
 	if (Weight > 0.0f)
 	{
-		PlaceLeftHand(ElbowLocation + GetActorRotation().RotateVector(FourFacingFearBoar::LeftHandOffset), Weight);
+		PlaceHand(0, ElbowLocation + GetActorRotation().RotateVector(FourFacingFearBoar::LeftHandOffset), FourFacingFearBoar::LeftElbowDirection, Weight);
 	}
 
 	// The right elbow goes on the table, and the forearm is replaced by the one that holds a hand
@@ -273,4 +293,9 @@ void ABoar::Tick(float DeltaSeconds)
 	UpperArms[1]->SetRelativeScale3D(FVector(1.0, -1.0, Stretch));
 	Elbows[1]->SetRelativeLocation(FVector(0.0, 0.0, -FourFacingFearBoar::UpperArmLength * Stretch));
 	Forearms[1]->SetVisibility(!IsReadyToWrestle());
+
+	if (DrinkingWeight > 0.0f)
+	{
+		PlaceHand(1, GetMugHand(MugRaise), FourFacingFearBoar::RightElbowDirection, FMath::SmoothStep(0.0f, 1.0f, DrinkingWeight));
+	}
 }

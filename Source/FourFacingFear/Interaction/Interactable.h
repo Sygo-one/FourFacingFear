@@ -37,6 +37,18 @@ public:
 	/** Second key. Called on the server only, after the request has been validated */
 	virtual void InteractSecond(APawn* InstigatorPawn) {}
 
+	/** What the key for the objects does: take something, or put it down. Empty if there is nothing to take */
+	virtual FString GetGrabPrompt() const { return FString(); }
+
+	/** Key for the objects. Called on the server only, after the request has been validated */
+	virtual void Grab(APawn* InstigatorPawn) {}
+
+	/** What the key that takes the bets back does on something that is not a bet. Empty most of the time */
+	virtual FString GetTakeBackPrompt() const { return FString(); }
+
+	/** Same key. Called on the server only, after the request has been validated */
+	virtual void TakeBack(APawn* InstigatorPawn) {}
+
 	/** False when the key does nothing right now, so that it is not shown */
 	virtual bool IsUsable() const { return !GetPrompt().IsEmpty(); }
 

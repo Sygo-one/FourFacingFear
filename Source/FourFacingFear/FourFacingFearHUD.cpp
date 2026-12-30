@@ -3,6 +3,8 @@
 #include "FourFacingFearHUD.h"
 #include "Den/ArmWrestling.h"
 #include "Den/Burrow.h"
+#include "Den/DrinkingDuel.h"
+#include "Den/SpyScreen.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
@@ -53,7 +55,7 @@ void AFourFacingFearHUD::DrawHUD()
 	}
 
 	const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(GetOwningPawn());
-	if (!AStudioPuzzle::GetUsedBy(Character))
+	if (!AStudioPuzzle::GetUsedBy(Character) && !ASpyScreen::GetUsedBy(Character))
 	{
 		// center dot
 		const float DotSize = 4.0f;
@@ -61,11 +63,13 @@ void AFourFacingFearHUD::DrawHUD()
 	}
 
 	DrawStudio();
+	DrawSpyScreen();
 	DrawRun();
 
 	DrawPrompt();
 	DrawPlace();
 	DrawMatch();
+	DrawDuel();
 	DrawCellar();
 	DrawRadio();
 
@@ -261,7 +265,7 @@ void AFourFacingFearHUD::DrawMarkers(const AActor* Target)
 void AFourFacingFearHUD::DrawPrompt()
 {
 	const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(GetOwningPawn());
-	if (!Character || AArmWrestling::GetMatchOf(Character))
+	if (!Character || AArmWrestling::GetMatchOf(Character) || ADrinkingDuel::GetDuelOf(Character) || ASpyScreen::GetUsedBy(Character))
 	{
 		return;
 	}
@@ -271,7 +275,7 @@ void AFourFacingFearHUD::DrawPrompt()
 	}
 	if (Character->IsHiding())
 	{
-		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Interact) + TEXT("|Come out"), FLinearColor::White, FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.72), 1.4f);
+		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Grab) + TEXT("|Come out"), FLinearColor::White, FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.72), 1.4f);
 		return;
 	}
 
@@ -280,9 +284,29 @@ void AFourFacingFearHUD::DrawPrompt()
 	DrawMarkers(Target);
 
 	const FString Prompt = Interactable ? Interactable->GetPrompt() : FString();
-	const FString SecondPrompt = Interactable ? Interactable->GetSecondPrompt() : FString();
-	const bool bUsable = Interactable && Interactable->IsUsable();
-	if (!bUsable && Prompt.IsEmpty() && SecondPrompt.IsEmpty())
+	const bool bUsable = Interactable && Interactable->IsUsable() && !Prompt.IsEmpty();
+
+	// Same order as on the keyboard
+	struct FAction
+	{
+		EGameKey Key;
+		FString Text;
+	};
+	const FAction Actions[] = {
+		{ EGameKey::AllIn, Interactable ? Interactable->GetSecondPrompt() : FString() },
+		{ EGameKey::Interact, bUsable ? Prompt : FString() },
+		{ EGameKey::Grab, Interactable ? Interactable->GetGrabPrompt() : FString() },
+		{ EGameKey::TakeBack, Interactable ? Interactable->GetTakeBackPrompt() : FString() }
+	};
+	TArray<FString> Lines;
+	for (const FAction& Action : Actions)
+	{
+		if (!Action.Text.IsEmpty())
+		{
+			Lines.Add(FString::Printf(TEXT("#%s|%s"), *GetKeyName(Action.Key), *Action.Text));
+		}
+	}
+	if (Prompt.IsEmpty() && Lines.IsEmpty())
 	{
 		FocusedActor = nullptr;
 		return;
@@ -311,15 +335,19 @@ void AFourFacingFearHUD::DrawPrompt()
 	const double Unit = Canvas->ClipY / 1080.0;
 	const FVector2D Below(Screen.X, Screen.Y + 48.0 * Unit);
 
-	if (!SecondPrompt.IsEmpty())
+	if (Lines.Num() > 1)
 	{
-		// One key above the other
-		const FString SecondLine = FString::Printf(TEXT("#%s|%s"), *GetKeyName(EGameKey::AllIn), *SecondPrompt);
-		if (bUsable)
-		{
-			DrawWithKeys(FString::Printf(TEXT("#%s|%s"), *GetKeyName(EGameKey::Interact), *Prompt), FLinearColor(1.0f, 0.94f, 0.82f), Screen, 1.45f);
-		}
-		DrawWithKeys(SecondLine, FLinearColor(1.0f, 0.94f, 0.82f), bUsable ? Below + FVector2D(0.0, 8.0 * Unit) : Screen, 1.45f);
+		DrawWithKeys(FString::Join(Lines, TEXT("   |")), FLinearColor(1.0f, 0.94f, 0.82f), Screen, 1.45f);
+		return;
+	}
+	if (Lines.Num() == 1 && !bUsable)
+	{
+		// Something to take, or a single action on another key
+		FString KeyPart;
+		FString TextPart;
+		Lines[0].RightChop(1).Split(TEXT("|"), &KeyPart, &TextPart);
+		DrawKey(KeyPart, Screen, 52.0 * Unit * Pop);
+		DrawLabel(TextPart, Below, 1.3f);
 		return;
 	}
 	if (!bUsable)
@@ -332,7 +360,7 @@ void AFourFacingFearHUD::DrawPrompt()
 	const AInteractiveSpot* Spot = Cast<AInteractiveSpot>(Target);
 	if (Spot && Spot->IsBetting())
 	{
-		const FString Line = FString::Printf(TEXT("#%s|+10   |#%s|All in   |#%s|Take back"), *KeyName, *GetKeyName(EGameKey::AllIn), *GetKeyName(EGameKey::TakeBack));
+		const FString Line = FString::Printf(TEXT("#%s|All in   |#%s|+10   |#%s|Take back"), *GetKeyName(EGameKey::AllIn), *KeyName, *GetKeyName(EGameKey::TakeBack));
 		DrawWithKeys(Line, FLinearColor(1.0f, 0.78f, 0.3f), Screen, 1.3f);
 		DrawLabel(Prompt, Below, 1.3f);
 	}
@@ -342,8 +370,8 @@ void AFourFacingFearHUD::DrawPrompt()
 		const bool bSecond = Spot->IsSecondKeyNext();
 		const FLinearColor Other(0.35f, 0.35f, 0.35f, 0.9f);
 		const FVector2D Offset(42.0 * Unit, 0.0);
-		DrawKey(KeyName, Screen - Offset, (bSecond ? 42.0 : 66.0) * Unit, bSecond ? Other : FLinearColor::White);
-		DrawKey(GetKeyName(EGameKey::AllIn), Screen + Offset, (bSecond ? 66.0 : 42.0) * Unit, bSecond ? FLinearColor::White : Other);
+		DrawKey(KeyName, Screen + Offset, (bSecond ? 42.0 : 66.0) * Unit, bSecond ? Other : FLinearColor::White);
+		DrawKey(GetKeyName(EGameKey::AllIn), Screen - Offset, (bSecond ? 66.0 : 42.0) * Unit, bSecond ? FLinearColor::White : Other);
 		DrawLabel(Prompt, Below + FVector2D(0.0, 14.0 * Unit), 1.3f);
 	}
 	else
@@ -396,14 +424,14 @@ void AFourFacingFearHUD::DrawMatch()
 		return;
 	}
 
-	// The player's side is green, and grows when they are winning
+	// The player's side is green, on the side of their hand, and grows when they are winning
 	const FBox2D Bar = DrawBar(0.13f, 0.6f, 0.022f);
 	const float Width = Bar.GetSize().X;
 	const float Height = Bar.GetSize().Y;
 	const float Share = FMath::Clamp(0.5f + 0.5f * Match->GetShownBalance(), 0.0f, 1.0f);
-	DrawRect(Good, Bar.Min.X, Bar.Min.Y, Width * Share, Height);
-	DrawRect(Bad, Bar.Min.X + Width * Share, Bar.Min.Y, Width * (1.0f - Share), Height);
-	DrawRect(FLinearColor::White, Bar.Min.X + Width * Share - 2.0f, Bar.Min.Y - 5.0f, 4.0f, Height + 10.0f);
+	DrawRect(Bad, Bar.Min.X, Bar.Min.Y, Width * (1.0f - Share), Height);
+	DrawRect(Good, Bar.Min.X + Width * (1.0f - Share), Bar.Min.Y, Width * Share, Height);
+	DrawRect(FLinearColor::White, Bar.Min.X + Width * (1.0f - Share) - 2.0f, Bar.Min.Y - 5.0f, 4.0f, Height + 10.0f);
 
 	if (!bPlaying || Match->GetState() != EWrestlingState::Fight)
 	{
@@ -446,6 +474,156 @@ void AFourFacingFearHUD::DrawMatch()
 		}
 		DrawRect(FLinearColor::White, Timing.Min.X + TimingWidth * Match->GetMoveProgress() - 3.0f, Timing.Min.Y - 8.0f, 6.0f, TimingHeight + 16.0f);
 	}
+}
+
+void AFourFacingFearHUD::DrawDuel()
+{
+	if (AFourFacingFearPlayerState::GetLocalPlace(GetWorld()) != EPlayerPlace::Den)
+	{
+		return;
+	}
+
+	const ADrinkingDuel* Duel = ADenActor::Find<ADrinkingDuel>(GetWorld());
+	if (!Duel || !Duel->IsPlaying())
+	{
+		return;
+	}
+
+	const APawn* Pawn = GetOwningPawn();
+	const bool bPlaying = ADrinkingDuel::GetDuelOf(Pawn) != nullptr;
+	const FString KeyName = GetKeyName(EGameKey::Jump);
+	const double CenterX = Canvas->ClipX * 0.5;
+	const double Unit = Canvas->ClipY / 1080.0;
+	const FLinearColor Good(0.25f, 0.9f, 0.3f);
+	const FLinearColor Bad(0.9f, 0.18f, 0.12f);
+	const FLinearColor Gold(1.0f, 0.62f, 0.12f);
+
+	if (Duel->GetState() == EDrinkingState::Countdown)
+	{
+		if (bPlaying)
+		{
+			DrawWithKeys(FString::Printf(TEXT("Hold|#%s|to drink, release before the red"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.2), 2.0f);
+		}
+
+		const int32 SecondsLeft = FMath::CeilToInt32(Duel->GetCountdown());
+		if (SecondsLeft <= 3)
+		{
+			DrawCenteredText(FString::FromInt(SecondsLeft), FLinearColor::White, 0.4f, 4.0f);
+		}
+		return;
+	}
+
+	// Three mugs each, one line above the other
+	const auto DrawMugs = [&](const FString& Name, float Progress, float Y)
+	{
+		const double Width = 150.0 * Unit;
+		const double Height = 22.0 * Unit;
+		const double Gap = 10.0 * Unit;
+		const double Left = CenterX - (Width * ADrinkingDuel::NumMugs + Gap * (ADrinkingDuel::NumMugs - 1)) * 0.5;
+		const double Top = Canvas->ClipY * Y - Height * 0.5;
+		for (int32 Mug = 0; Mug < ADrinkingDuel::NumMugs; ++Mug)
+		{
+			const double X = Left + (Width + Gap) * Mug;
+			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), X - 3.0, Top - 3.0, Width + 6.0, Height + 6.0);
+			DrawRect(Gold, X, Top, Width * FMath::Clamp(Progress - Mug, 0.0f, 1.0f), Height);
+		}
+		DrawWords(Name, FLinearColor::White, FVector2D(Left - 60.0 * Unit, Canvas->ClipY * Y), 1.3f);
+	};
+	DrawMugs(bPlaying ? TEXT("YOU") : TEXT("FRIEND"), Duel->GetPlayerProgress(), 0.12f);
+	DrawMugs(TEXT("BOAR"), Duel->GetBoarProgress(), 0.155f);
+
+	if (!bPlaying || Duel->GetState() != EDrinkingState::Drink)
+	{
+		return;
+	}
+
+	DrawCenteredText(Duel->GetHint(), FLinearColor(1.0f, 0.78f, 0.3f), 0.22f, 1.8f);
+
+	// Belly, with the part to avoid in red
+	const FBox2D Bar = DrawBar(0.72f, 0.45f, 0.034f);
+	const double BarWidth = Bar.GetSize().X;
+	const double BarHeight = Bar.GetSize().Y;
+	const float Limit = FMath::Clamp(Duel->GetBellyLimit(), 0.0f, 1.0f);
+	const float Belly = FMath::Clamp(Duel->GetBelly(), 0.0f, 1.0f);
+
+	// Fills the last part of the bar, even when the limit is at the end
+	const float RedStart = FMath::Min(Limit, 1.0f) * 0.94f;
+	DrawRect(FLinearColor(0.25f, 0.22f, 0.2f), Bar.Min.X, Bar.Min.Y, BarWidth, BarHeight);
+	DrawRect(Bad, Bar.Min.X + BarWidth * RedStart, Bar.Min.Y, BarWidth * (1.0f - RedStart), BarHeight);
+	DrawRect(Good, Bar.Min.X, Bar.Min.Y, BarWidth * Belly * 0.94f, BarHeight);
+	DrawRect(FLinearColor::White, Bar.Min.X + BarWidth * Belly * 0.94f - 3.0, Bar.Min.Y - 8.0, 6.0, BarHeight + 16.0);
+
+	if (Duel->IsBurping())
+	{
+		const float Shake = 0.006f * FMath::Sin(GetWorld()->GetTimeSeconds() * 60.0f);
+		DrawCenteredText(TEXT("BUUUUURP!"), Bad, 0.5f + Shake, 5.0f, Shake);
+	}
+	else
+	{
+		DrawWithKeys(FString::Printf(TEXT("#%s|HOLD TO DRINK"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.79), 1.4f);
+	}
+}
+
+void AFourFacingFearHUD::DrawSpyScreen()
+{
+	const ASpyScreen* Screen = ASpyScreen::GetUsedBy(Cast<AFourFacingFearCharacter>(GetOwningPawn()));
+	const AFourFacingFearCharacter* Target = Screen ? Screen->GetLocalTarget() : nullptr;
+	if (!Target)
+	{
+		return;
+	}
+
+	const double Width = Canvas->ClipX;
+	const double Height = Canvas->ClipY;
+	const double Unit = Height / 1080.0;
+	const double Time = GetWorld()->GetRealTimeSeconds();
+
+	// Lines of an old television, with a brighter band that goes down
+	const double Step = FMath::Max(3.0, 5.0 * Unit);
+	for (double Y = 0.0; Y < Height; Y += Step)
+	{
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.22f), 0.0f, Y, Width, FMath::Max(1.0, Step * 0.4));
+	}
+	const double Band = FMath::Frac(Time * 0.17) * Height * 1.3 - Height * 0.15;
+	DrawRect(FLinearColor(0.6f, 0.9f, 1.0f, 0.035f), 0.0f, Band, Width, Height * 0.12);
+
+	const APlayerState* TargetState = Target->GetPlayerState();
+	const FString TargetName = TargetState ? TargetState->GetPlayerName() : FString(TEXT("?"));
+	const FLinearColor Good(0.25f, 0.9f, 0.3f);
+	const FLinearColor Bad(1.0f, 0.18f, 0.12f);
+
+	const float GambleAge = Screen->GetGambleAge();
+	if (GambleAge >= 0.0f)
+	{
+		if (!Screen->IsGambleOver())
+		{
+			const bool bWin = Screen->IsHesitatingOnWin();
+			DrawCenteredText(TEXT("DOUBLE OR NOTHING"), FLinearColor(1.0f, 0.78f, 0.3f), 0.3f, 2.2f);
+			DrawCenteredText(bWin ? FString(TEXT("YOU LEAVE")) : FString::Printf(TEXT("%s JOINS YOU"), *TargetName), bWin ? Good : Bad, 0.42f, 4.0f);
+		}
+		else if (Screen->IsGambleWon())
+		{
+			DrawCenteredText(TEXT("YOU LEAVE!"), Good, 0.42f, 6.0f);
+		}
+		return;
+	}
+
+	// Recording light and name
+	if (FMath::Frac(Time) < 0.6)
+	{
+		const double Size = 22.0 * Unit;
+		if (DotTexture)
+		{
+			DrawTexture(DotTexture, 60.0 * Unit, 56.0 * Unit, Size, Size, 0.0f, 0.0f, 1.0f, 1.0f, Bad);
+		}
+	}
+	const FString Title = FString::Printf(TEXT("LIVE   %s"), *TargetName);
+	DrawWords(Title, FLinearColor::White, FVector2D(100.0 * Unit + MeasureText(Title, 1.8f).X * 0.5, 67.0 * Unit), 1.8f);
+
+	const FString Next = Screen->GetNumTargets() > 1 ? FString::Printf(TEXT("|#%s|Next teammate"), *GetKeyName(EGameKey::Interact)) : FString();
+	const FString Keys = FString::Printf(TEXT("#%s|Double or nothing     %s     |#%s|Leave"), *GetKeyName(EGameKey::AllIn), *Next, *GetKeyName(EGameKey::Grab));
+	DrawCenteredText(FString::Printf(TEXT("DOUBLE OR NOTHING: YOU LEAVE, OR %s JOINS YOU"), *TargetName), FLinearColor(1.0f, 0.78f, 0.3f), 0.87f, 1.4f);
+	DrawWithKeys(Keys, FLinearColor(1.0f, 0.94f, 0.82f), FVector2D(Width * 0.5, Height * 0.93), 1.5f);
 }
 
 void AFourFacingFearHUD::DrawPlace()
@@ -726,7 +904,7 @@ void AFourFacingFearHUD::DrawStudio()
 	if (bUsed && bActive)
 	{
 		const FString Main = FString(bShooting ? TEXT("|Take the picture     |#") : TEXT("|Change pose     |#"));
-		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Interact) + Main + GetKeyName(EGameKey::TakeBack) + TEXT("|Leave"), FLinearColor(1.0f, 0.94f, 0.82f), FVector2D(CenterX, Canvas->ClipY * 0.93), 1.5f);
+		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Interact) + Main + GetKeyName(EGameKey::Grab) + TEXT("|Leave"), FLinearColor(1.0f, 0.94f, 0.82f), FVector2D(CenterX, Canvas->ClipY * 0.93), 1.5f);
 	}
 	if (Studio->GetPhase() == EStudioPhase::Countdown && Studio->GetSecondsLeft() > 0)
 	{

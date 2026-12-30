@@ -4,6 +4,7 @@
 #include "FourFacingFearPlayerController.h"
 #include "Den/ArmWrestling.h"
 #include "Den/CaptivityComponent.h"
+#include "Den/DrinkingDuel.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
@@ -186,6 +187,14 @@ void AFourFacingFearPlayerController::ServerAnswerBoar_Implementation(int32 Move
 	if (AArmWrestling* Match = AArmWrestling::GetMatchOf(GetPawn()))
 	{
 		Match->HandleAnswer(GetPawn(), MoveId, Answer);
+	}
+}
+
+void AFourFacingFearPlayerController::ServerReportDrinking_Implementation(float Progress, bool bDrinking, bool bBurp)
+{
+	if (ADrinkingDuel* Duel = ADrinkingDuel::GetDuelOf(GetPawn()))
+	{
+		Duel->HandleReport(GetPawn(), Progress, bDrinking, bBurp);
 	}
 }
 

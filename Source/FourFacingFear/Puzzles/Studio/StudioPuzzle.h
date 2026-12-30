@@ -125,10 +125,10 @@ public:
 	bool Contains(const FVector& Location) const;
 
 	/** What a player can do with a part of the studio. Starts with ! if it is only an explanation */
-	FString Describe(EStudioSpot Kind, int32 Index, const AFourFacingFearCharacter* Player, bool bSecond) const;
+	FString Describe(EStudioSpot Kind, int32 Index, const AFourFacingFearCharacter* Player, bool bGrab) const;
 
 	/** Does it (server only) */
-	void Use(EStudioSpot Kind, int32 Index, AFourFacingFearCharacter* Player, bool bSecond);
+	void Use(EStudioSpot Kind, int32 Index, AFourFacingFearCharacter* Player, bool bGrab);
 
 	/** Studio where a player poses or takes a picture right now, or null */
 	static AStudioPuzzle* GetUsedBy(const AFourFacingFearCharacter* Player);

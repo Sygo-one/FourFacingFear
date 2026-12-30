@@ -665,6 +665,7 @@ void ACellarPuzzle::DropKey(const FVector& LocalLocation)
 	ExitSpot->SetPrompt(TEXT("!Locked: find the key"));
 	KeyLocation = FVector(LocalLocation.X, LocalLocation.Y, 0.0);
 	KeySpot = AInteractiveSpot::SpawnOn(this, KeyLocation + FVector(0.0, 0.0, 45.0), FVector(80.0, 80.0, 90.0), TEXT("Take the key"));
+	KeySpot->SetGrab();
 	KeySpot->OnUsed.AddUObject(this, &ACellarPuzzle::HandleKeyTaken);
 	ForceNetUpdate();
 }
@@ -1316,12 +1317,23 @@ void ACellarPuzzle::UpdateBlackout()
 	}
 	bBlackout = bDark;
 
+	// Nobody can read the map in the dark
+	Map->SetHiddenInGame(bDark, true);
+
 	for (USceneComponent* Part : Parts)
 	{
 		if (Part && Part->IsA<UPointLightComponent>())
 		{
 			// The light of the key follows its own rules when the others come back
 			Part->SetVisibility(!bDark && (Part != KeyLight.Get() || KeyMesh->IsVisible()));
+		}
+
+		// The bulbs and the flames glow on their own
+		UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Part);
+		const int32 GlowSlot = Mesh ? Mesh->GetMaterialIndex(TEXT("Glow")) : INDEX_NONE;
+		if (GlowSlot != INDEX_NONE)
+		{
+			Mesh->SetMaterial(GlowSlot, ADenActor::LoadMaterial(bDark ? TEXT("Black") : TEXT("Glow")));
 		}
 	}
 }

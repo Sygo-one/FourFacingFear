@@ -34,6 +34,9 @@ enum class EGameKey : uint8
 	AllIn,
 	TakeBack,
 	Radio,
+
+	/** Takes an object, or puts it down. Also leaves a screen, the camera or a hiding place */
+	Grab,
 	Count UMETA(Hidden)
 };
 
@@ -87,6 +90,7 @@ public:
 	UInputAction* GetAllInAction() const { return AllInAction; }
 	UInputAction* GetTakeBackAction() const { return TakeBackAction; }
 	UInputAction* GetRadioAction() const { return RadioAction; }
+	UInputAction* GetGrabAction() const { return GrabAction; }
 
 	FSimpleMulticastDelegate OnKeysChanged;
 
@@ -97,6 +101,9 @@ private:
 	static FKey GetPresetKey(EKeyLayout Layout, EGameKey GameKey);
 
 	void WriteKeys() const;
+
+	/** Moves the keys saved by an older version of the game */
+	void UpdateOldKeys();
 
 	void ApplyMusicVolume() const;
 
@@ -125,4 +132,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> RadioAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> GrabAction;
 };
