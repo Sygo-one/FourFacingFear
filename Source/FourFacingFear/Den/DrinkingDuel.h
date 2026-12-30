@@ -65,6 +65,9 @@ public:
 	void HandleReport(const APawn* Player, float NewProgress, bool bNewPouring, bool bCaught);
 
 	EDrinkingState GetState() const { return State; }
+
+	/** Also true during the end of the duel, while the player is already free */
+	bool IsAtTable(const APawn* Pawn) const;
 	EBoarGaze GetGaze() const { return Gaze; }
 	float GetCountdown() const { return FMath::Max(0.0f, CountdownDuration - StateAge); }
 
@@ -78,13 +81,16 @@ public:
 protected:
 
 	static constexpr float CountdownDuration = 5.0f;
-	static constexpr float OverDuration = 3.0f;
+	static constexpr float OverDuration = 1.5f;
 
 	virtual void BeginPlay() override;
 	virtual void HandlePlay(AInteractiveSpot* Spot, APawn* Player) override;
 
 	/** Everything below is for the server */
 	void SetState(EDrinkingState NewState);
+
+	/** The player can walk again */
+	void FreePlayer() const;
 	void SetGaze(EBoarGaze NewGaze, float Duration);
 	void UpdateDuel(float DeltaSeconds);
 	void UpdateBoar(float DeltaSeconds);

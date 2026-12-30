@@ -13,16 +13,21 @@ SOUNDS = os.path.join(PROJECT, "RawAudio")
 # Folder, then longest side of each sculpted part in centimeters
 SCULPTED = {
     "Monster": {"MonsterHead": 60, "MonsterBody": 170, "MonsterArm": 81},
+    "Momo": {"MomoHead": 72, "MomoBody": 149, "MomoArms": 109},
     "Den": {"BoarHead": 78, "BoarBody": 205, "BoarUpperArm": 54, "BoarForearm": 70,
             "PlayerGrip": 58, "PlayerSleeve": 66, "BoarGrip": 78,
             "BoarTorso": 129, "BoarLegs": 80, "PlayerScrub": 55},
 }
-HAIR_COLORS = {"Monster": (0.006, 0.005, 0.005), "Den": (0.035, 0.022, 0.015)}
+HAIR_COLORS = {"Monster": (0.006, 0.005, 0.005), "Momo": (0.75, 0.72, 0.66), "Den": (0.035, 0.022, 0.015)}
 
 # Material of the den: texture used twice, or color, roughness and metal
 DEN_TEXTURES = {"Wood": "Planks", "Earth": "Earth", "Felt": "Felt", "Brick": "Brick", "Concrete": "Concrete",
                 "Wallpaper": "Wallpaper"}
 DEN_COLORS = {
+    "Sofa": ((0.085, 0.12, 0.135), 0.95, 0.0),
+    "Straw": ((0.42, 0.26, 0.10), 0.85, 0.0),
+    "Sausage": ((0.30, 0.065, 0.028), 0.28, 0.0),
+    "Fish": ((0.75, 0.20, 0.02), 0.35, 0.0),
     "Beam": ((0.045, 0.027, 0.015), 0.75, 0.0),
     "Red": ((0.22, 0.012, 0.012), 0.85, 0.0),
     "Black": ((0.012, 0.012, 0.013), 0.7, 0.0),
@@ -70,6 +75,10 @@ DEN_MESHES += ["Cellar" + name for name in (
 DEN_MESHES += ["ManorWall", "ManorWallHalf", "ManorDoorway", "ManorWindow", "ManorFloor", "ManorCeiling", "ManorDoor", "Fireplace",
                "Chandelier", "Bookcase", "Armchair", "Rug", "CandleTable", "PictureFrame", "GlyphFrame", "ExitMat",
                "PictureBoar", "PictureMonster"]
+DEN_MESHES += ["Chainsaw"]
+DEN_MESHES += ["Salon" + name for name in ("Room", "Rug", "Flap", "Mat", "Table", "Stairs", "Sofa", "Chair", "Block", "Truck", "Yarn",
+                                        "Slipper", "Paper", "Bowl", "Puddle", "Vacuum")]
+DEN_MESHES += ["Item" + name for name in ("Sausage", "Mouse", "MouseKey", "Clock", "Bowl", "Water", "Fish")]
 
 # Pictures of the map of the cellar: the objects, then the rest
 DEN_MESHES += ["Icon" + name for name in (
@@ -85,7 +94,9 @@ NUM_BACKDROPS = 5
 
 # Drawn on the screen
 UI_TEXTURES = ("T_Key", "T_Dot", "T_Ring", "T_Coin",
-               "T_Brush", "T_MouseLeft", "T_MouseRight", "T_LeverIcon")
+               "T_Brush", "T_MouseLeft", "T_MouseRight", "T_LeverIcon",
+               "T_MomoSleep", "T_MomoHalf", "T_MomoOpen", "T_MomoSees", "T_Edge",
+               "T_FindSausage", "T_FindMouse", "T_FindClock", "T_FindFish")
 
 DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_Lose", "S_RouletteSpin", "S_Key",
               "S_Scrub", "S_Plate", "S_Unlock", "S_DenMusic", "S_ArmSlam", "S_ArmBlock", "S_ArmPush",
@@ -96,17 +107,21 @@ DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_
               "S_Cuckoo", "S_BadPiano", "S_Duck", "S_SlideUp", "S_SlideDown", "S_BabyCry", "S_Burp", "S_Cluck", "S_Honk",
               "S_LaughTrack", "S_Raspberry", "S_Boing", "S_Splat", "S_Squeak", "S_Tada", "S_Hiccup", "S_Giggle", "S_Steam",
               "S_Chairs", "S_Party", "S_Pop", "S_Flash", "S_Wood", "S_Photo",
-              "S_Gulp", "S_Card", "S_DrumRoll", "S_Clink", "S_Pour", "S_Hmm"]
+              "S_Gulp", "S_Card", "S_DrumRoll", "S_Clink", "S_Pour", "S_Hmm",
+              "S_MomoTease", "S_MomoAttack",
+              "S_SawLoop", "S_SawCough", "S_SawStop", "S_SawStart", "S_MomoMrrp", "S_GiantStep", "S_Sizzle", "S_ToyRun",
+              "S_AlarmRing", "S_Vacuum", "S_Slurp", "S_Throw"]
 
 # Only one of each in the whole house: they are in Lvl_House
 SHARED_ACTORS = {"HouseAmbience", "DirectionalLight", "SkyLight", "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog"}
 
-HOUSE_LEVELS = ("Lvl_Puzzle_Glyphs", "Lvl_Puzzle_Cellar", "Lvl_Puzzle_Studio", "Lvl_Burrow", "Lvl_BoarDen")
+HOUSE_LEVELS = ("Lvl_Puzzle_Glyphs", "Lvl_Puzzle_Cellar", "Lvl_Puzzle_Studio", "Lvl_Puzzle_Salon", "Lvl_Burrow", "Lvl_BoarDen")
 
 # The den and the burrow share the same doorstep, far enough from the house to hear nothing from it
 DOORSTEP = unreal.Vector(20000.0, 500.0, 0.0)
 CELLAR = unreal.Vector(0.0, 25000.0, 0.0)
 STUDIO = unreal.Vector(0.0, 40000.0, 0.0)
+SALON = unreal.Vector(0.0, 60000.0, 0.0)
 
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 materials = unreal.MaterialEditingLibrary
@@ -295,6 +310,23 @@ def create_ghost():
     finish_material(material)
 
 
+def create_glass(name, color, opacity):
+    material = get_material("Den", f"M_{name}")
+    if not material:
+        return unreal.load_asset(f"/Game/Den/M_{name}")
+
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    material.set_editor_property("two_sided", True)
+    tint = materials.create_material_expression(material, unreal.MaterialExpressionConstant3Vector, -400, 0)
+    tint.set_editor_property("constant", unreal.LinearColor(*color, 1.0))
+    materials.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    for index, (value, target) in enumerate(((opacity, unreal.MaterialProperty.MP_OPACITY), (0.08, unreal.MaterialProperty.MP_ROUGHNESS))):
+        node = materials.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 200 + 100 * index)
+        node.set_editor_property("r", value)
+        materials.connect_material_property(node, "", target)
+    return finish_material(material)
+
+
 def create_cards(texture):
     """13 cards on each line of the picture, one line per suit, then the back. The game picks the column and the row"""
     material = get_material("Den", "M_Card")
@@ -368,11 +400,11 @@ def create_plain(folder, name, color, roughness, metallic=0.0, glow=0.0):
 
 def create_sculpted():
     for folder, parts in SCULPTED.items():
-        hair = create_plain(folder, f"M_{'Monster' if folder == 'Monster' else 'Boar'}Hair", HAIR_COLORS[folder], 0.32 if folder == "Monster" else 0.7)
+        hair = create_plain(folder, f"M_{'Boar' if folder == 'Den' else folder}Hair", HAIR_COLORS[folder], 0.7 if folder == "Den" else 0.32)
 
         for part, expected_size in parts.items():
-            color = import_texture(folder, f"T_{part}_Color", folder == "Monster")
-            normal = import_texture(folder, f"T_{part}_Normal", folder == "Monster")
+            color = import_texture(folder, f"T_{part}_Color", folder != "Den")
+            normal = import_texture(folder, f"T_{part}_Normal", folder != "Den")
             skin = create_textured(folder, f"M_{part}", color, normal)
             mesh = import_mesh(folder, part, part == "BoarBody")
             slots = assign_materials(mesh, lambda slot: hair if "Hair" in slot else skin)
@@ -406,6 +438,8 @@ def create_den():
 
     create_writing()
     create_ghost()
+    den_materials["Glass"] = create_glass("Glass", (0.6, 0.75, 0.8), 0.22)
+    den_materials["Aqua"] = create_glass("Aqua", (0.05, 0.28, 0.45), 0.6)
     den_materials["DenSigns"] = create_picture("M_DenSigns", import_texture("Den", "T_DenSigns", True), True, glow=0.6)
     den_materials["Card"] = create_cards(import_texture("Den", "T_Cards", True))
 
@@ -500,6 +534,10 @@ def fill_studio():
     spawn("/Script/FourFacingFear.StudioPuzzle", STUDIO)
 
 
+def fill_salon():
+    spawn("/Script/FourFacingFear.SalonPuzzle", SALON)
+
+
 def fill_house():
     spawn("/Script/FourFacingFear.HouseAmbience", unreal.Vector(0.0, 500.0, 0.0))
 
@@ -539,6 +577,7 @@ def run():
     create_den()
     create_ui()
     save_folder("/Game/Monster")
+    save_folder("/Game/Momo")
     save_folder("/Game/Den")
     save_folder("/Game/Audio")
     save_folder("/Game/UI")
@@ -548,6 +587,7 @@ def run():
     create_level("Lvl_Burrow", fill_burrow)
     create_level("Lvl_Puzzle_Cellar", fill_cellar)
     create_level("Lvl_Puzzle_Studio", fill_studio)
+    create_level("Lvl_Puzzle_Salon", fill_salon)
     create_level("Lvl_House", fill_house)
     add_levels_to_house()
 

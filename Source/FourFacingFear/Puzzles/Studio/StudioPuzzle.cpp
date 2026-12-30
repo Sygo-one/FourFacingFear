@@ -1172,7 +1172,7 @@ void AStudioPuzzle::UpdateCountdown(float DeltaSeconds)
 void AStudioPuzzle::UpdateEnd(float DeltaSeconds)
 {
 	UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld());
-	if (Phase != EStudioPhase::Done || !Captivity)
+	if (Phase != EStudioPhase::Done || bLeft || !Captivity)
 	{
 		return;
 	}
@@ -1186,6 +1186,12 @@ void AStudioPuzzle::UpdateEnd(float DeltaSeconds)
 	}
 	if (EndTime >= 2.0f)
 	{
+		// The door of the studio leads to the living room
+		if (Captivity->GoToSalon())
+		{
+			bLeft = true;
+			return;
+		}
 		if (AFourFacingFearGameMode* GameMode = GetWorld()->GetAuthGameMode<AFourFacingFearGameMode>())
 		{
 			GameMode->NotifyEscaped();

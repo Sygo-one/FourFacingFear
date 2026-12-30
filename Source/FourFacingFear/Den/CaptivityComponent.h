@@ -51,6 +51,9 @@ public:
 	void GoToStudio();
 	void JoinStudio(AFourFacingFearCharacter* Character, const FString& Message);
 
+	/** The pictures are done: everybody goes to the living room of Momo. False if there is none */
+	bool GoToSalon();
+
 	/** Solves the current puzzle and moves the players to the next part. Only for the tests */
 	void SkipPuzzle();
 

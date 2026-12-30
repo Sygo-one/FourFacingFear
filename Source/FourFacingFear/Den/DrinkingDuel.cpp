@@ -134,10 +134,15 @@ void ADrinkingDuel::BeginPlay()
 	}
 }
 
+bool ADrinkingDuel::IsAtTable(const APawn* Pawn) const
+{
+	return Pawn && IsPlaying() && Drinker.Get() == Pawn;
+}
+
 ADrinkingDuel* ADrinkingDuel::GetDuelOf(const APawn* Pawn)
 {
 	ADrinkingDuel* Duel = Pawn ? Find<ADrinkingDuel>(Pawn->GetWorld()) : nullptr;
-	return Duel && Duel->IsPlaying() && Duel->Drinker.Get() == Pawn ? Duel : nullptr;
+	return Duel && Duel->State != EDrinkingState::Over && Duel->IsAtTable(Pawn) ? Duel : nullptr;
 }
 
 void ADrinkingDuel::HandlePlay(AInteractiveSpot* Spot, APawn* Player)
@@ -404,15 +409,26 @@ void ADrinkingDuel::Finish(bool bPlayerWins)
 		Host->React(bPlayerWins ? EBoarEmote::Angry : EBoarEmote::Laugh, bPlayerWins ? WinLines[FMath::RandHelper(3)] : LoseLines[FMath::RandHelper(3)]);
 	}
 
+	// Nobody has to stay there while the boar laughs
 	SetState(EDrinkingState::Over);
 	ClearChips();
+	FreePlayer();
 }
 
-void ADrinkingDuel::LeaveTable()
+void ADrinkingDuel::FreePlayer() const
 {
 	if (AFourFacingFearPlayerController* PlayerController = IsValid(Drinker) ? Drinker->GetController<AFourFacingFearPlayerController>() : nullptr)
 	{
 		PlayerController->ClientIgnoreMoveInput(false);
+	}
+}
+
+void ADrinkingDuel::LeaveTable()
+{
+	// Already done when the duel has a winner
+	if (State != EDrinkingState::Over)
+	{
+		FreePlayer();
 	}
 
 	Drinker = nullptr;
@@ -428,7 +444,7 @@ void ADrinkingDuel::UpdateDuel(float DeltaSeconds)
 	}
 
 	// The player has left the game, or the others came to save them
-	if (!IsOwnerHere())
+	if (State != EDrinkingState::Over && !IsOwnerHere())
 	{
 		FinishBet(Bet);
 		LeaveTable();
@@ -592,10 +608,12 @@ void ADrinkingDuel::UpdatePose(float DeltaSeconds)
 	PlayerMug->SetRelativeLocationAndRotation(MugLocation, Tilt);
 	PlayerGrip->SetRelativeLocationAndRotation(Elbow, FRotationMatrix::MakeFromZX(Hand - Elbow, FVector::ForwardVector).Rotator());
 	PlayerSleeve->SetRelativeLocationAndRotation(Elbow, FRotationMatrix::MakeFromZX(PlayerShoulder - Elbow, FVector::ForwardVector).Rotator());
-	PlayerMug->SetVisibility(bPlaying);
-	PlayerGrip->SetVisibility(bPlaying);
-	PlayerSleeve->SetVisibility(bPlaying);
-	ShowBeer(PlayerBeer, PlayerLevel, bPlaying);
+	// The player leaves with their arm
+	const bool bHoldsBeer = bPlaying && State != EDrinkingState::Over;
+	PlayerMug->SetVisibility(bHoldsBeer);
+	PlayerGrip->SetVisibility(bHoldsBeer);
+	PlayerSleeve->SetVisibility(bHoldsBeer);
+	ShowBeer(PlayerBeer, PlayerLevel, bHoldsBeer);
 
 	// The cactus swells and cannot stand straight anymore
 	const float Drunk = bPlaying ? Progress / NumMugs : 0.0f;
@@ -628,7 +646,7 @@ void ADrinkingDuel::UpdatePose(float DeltaSeconds)
 	// The usual first person arms would be in the way
 	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
 	const AFourFacingFearCharacter* LocalCharacter = PlayerController ? Cast<AFourFacingFearCharacter>(PlayerController->GetPawn()) : nullptr;
-	const bool bHide = bPlaying && LocalCharacter && LocalCharacter == Drinker.Get();
+	const bool bHide = bHoldsBeer && LocalCharacter && LocalCharacter == Drinker.Get();
 	if (LocalCharacter && bHide != bHidesOwnArms)
 	{
 		bHidesOwnArms = bHide;

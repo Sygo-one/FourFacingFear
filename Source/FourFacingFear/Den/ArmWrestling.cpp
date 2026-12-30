@@ -106,10 +106,15 @@ void AArmWrestling::BeginPlay()
 	}
 }
 
+bool AArmWrestling::IsAtTable(const APawn* Pawn) const
+{
+	return Pawn && State != EWrestlingState::Idle && Wrestler.Get() == Pawn;
+}
+
 AArmWrestling* AArmWrestling::GetMatchOf(const APawn* Pawn)
 {
 	AArmWrestling* Match = Pawn ? Find<AArmWrestling>(Pawn->GetWorld()) : nullptr;
-	return Match && Match->State != EWrestlingState::Idle && Match->Wrestler.Get() == Pawn ? Match : nullptr;
+	return Match && Match->State != EWrestlingState::Over && Match->IsAtTable(Pawn) ? Match : nullptr;
 }
 
 void AArmWrestling::HandlePlay(AInteractiveSpot* Spot, APawn* Player)
@@ -401,7 +406,9 @@ void AArmWrestling::AddBalance(float Amount)
 
 void AArmWrestling::FinishMatch(bool bPlayerWins)
 {
+	// Nobody has to stay there while the boar laughs
 	SetState(EWrestlingState::Over);
+	FreePlayer();
 
 	AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Wrestler);
 	if (PlayerInfo && bPlayerWins)
@@ -423,11 +430,20 @@ void AArmWrestling::FinishMatch(bool bPlayerWins)
 	}
 }
 
-void AArmWrestling::LeaveTable()
+void AArmWrestling::FreePlayer() const
 {
-	if (AFourFacingFearPlayerController* PlayerController = Wrestler ? Wrestler->GetController<AFourFacingFearPlayerController>() : nullptr)
+	if (AFourFacingFearPlayerController* PlayerController = IsValid(Wrestler) ? Wrestler->GetController<AFourFacingFearPlayerController>() : nullptr)
 	{
 		PlayerController->ClientIgnoreMoveInput(false);
+	}
+}
+
+void AArmWrestling::LeaveTable()
+{
+	// Already done when the match has a winner
+	if (State != EWrestlingState::Over)
+	{
+		FreePlayer();
 	}
 
 	ClearChips();
@@ -618,15 +634,17 @@ void AArmWrestling::UpdatePose(float DeltaSeconds)
 	FourFacingFearWrestling::PlaceArm(PlayerSleeve, FourFacingFearWrestling::PlayerElbow, FourFacingFearWrestling::PlayerShoulder, FVector::ForwardVector);
 	FourFacingFearWrestling::PlaceArm(BoarGrip, FourFacingFearWrestling::BoarElbow, Hand, FVector::BackwardVector);
 
+	// The player leaves with their arm
+	const bool bLeft = State == EWrestlingState::Over && StateAge > 0.55f;
 	const bool bGripping = bPlaying && Boar->IsReadyToWrestle();
-	PlayerGrip->SetVisibility(bGripping);
-	PlayerSleeve->SetVisibility(bGripping);
+	PlayerGrip->SetVisibility(bGripping && !bLeft);
+	PlayerSleeve->SetVisibility(bGripping && !bLeft);
 	BoarGrip->SetVisibility(bGripping);
 
 	// The usual first person arms would be in the way
 	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
 	const AFourFacingFearCharacter* LocalCharacter = PlayerController ? Cast<AFourFacingFearCharacter>(PlayerController->GetPawn()) : nullptr;
-	const bool bHide = bPlaying && LocalCharacter && LocalCharacter == Wrestler.Get();
+	const bool bHide = bPlaying && !bLeft && LocalCharacter && LocalCharacter == Wrestler.Get();
 	if (LocalCharacter && bHide != bHidesOwnArms)
 	{
 		bHidesOwnArms = bHide;

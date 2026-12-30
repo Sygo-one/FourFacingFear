@@ -22,6 +22,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Puzzles/Salon/SalonPuzzle.h"
 #include "Puzzles/Studio/StudioPuzzle.h"
 #include "Sound/SoundAttenuation.h"
 #include "Settings/FourFacingFearSettings.h"
@@ -186,6 +187,15 @@ void AHouseAmbience::LoadSounds()
 	KnockSound = LoadSound(TEXT("S_Knock"));
 	PowerDownSound = LoadSound(TEXT("S_PowerDown"));
 	StingerSound = LoadSound(TEXT("S_Stinger"));
+
+	// Both are needed right away when he shows up
+	for (const TCHAR* Name : { TEXT("S_MomoTease"), TEXT("S_MomoAttack") })
+	{
+		if (USoundWave* Sound = LoadSound(Name))
+		{
+			ApparitionAssets.Add(Sound);
+		}
+	}
 	DreadSound = LoadSound(TEXT("S_Dread"));
 
 	for (const TCHAR* Name : { TEXT("S_Knock"), TEXT("S_Creak"), TEXT("S_Steps"), TEXT("S_Breath"), TEXT("S_Distant") })
@@ -241,14 +251,19 @@ void AHouseAmbience::ReactToMistake()
 		MistakesBeforeApparition = FMath::RandRange(MistakesPerApparition.X, MistakesPerApparition.Y);
 	}
 
-	MulticastReact(NewReaction, NewVictim);
+	const bool bNewMomo = NewReaction == EHouseReaction::Apparition && bMomoNext;
+	if (NewReaction == EHouseReaction::Apparition)
+	{
+		bMomoNext = !bMomoNext;
+	}
+	MulticastReact(NewReaction, NewVictim, bNewMomo);
 }
 
 void AHouseAmbience::Catch(AFourFacingFearCharacter* Player)
 {
 	if (HasAuthority() && Player)
 	{
-		MulticastReact(EHouseReaction::Caught, Player);
+		MulticastReact(EHouseReaction::Caught, Player, false);
 		GetWorldTimerManager().SetTimer(VictimTimerHandle, this, &AHouseAmbience::TakeVictim, 1.0f, false);
 	}
 }
@@ -257,7 +272,7 @@ void AHouseAmbience::StartBlackout()
 {
 	if (HasAuthority())
 	{
-		MulticastReact(EHouseReaction::Blackout, nullptr);
+		MulticastReact(EHouseReaction::Blackout, nullptr, false);
 	}
 }
 
@@ -285,6 +300,7 @@ bool AHouseAmbience::ScareLocalPlayer()
 	Reaction = EHouseReaction::Caught;
 	ReactionTime = 0.0f;
 	bApparitionDone = false;
+	bMomo = FMath::RandBool();
 	return true;
 }
 
@@ -302,7 +318,7 @@ void AHouseAmbience::UpdateFalseSilence(float DeltaSeconds)
 	if (TimeToFalseSilence <= 0.0f && Reaction == EHouseReaction::None)
 	{
 		TimeToFalseSilence = FMath::FRandRange(FalseSilenceInterval.X, FalseSilenceInterval.Y);
-		MulticastReact(EHouseReaction::Silence, nullptr);
+		MulticastReact(EHouseReaction::Silence, nullptr, false);
 	}
 }
 
@@ -312,7 +328,7 @@ bool AHouseAmbience::IsSilent() const
 		|| (Reaction == EHouseReaction::Caught && ReactionTime < 3.0f);
 }
 
-void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, APawn* NewVictim)
+void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, APawn* NewVictim, bool bNewMomo)
 {
 	if (NewReaction == EHouseReaction::Apparition || NewReaction == EHouseReaction::Caught)
 	{
@@ -335,6 +351,8 @@ void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, A
 	ReactionTime = 0.0f;
 	BlackoutDuration = 2.0f;
 	bApparitionDone = false;
+	bMomo = bNewMomo;
+	bMomoHeard = false;
 
 	// An apparition gives no warning, except for the silence
 	USoundWave* Sound = nullptr;
@@ -386,6 +404,10 @@ void AHouseAmbience::Tick(float DeltaSeconds)
 		It->SetLampMultiplier(Lamps);
 	}
 	for (TActorIterator<AStudioPuzzle> It(GetWorld()); It; ++It)
+	{
+		It->SetLampMultiplier(Lamps);
+	}
+	for (TActorIterator<ASalonPuzzle> It(GetWorld()); It; ++It)
 	{
 		It->SetLampMultiplier(Lamps);
 	}
@@ -456,6 +478,16 @@ void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& 
 		if (Time < 3.4f)
 		{
 			OutFlashlights = 0.0f;
+
+			// A small meow in the dark, then someone starts an engine
+			if (bMomo && !bMomoHeard)
+			{
+				bMomoHeard = true;
+				if (Victim.IsValid())
+				{
+					PlayWorldSound(this, TEXT("S_MomoTease"), Victim->GetActorLocation() + Victim->GetActorForwardVector() * 170.0);
+				}
+			}
 		}
 		else if (Time < 4.4f)
 		{
@@ -533,8 +565,15 @@ APawn* AHouseAmbience::GetLocalPawn() const
 	return PlayerController ? PlayerController->GetPawn() : nullptr;
 }
 
+EApparitionFigure AHouseAmbience::GetFigure() const
+{
+	return bMomo ? EApparitionFigure::Momo : EApparitionFigure::Monster;
+}
+
 void AHouseAmbience::ShowApparition()
 {
+	USoundWave* AttackSound = bMomo ? AApparition::LoadAttackSound(GetFigure()) : StingerSound.Get();
+
 	APawn* Pawn = GetLocalPawn();
 	if (!Pawn)
 	{
@@ -546,7 +585,7 @@ void AHouseAmbience::ShowApparition()
 	{
 		if (Victim.IsValid())
 		{
-			PlayWorldSound(this, StingerSound, Victim->GetActorLocation());
+			PlayWorldSound(this, AttackSound, Victim->GetActorLocation());
 		}
 		if (DreadSound)
 		{
@@ -570,11 +609,11 @@ void AHouseAmbience::ShowApparition()
 	FVector Location = ViewLocation + Forward * Distance;
 	Location.Z = Pawn->GetActorLocation().Z - Pawn->GetDefaultHalfHeight();
 
-	Apparition = GetWorld()->SpawnActor<AApparition>(Location, (-Forward).Rotation());
+	Apparition = AApparition::Spawn(GetWorld(), GetFigure(), Location, (-Forward).Rotation());
 
-	if (StingerSound)
+	if (AttackSound)
 	{
-		UGameplayStatics::PlaySound2D(this, StingerSound);
+		UGameplayStatics::PlaySound2D(this, AttackSound);
 	}
 	if (DreadSound)
 	{

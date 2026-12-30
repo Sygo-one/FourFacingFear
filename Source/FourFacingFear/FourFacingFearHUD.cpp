@@ -23,6 +23,7 @@
 #include "Interaction/Interactable.h"
 #include "Interaction/InteractiveSpot.h"
 #include "Puzzles/Cellar/CellarPuzzle.h"
+#include "Puzzles/Salon/SalonPuzzle.h"
 #include "Puzzles/Studio/StudioPuzzle.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -68,6 +69,17 @@ void AFourFacingFearHUD::BeginPlay()
 	CoinTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Coin.T_Coin"));
 	LeverTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_LeverIcon.T_LeverIcon"));
 	RingTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Ring.T_Ring"));
+	EdgeTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Edge.T_Edge"));
+
+	// Same order as the faces, then as the things to find
+	for (const TCHAR* FaceName : { TEXT("T_MomoSleep"), TEXT("T_MomoHalf"), TEXT("T_MomoOpen"), TEXT("T_MomoSees") })
+	{
+		MomoTextures.Add(LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/UI/%s.%s"), FaceName, FaceName)));
+	}
+	for (const TCHAR* ThingName : { TEXT("T_FindSausage"), TEXT("T_FindMouse"), TEXT("T_FindClock"), TEXT("T_FindFish") })
+	{
+		FindTextures.Add(LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/UI/%s.%s"), ThingName, ThingName)));
+	}
 }
 
 void AFourFacingFearHUD::DrawHUD()
@@ -96,6 +108,7 @@ void AFourFacingFearHUD::DrawHUD()
 	DrawMatch();
 	DrawDuel();
 	DrawCellar();
+	DrawSalon();
 	DrawRadio();
 
 	if (const AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetOwningPlayerController()))
@@ -277,7 +290,10 @@ void AFourFacingFearHUD::DrawCenteredText(const FString& Text, const FLinearColo
 
 bool AFourFacingFearHUD::IsFacingBoar() const
 {
-	return AArmWrestling::GetMatchOf(GetOwningPawn()) || ADrinkingDuel::GetDuelOf(GetOwningPawn());
+	// Until the very end: the result must not hide him either
+	const AArmWrestling* Match = ADenActor::Find<AArmWrestling>(GetWorld());
+	const ADrinkingDuel* Duel = ADenActor::Find<ADrinkingDuel>(GetWorld());
+	return (Match && Match->IsAtTable(GetOwningPawn())) || (Duel && Duel->IsAtTable(GetOwningPawn()));
 }
 
 void AFourFacingFearHUD::DrawMessage()
@@ -491,6 +507,11 @@ void AFourFacingFearHUD::DrawPrompt()
 	if (Character->IsHiding())
 	{
 		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Interact) + TEXT("|Come out"), FLinearColor::White, FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.72), 1.4f);
+		return;
+	}
+
+	if (ASalonItem::GetHeldBy(Character))
+	{
 		return;
 	}
 
@@ -725,7 +746,7 @@ void AFourFacingFearHUD::DrawDuel()
 	}
 
 	const APawn* Pawn = GetOwningPawn();
-	const bool bPlaying = ADrinkingDuel::GetDuelOf(Pawn) != nullptr;
+	const bool bPlaying = Duel->IsAtTable(Pawn);
 	const FString KeyName = GetKeyName(EGameKey::Primary);
 	const double CenterX = Canvas->ClipX * 0.5;
 	const double Unit = Canvas->ClipY / 1080.0;
@@ -1026,6 +1047,128 @@ void AFourFacingFearHUD::DrawCellar()
 	DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Radio) + TEXT("|Hold to talk in the walkie-talkie"), FLinearColor(0.7f, 0.7f, 0.7f), FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.97), 1.0f);
 }
 
+void AFourFacingFearHUD::DrawPicture(UTexture2D* Picture, const FVector2D& Center, double Size, const FLinearColor& Tint)
+{
+	if (Picture)
+	{
+		DrawTexture(Picture, Center.X - Size * 0.5, Center.Y - Size * 0.5, Size, Size, 0.0f, 0.0f, 1.0f, 1.0f, Tint);
+	}
+}
+
+void AFourFacingFearHUD::DrawEdge(const FLinearColor& Color, float Strength)
+{
+	if (EdgeTexture && Strength > 0.01f)
+	{
+		DrawTexture(EdgeTexture, 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY, 0.0f, 0.0f, 1.0f, 1.0f, FLinearColor(Color.R, Color.G, Color.B, FMath::Min(Strength, 1.0f)));
+	}
+}
+
+void AFourFacingFearHUD::DrawSalon()
+{
+	const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(GetOwningPawn());
+	const ASalonPuzzle* Salon = ADenActor::Find<ASalonPuzzle>(GetWorld());
+	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
+	if (!Character || !Salon || !Salon->IsOpen() || !Salon->Contains(Character->GetActorLocation()) || (EscapeState && !EscapeState->IsRunInProgress()))
+	{
+		return;
+	}
+
+	// Nothing must hide the face of Momo
+	if (Salon->GetVictim() == Character)
+	{
+		return;
+	}
+
+	const FLinearColor Danger(1.0f, 0.2f, 0.1f);
+	if (Salon->GetPhase() == ESalonPhase::Escape)
+	{
+		DrawCenteredText(TEXT("RUN TO THE CAT FLAP!"), FourFacingFearHUDStyle::Green, 0.05f, 1.8f);
+		return;
+	}
+
+	const double Unit = Canvas->ClipY / 1080.0;
+	const double CenterX = Canvas->ClipX * 0.5;
+	const double Time = GetWorld()->GetTimeSeconds();
+	const float Age = Salon->GetPhaseAge();
+	const float Suspicion = Salon->GetSuspect() == Character ? Salon->GetSuspicion() : 0.0f;
+
+	// Eyes closed and green: move. Half open and orange: get ready. Wide open and red: do not move
+	int32 Face = 0;
+	double Zoom = 1.0 + 0.25 * FMath::Max(0.0, 1.0 - Age / 0.25);
+	double Shake = 0.0;
+	switch (Salon->GetPhase())
+	{
+	case ESalonPhase::Cough:
+		Face = 1;
+		Zoom += 0.07 * FMath::Sin(Time * 16.0);
+		DrawEdge(FourFacingFearHUDStyle::Gold, 0.45f + 0.25f * static_cast<float>(FMath::Sin(Time * 16.0)));
+		break;
+	case ESalonPhase::Silence:
+		Face = Suspicion > 0.05f ? 3 : 2;
+		Zoom *= 1.2 + 0.5 * Suspicion;
+		Shake = 9.0 * Suspicion * Unit;
+		DrawEdge(Danger, 0.6f + 0.4f * Suspicion);
+		break;
+	default:
+		// A short green light when it is safe again
+		DrawEdge(FourFacingFearHUDStyle::Green, 0.7f * FMath::Clamp(1.0f - Age / 1.1f, 0.0f, 1.0f));
+		break;
+	}
+	const FVector2D FaceCenter(CenterX - 100.0 * Unit + FMath::FRandRange(-Shake, Shake), 100.0 * Unit + FMath::FRandRange(-Shake, Shake));
+	DrawPicture(MomoTextures.IsValidIndex(Face) ? MomoTextures[Face].Get() : nullptr, FaceCenter, 140.0 * Unit * Zoom);
+
+	// What to bring now, thrown on the screen when it changes
+	const FVector2D CardCenter(CenterX + 100.0 * Unit, 88.0 * Unit);
+	const int32 Wanted = static_cast<int32>(Salon->GetWanted());
+	if (Wanted != ShownWanted)
+	{
+		ShownWanted = Wanted;
+		WantedTime = Time;
+	}
+	if (FindTextures.IsValidIndex(Wanted))
+	{
+		const double Throw = 1.0 + 1.2 * FMath::Square(FMath::Max(0.0, 1.0 - (Time - WantedTime) / 0.45));
+		DrawBrush(CardCenter, FVector2D(50.0, 92.0) * Unit, FourFacingFearHUDStyle::Stroke);
+		DrawPicture(FindTextures[Wanted], CardCenter, 122.0 * Unit * Throw);
+	}
+
+	// What is already on the doormat
+	for (int32 Index = 0; Index < ASalonPuzzle::NumItems; ++Index)
+	{
+		const FVector2D Place(CardCenter.X + (Index - (ASalonPuzzle::NumItems - 1) * 0.5) * 44.0 * Unit, 186.0 * Unit);
+		if (Salon->IsDelivered(static_cast<ESalonItem>(Index)) && FindTextures.IsValidIndex(Index))
+		{
+			DrawPicture(FindTextures[Index], Place, 42.0 * Unit);
+		}
+		else
+		{
+			DrawPicture(DotTexture, Place, 14.0 * Unit, FLinearColor(1.0f, 1.0f, 1.0f, 0.5f));
+		}
+	}
+
+	if (Suspicion > 0.05f)
+	{
+		const FBox2D Alert = DrawBar(0.235f, 0.36f, 0.018f);
+		DrawRect(Danger, Alert.Min.X, Alert.Min.Y, (Alert.Max.X - Alert.Min.X) * Suspicion, Alert.Max.Y - Alert.Min.Y);
+	}
+
+	const ASalonItem* Item = ASalonItem::GetHeldBy(Character);
+	if (!Item)
+	{
+		return;
+	}
+
+	// What it does, how long it will wait, then the keys
+	const bool bWater = Item->GetKind() == ESalonItem::Fish;
+	const float Level = Item->GetMeter();
+	const bool bUrgent = bWater ? Level < 0.3f : Level > 0.6f;
+	const FLinearColor Calm = bWater ? FLinearColor(0.12f, 0.45f, 0.9f) : FourFacingFearHUDStyle::Gold;
+	DrawCenteredText(Item->GetHint(), bUrgent ? Danger : FourFacingFearHUDStyle::Cream, 0.77f, 1.4f);
+	const FBox2D Bar = DrawBar(0.825f, 0.34f, 0.016f);
+	DrawRect(bUrgent ? Danger : Calm, Bar.Min.X, Bar.Min.Y, (Bar.Max.X - Bar.Min.X) * Level, Bar.Max.Y - Bar.Min.Y);
+	DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Primary) + TEXT("|Throw     |#") + GetKeyName(EGameKey::Interact) + TEXT("|Put down"), FourFacingFearHUDStyle::Cream, FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.9), 1.4f);
+}
+
 void AFourFacingFearHUD::DrawPaper(UTexture* Picture, const FVector2D& Center, double Width, float Brightness)
 {
 	const double Height = Width / AStudioPuzzle::PhotoRatio;
@@ -1172,15 +1315,20 @@ void AFourFacingFearHUD::DrawStudio()
 {
 	const APawn* Pawn = GetOwningPawn();
 	const AStudioPuzzle* Studio = ADenActor::Find<AStudioPuzzle>(GetWorld());
-	if (!Pawn || !Studio || !Studio->IsOpen() || !Studio->Contains(Pawn->GetActorLocation()))
+	if (!Pawn || !Studio || !Studio->IsOpen())
 	{
 		return;
 	}
 
+	// Wherever the run ends
 	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
-	if (EscapeState && !EscapeState->IsRunInProgress())
+	if (EscapeState && EscapeState->GetPhase() == EEscapePhase::Escaped)
 	{
 		DrawAlbum(*Studio);
+		return;
+	}
+	if (!Studio->Contains(Pawn->GetActorLocation()) || (EscapeState && !EscapeState->IsRunInProgress()))
+	{
 		return;
 	}
 

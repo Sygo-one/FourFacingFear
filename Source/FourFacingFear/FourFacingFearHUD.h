@@ -116,6 +116,15 @@ protected:
 
 	/** Photo studio: who takes the picture, viewfinder, poses, then the pictures themselves */
 	void DrawStudio();
+
+	/** Living room of Momo: his face tells if it is safe to move, next to the thing to find. Then what the player holds */
+	void DrawSalon();
+
+	/** Whole picture around a point. The size is in pixels */
+	void DrawPicture(UTexture2D* Picture, const FVector2D& Center, double Size, const FLinearColor& Tint = FLinearColor::White);
+
+	/** Colored border of the screen, seen without looking at it */
+	void DrawEdge(const FLinearColor& Color, float Strength);
 	void DrawViewfinder(const AStudioPuzzle& Studio);
 
 	/** Paper picture around a point. The width is in pixels, and the picture is black at 0 */
@@ -157,6 +166,21 @@ private:
 	/** Red circle drawn by hand */
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> RingTexture;
+
+	/** Face of Momo: sleeps, wakes up, watches, has seen the player. Made by RawMesh/Sculpt/momo_icons.py */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTexture2D>> MomoTextures;
+
+	/** The things to find in his living room. Made by RawMesh/Sculpt/item_icons.py */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTexture2D>> FindTextures;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> EdgeTexture;
+
+	/** Last thing to find, and since when */
+	int32 ShownWanted = -1;
+	double WantedTime = 0.0;
 
 	/** The current message is shown lower, under the head of the boar */
 	bool bLowMessage = false;

@@ -81,6 +81,9 @@ public:
 	/** Match that a character is playing right now, or null */
 	static AArmWrestling* GetMatchOf(const APawn* Pawn);
 
+	/** Also true during the end of the match, while the player is already free */
+	bool IsAtTable(const APawn* Pawn) const;
+
 	/** The player of this machine has pressed the jump key, the only one used during a match */
 	void PressLocally();
 
@@ -112,7 +115,7 @@ public:
 protected:
 
 	static constexpr float CountdownDuration = 5.0f;
-	static constexpr float OverDuration = 2.4f;
+	static constexpr float OverDuration = 1.2f;
 
 	/** Tolerance after the green zone, in seconds */
 	static constexpr float Grace = 0.03f;
@@ -126,6 +129,9 @@ protected:
 
 	/** Everything below is for the server */
 	void SetState(EWrestlingState NewState);
+
+	/** The player can walk again */
+	void FreePlayer() const;
 	void UpdateMatch(float DeltaSeconds);
 	void StartMove();
 	void AddBalance(float Amount);

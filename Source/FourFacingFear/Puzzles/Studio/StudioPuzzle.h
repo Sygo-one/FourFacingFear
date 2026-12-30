@@ -281,6 +281,9 @@ private:
 	bool bLastPhotoGood = false;
 	bool bMonsterSeated = false;
 
+	/** Everybody is in the living room now */
+	bool bLeft = false;
+
 	/** On each machine */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USceneComponent>> Parts;

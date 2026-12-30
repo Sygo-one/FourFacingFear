@@ -12,6 +12,7 @@ class UAudioComponent;
 class UPostProcessComponent;
 class USoundAttenuation;
 class USoundWave;
+enum class EApparitionFigure : uint8;
 
 /** How the house answers a mistake, from the softest to the scariest */
 UENUM()
@@ -89,7 +90,7 @@ protected:
 
 	/** Every player of the house sees and hears the reaction. The victim is only used by the apparition */
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastReact(EHouseReaction NewReaction, APawn* NewVictim);
+	void MulticastReact(EHouseReaction NewReaction, APawn* NewVictim, bool bNewMomo);
 
 	/** The monster leaves with the victim (server only) */
 	void TakeVictim();
@@ -108,6 +109,7 @@ protected:
 
 	void UpdateRandomNoises(float DeltaSeconds);
 	void ShowApparition();
+	EApparitionFigure GetFigure() const;
 	void HideApparition();
 
 	APawn* GetLocalPawn() const;
@@ -179,6 +181,10 @@ private:
 	EHouseReaction Reaction = EHouseReaction::None;
 	float ReactionTime = 0.0f;
 	bool bApparitionDone = false;
+
+	/** The cat comes instead of the monster, and cannot help making some noise in the dark */
+	bool bMomo = false;
+	bool bMomoHeard = false;
 	float BlackoutDuration = 1.0f;
 	float TimeToNextNoise = 0.0f;
 
@@ -192,5 +198,8 @@ private:
 	FTimerHandle VictimTimerHandle;
 	int32 NumMistakes = 0;
 	int32 MistakesBeforeApparition = 0;
+
+	/** They take turns */
+	bool bMomoNext = true;
 	float TimeToFalseSilence = 0.0f;
 };

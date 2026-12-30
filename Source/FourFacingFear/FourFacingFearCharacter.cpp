@@ -24,6 +24,7 @@
 #include "Engine/GameInstance.h"
 #include "Settings/FourFacingFearSettings.h"
 #include "Net/UnrealNetwork.h"
+#include "Puzzles/Salon/SalonItem.h"
 #include "Puzzles/Studio/StudioPuzzle.h"
 #include "FourFacingFear.h"
 
@@ -388,6 +389,11 @@ void AFourFacingFearCharacter::DoInteract()
 		ServerStopHiding();
 		return;
 	}
+	if (ASalonItem::GetHeldBy(this))
+	{
+		ServerReleaseItem(false);
+		return;
+	}
 
 	if (AActor* Target = FindInteractable())
 	{
@@ -457,6 +463,12 @@ void AFourFacingFearCharacter::DoPrimaryStart()
 	if (AStudioPuzzle::GetUsedBy(this))
 	{
 		ServerPressStudioKey(false);
+		return;
+	}
+
+	if (!bHiding && ASalonItem::GetHeldBy(this))
+	{
+		ServerReleaseItem(true);
 		return;
 	}
 
@@ -535,6 +547,14 @@ bool AFourFacingFearCharacter::LeaveCurrentThing()
 		return true;
 	}
 	return false;
+}
+
+void AFourFacingFearCharacter::ServerReleaseItem_Implementation(bool bThrow)
+{
+	if (ASalonItem* Item = ASalonItem::GetHeldBy(this))
+	{
+		Item->Release(bThrow);
+	}
 }
 
 void AFourFacingFearCharacter::ServerLeaveScreen_Implementation()

@@ -16,6 +16,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Puzzles/Cellar/CellarPuzzle.h"
 #include "Puzzles/PuzzleBase.h"
+#include "Puzzles/Salon/SalonPuzzle.h"
 #include "Puzzles/Studio/StudioPuzzle.h"
 #include "TimerManager.h"
 
@@ -131,6 +132,11 @@ FTransform UCaptivityComponent::GetHome(const AFourFacingFearCharacter* Characte
 	{
 		return Studio->GetArrival(FMath::RandHelper(4));
 	}
+	const ASalonPuzzle* Salon = ADenActor::Find<ASalonPuzzle>(GetWorld());
+	if (Salon && Salon->Contains(Character->GetActorLocation()))
+	{
+		return Salon->GetArrival(FMath::RandHelper(4));
+	}
 	return FTransform(FRotator(0.0, Character->GetControlRotation().Yaw, 0.0), Character->GetActorLocation());
 }
 
@@ -186,8 +192,35 @@ void UCaptivityComponent::JoinStudio(AFourFacingFearCharacter* Character, const 
 	}
 }
 
+bool UCaptivityComponent::GoToSalon()
+{
+	ASalonPuzzle* Salon = ADenActor::Find<ASalonPuzzle>(GetWorld());
+	if (!Salon)
+	{
+		return false;
+	}
+	if (!Salon->IsOpen())
+	{
+		Salon->Open();
+		int32 Index = 0;
+		for (AFourFacingFearCharacter* Character : GetPlayers(EPlayerPlace::House))
+		{
+			MovePlayer(Character, Salon->GetArrival(Index++), EPlayerPlace::House, TEXT("MOMO'S LIVING ROOM. BRING WHAT IS ASKED TO THE DOORMAT."), FourFacingFearCaptivity::Hint);
+		}
+	}
+	return true;
+}
+
 void UCaptivityComponent::SkipPuzzle()
 {
+	ASalonPuzzle* Salon = ADenActor::Find<ASalonPuzzle>(GetWorld());
+	if (Salon && Salon->IsOpen())
+	{
+		// One thing at a time
+		Salon->Skip();
+		return;
+	}
+
 	AStudioPuzzle* Studio = ADenActor::Find<AStudioPuzzle>(GetWorld());
 	if (Studio && Studio->IsOpen())
 	{
@@ -209,7 +242,7 @@ void UCaptivityComponent::SkipPuzzle()
 
 	for (TActorIterator<APuzzleBase> It(GetWorld()); It; ++It)
 	{
-		if (*It != Cellar && *It != Studio)
+		if (*It != Cellar && *It != Studio && *It != Salon)
 		{
 			It->Skip();
 		}

@@ -188,6 +188,10 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void ServerPressStudioKey(bool bLeave);
 
+	/** Throws what the player holds in the living room, or puts it down */
+	UFUNCTION(Server, Reliable)
+	void ServerReleaseItem(bool bThrow);
+
 	UFUNCTION(Server, Reliable)
 	void ServerLeaveScreen();
 
