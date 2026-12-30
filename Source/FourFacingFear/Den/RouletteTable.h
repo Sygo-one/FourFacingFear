@@ -103,7 +103,7 @@ protected:
 
 	/** One per color */
 	UPROPERTY(VisibleAnywhere, Category="Components")
-	TArray<TObjectPtr<UTextRenderComponent>> Labels;
+	TArray<TObjectPtr<UPaintedTextComponent>> PriceTexts;
 
 	/** Chips on each color */
 	UPROPERTY()

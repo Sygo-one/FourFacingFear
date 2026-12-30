@@ -211,7 +211,7 @@ protected:
 	UInstancedStaticMeshComponent* AddInstances(const FString& MeshName);
 	UStaticMeshComponent* AddMesh(const FString& MeshName, const FVector& Location, double Yaw, bool bSolid = true);
 	UPointLightComponent* AddLight(const FVector& Location, const FLinearColor& Color, float Intensity, float Radius, bool bShadows);
-	void AddSign(const FString& Text, const FVector& Location, double Yaw, float Size, const FColor& Color);
+	void AddSign(const FString& Text, const FVector& Location, double Yaw, float Size);
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UCellarMap> Map;

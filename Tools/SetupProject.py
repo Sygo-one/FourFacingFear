@@ -244,6 +244,57 @@ def create_picture(name, texture, cut_out=False, parameter=None, glow=0.35):
     return finish_material(material)
 
 
+def create_writing():
+    """Letters painted by the game. Where nothing was painted, the picture is at -1"""
+    material = get_material("Den", "M_Writing")
+    if not material:
+        return
+
+    def add(node_class, x, y):
+        return materials.create_material_expression(material, node_class, x, y)
+
+    sample = add(unreal.MaterialExpressionTextureSampleParameter2D, -800, 0)
+    sample.set_editor_property("parameter_name", "Writing")
+    sample.set_editor_property("texture", unreal.load_asset("/Game/Den/T_PortraitBoar"))
+    color = add(unreal.MaterialExpressionSaturate, -500, 0)
+    materials.connect_material_expressions(sample, "RGB", color, "")
+    materials.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    # Visible from -0.5
+    mask = add(unreal.MaterialExpressionAdd, -500, 200)
+    mask.set_editor_property("const_b", 0.8333)
+    materials.connect_material_expressions(sample, "G", mask, "A")
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    materials.connect_material_property(mask, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+
+    glow = add(unreal.MaterialExpressionMultiply, -300, 400)
+    glow.set_editor_property("const_b", 0.3)
+    materials.connect_material_expressions(color, "", glow, "A")
+    materials.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    roughness = add(unreal.MaterialExpressionConstant, -300, 300)
+    roughness.set_editor_property("r", 0.8)
+    materials.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    finish_material(material)
+
+
+def create_ghost():
+    """See-through pictures of the map, for a gate that is not closed yet"""
+    material = get_material("Den", "M_MapGhost")
+    if not material:
+        return
+
+    sample = materials.create_material_expression(material, unreal.MaterialExpressionTextureSample, -600, 0)
+    sample.set_editor_property("texture", unreal.load_asset("/Game/Den/T_MapIcons"))
+    materials.connect_material_property(sample, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    for output, factor, target in (("A", 0.5, unreal.MaterialProperty.MP_OPACITY), ("RGB", 0.3, unreal.MaterialProperty.MP_EMISSIVE_COLOR)):
+        multiply = materials.create_material_expression(material, unreal.MaterialExpressionMultiply, -300, 200 if output == "A" else 400)
+        multiply.set_editor_property("const_b", factor)
+        materials.connect_material_expressions(sample, output, multiply, "A")
+        materials.connect_material_property(multiply, "", target)
+    finish_material(material)
+
+
 def create_cards(texture):
     """13 cards on each line of the picture, one line per suit, then the back. The game picks the column and the row"""
     material = get_material("Den", "M_Card")
@@ -353,6 +404,8 @@ def create_den():
     den_materials["Backdrop"] = den_materials["Backdrop1"]
     den_materials["Photo"] = create_picture("M_Photo", unreal.load_asset("/Game/Den/T_PortraitBoar"), parameter="Photo", glow=0.15)
 
+    create_writing()
+    create_ghost()
     den_materials["DenSigns"] = create_picture("M_DenSigns", import_texture("Den", "T_DenSigns", True), True, glow=0.6)
     den_materials["Card"] = create_cards(import_texture("Den", "T_Cards", True))
 

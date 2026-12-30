@@ -12,7 +12,8 @@ class UMaterialInterface;
 class USceneComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
-class UTextRenderComponent;
+class UPaintedTextComponent;
+enum class EPaintedTextStyle : uint8;
 
 /** Chips on a table. The value is shown with as few chips as possible */
 USTRUCT()
@@ -65,7 +66,7 @@ protected:
 
 	/** Only in a constructor. The mesh itself is loaded later */
 	UStaticMeshComponent* AddMesh(FName ComponentName, const FString& MeshName, USceneComponent* Parent = nullptr);
-	UTextRenderComponent* AddText(FName ComponentName, const FVector& Location, const FRotator& Rotation, float Size);
+	UPaintedTextComponent* AddText(FName ComponentName, const FVector& Location, const FRotator& Rotation, float Size, EPaintedTextStyle Style);
 
 	/** Only in a constructor. Empty until Show is called */
 	FChipPile AddChipPile(const FString& PileName, const FVector& Location);

@@ -101,7 +101,7 @@ void AFourFacingFearHUD::DrawHUD()
 	if (const AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetOwningPlayerController()))
 	{
 		DrawMessage();
-		DrawCenteredText(PlayerController->GetSubtitle(), FourFacingFearHUDStyle::Cream, 0.86f, 1.5f);
+		DrawCenteredText(PlayerController->GetSubtitle(), FourFacingFearHUDStyle::Cream, IsFacingBoar() ? 0.955f : 0.86f, 1.5f);
 	}
 }
 
@@ -275,18 +275,27 @@ void AFourFacingFearHUD::DrawCenteredText(const FString& Text, const FLinearColo
 	PopTilt();
 }
 
+bool AFourFacingFearHUD::IsFacingBoar() const
+{
+	return AArmWrestling::GetMatchOf(GetOwningPawn()) || ADrinkingDuel::GetDuelOf(GetOwningPawn());
+}
+
 void AFourFacingFearHUD::DrawMessage()
 {
 	const AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetOwningPlayerController());
 	const FString Text = PlayerController ? PlayerController->GetMessage() : FString();
 	if (Text.IsEmpty())
 	{
+		bLowMessage = false;
 		return;
 	}
 
+	// Stays there until the end, even when the player has left the table
+	bLowMessage |= IsFacingBoar();
+
 	// Thrown on the screen, a little too big at first
 	constexpr float Scale = 2.9f;
-	const FVector2D Center(Canvas->ClipX * 0.5, Canvas->ClipY * 0.3);
+	const FVector2D Center(Canvas->ClipX * 0.5, Canvas->ClipY * (bLowMessage ? 0.62 : 0.3));
 	const FVector2D Size = MeasureText(Text, Scale);
 	const double Arrival = FMath::Clamp(1.0 - PlayerController->GetMessageAge() / 0.16, 0.0, 1.0);
 	const double Zoom = FMath::Min(1.0, Canvas->ClipX * 0.84 / FMath::Max(1.0, Size.X)) * (1.0 + 0.35 * Arrival);
@@ -509,6 +518,14 @@ void AFourFacingFearHUD::DrawPrompt()
 		return;
 	}
 
+	// The map draws the key of its gates by itself
+	const AInteractiveSpot* Spot = Cast<AInteractiveSpot>(Target);
+	if (Spot && Spot->IsQuiet() && bUsable)
+	{
+		FocusedActor = nullptr;
+		return;
+	}
+
 	const double Time = GetWorld()->GetRealTimeSeconds();
 	if (FocusedActor != Target)
 	{
@@ -532,7 +549,6 @@ void AFourFacingFearHUD::DrawPrompt()
 	const double Unit = Canvas->ClipY / 1080.0;
 	const FLinearColor Cream = FourFacingFearHUDStyle::Cream;
 
-	const AInteractiveSpot* Spot = Cast<AInteractiveSpot>(Target);
 	if (Spot && Spot->IsAlternating())
 	{
 		// The button to press now is the big one
@@ -550,7 +566,7 @@ void AFourFacingFearHUD::DrawPrompt()
 		// Only one thing to do, or the reason why it is not possible
 		if (bUsable && !Interactable->HasMarker())
 		{
-			// Small, so that the gates of the map can still be seen: the key on the gate, and the text below
+			// Small, so that the drawing can still be seen: the key on it, and the text below
 			const FVector2D Below(Screen.X, Screen.Y + 46.0 * Unit);
 			const FLinearColor LightStroke(0.004f, 0.003f, 0.003f, 0.55f);
 			DrawKey(GetKeyName(EGameKey::Interact), Screen, 48.0 * Unit * Pop);
@@ -631,19 +647,20 @@ void AFourFacingFearHUD::DrawMatch()
 	{
 		if (bPlaying)
 		{
-			DrawWithKeys(FString::Printf(TEXT("#%s|ON GREEN"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.2), 2.0f);
+			DrawWithKeys(FString::Printf(TEXT("#%s|ON GREEN"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.76), 2.0f);
 		}
 
 		const int32 SecondsLeft = FMath::CeilToInt32(Match->GetCountdown());
 		if (SecondsLeft <= 3)
 		{
-			DrawCenteredText(FString::FromInt(SecondsLeft), FLinearColor::White, 0.4f, 4.0f);
+			DrawCenteredText(FString::FromInt(SecondsLeft), FLinearColor::White, 0.62f, 4.0f);
 		}
 		return;
 	}
 
-	// The player's side is green, on the side of their hand, and grows when they are winning
-	const FBox2D Bar = DrawBar(0.13f, 0.6f, 0.022f);
+	// The player's side is green, on the side of their hand, and grows when they are winning.
+	// Everything is under the arms, or it would hide the head of the boar
+	const FBox2D Bar = DrawBar(0.89f, 0.6f, 0.022f);
 	const float Width = Bar.GetSize().X;
 	const float Height = Bar.GetSize().Y;
 	const float Share = FMath::Clamp(0.5f + 0.5f * Match->GetShownBalance(), 0.0f, 1.0f);
@@ -666,14 +683,14 @@ void AFourFacingFearHUD::DrawMatch()
 	if (Match->GetMove() == EBoarMove::Tired)
 	{
 		// Always on green: every press counts
-		const FBox2D Timing = DrawBar(0.72f, 0.45f, 0.03f);
+		const FBox2D Timing = DrawBar(0.75f, 0.45f, 0.03f);
 		DrawRect(Good, Timing.Min.X, Timing.Min.Y, Timing.GetSize().X, Timing.GetSize().Y);
 		DrawRect(FLinearColor::White, Timing.GetCenter().X - 3.0f, Timing.Min.Y - 8.0f, 6.0f, Timing.GetSize().Y + 16.0f);
-		DrawWithKeys(FString::Printf(TEXT("#%s|SPAM!"), *KeyName), Good, FVector2D(CenterX, Canvas->ClipY * 0.79), 1.8f);
+		DrawWithKeys(FString::Printf(TEXT("#%s|SPAM!"), *KeyName), Good, FVector2D(CenterX, Canvas->ClipY * 0.82), 1.8f);
 	}
 	else
 	{
-		const FBox2D Timing = DrawBar(0.72f, 0.45f, 0.03f);
+		const FBox2D Timing = DrawBar(0.75f, 0.45f, 0.03f);
 		const float TimingWidth = Timing.GetSize().X;
 		const float TimingHeight = Timing.GetSize().Y;
 		const FVector2D Window = Match->GetWindow();
@@ -720,36 +737,40 @@ void AFourFacingFearHUD::DrawDuel()
 	{
 		if (bPlaying)
 		{
-			DrawWithKeys(FString::Printf(TEXT("Hold|#%s|to pour your beer on the cactus"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.2), 2.0f);
-			DrawCenteredText(TEXT("BUT NOT WHEN THE BOAR LOOKS AT YOU!"), Bad, 0.27f, 2.0f);
+			DrawWithKeys(FString::Printf(TEXT("Hold|#%s|to pour your beer on the cactus"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.76), 2.0f);
+			DrawCenteredText(TEXT("BUT NOT WHEN THE BOAR LOOKS AT YOU!"), Bad, 0.85f, 2.0f);
 		}
 
 		const int32 SecondsLeft = FMath::CeilToInt32(Duel->GetCountdown());
 		if (SecondsLeft <= 3)
 		{
-			DrawCenteredText(FString::FromInt(SecondsLeft), FLinearColor::White, 0.4f, 4.0f);
+			DrawCenteredText(FString::FromInt(SecondsLeft), FLinearColor::White, 0.62f, 4.0f);
 		}
 		return;
 	}
 
-	// Three mugs each, one line above the other
-	const auto DrawMugs = [&](const FString& Name, float Progress, float Y)
+	// Three mugs each, in the corner next to the boar
+	const double MugWidth = 92.0 * Unit;
+	const double MugHeight = 24.0 * Unit;
+	const double MugGap = 9.0 * Unit;
+	const double NamesWidth = 110.0 * Unit;
+	const FVector2D CornerOfMugs(56.0 * Unit, 60.0 * Unit);
+	const double LineHeight = 46.0 * Unit;
+	const FVector2D MugsSize(NamesWidth + (MugWidth + MugGap) * ADrinkingDuel::NumMugs - MugGap, LineHeight * 2.0);
+	DrawBrush(CornerOfMugs + MugsSize * 0.5, MugsSize, FourFacingFearHUDStyle::Stroke);
+	const auto DrawMugs = [&](const FString& Name, float Progress, int32 Line)
 	{
-		const double Width = 150.0 * Unit;
-		const double Height = 22.0 * Unit;
-		const double Gap = 10.0 * Unit;
-		const double Left = CenterX - (Width * ADrinkingDuel::NumMugs + Gap * (ADrinkingDuel::NumMugs - 1)) * 0.5;
-		const double Top = Canvas->ClipY * Y - Height * 0.5;
+		const double Y = CornerOfMugs.Y + LineHeight * (Line + 0.5);
 		for (int32 Mug = 0; Mug < ADrinkingDuel::NumMugs; ++Mug)
 		{
-			const double X = Left + (Width + Gap) * Mug;
-			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), X - 3.0, Top - 3.0, Width + 6.0, Height + 6.0);
-			DrawRect(Gold, X, Top, Width * FMath::Clamp(Progress - Mug, 0.0f, 1.0f), Height);
+			const double X = CornerOfMugs.X + NamesWidth + (MugWidth + MugGap) * Mug;
+			DrawRect(FLinearColor(0.12f, 0.1f, 0.08f), X, Y - MugHeight * 0.5, MugWidth, MugHeight);
+			DrawRect(Gold, X, Y - MugHeight * 0.5, MugWidth * FMath::Clamp(Progress - Mug, 0.0f, 1.0f), MugHeight);
 		}
-		DrawWords(Name, FLinearColor::White, FVector2D(Left - 60.0 * Unit, Canvas->ClipY * Y), 1.3f);
+		DrawWords(Name, FourFacingFearHUDStyle::Cream, FVector2D(CornerOfMugs.X + (NamesWidth - 14.0 * Unit) * 0.5, Y), 1.4f);
 	};
-	DrawMugs(bPlaying ? TEXT("YOU") : TEXT("FRIEND"), Duel->GetPlayerProgress(), 0.12f);
-	DrawMugs(TEXT("BOAR"), Duel->GetBoarProgress(), 0.155f);
+	DrawMugs(bPlaying ? TEXT("YOU") : TEXT("FRIEND"), Duel->GetPlayerProgress(), 0);
+	DrawMugs(TEXT("BOAR"), Duel->GetBoarProgress(), 1);
 
 	if (!bPlaying || Duel->GetState() != EDrinkingState::Drink)
 	{
@@ -759,17 +780,17 @@ void AFourFacingFearHUD::DrawDuel()
 	if (Duel->IsStunned())
 	{
 		const float Shake = 0.006f * FMath::Sin(GetWorld()->GetTimeSeconds() * 60.0f);
-		DrawCenteredText(TEXT("CAUGHT!"), Bad, 0.5f + Shake, 5.0f, Shake);
-		DrawCenteredText(TEXT("HE FILLS YOUR MUG AGAIN"), FLinearColor::White, 0.6f, 1.6f);
+		DrawCenteredText(TEXT("CAUGHT!"), Bad, 0.62f + Shake, 5.0f, Shake);
+		DrawCenteredText(TEXT("HE FILLS YOUR MUG AGAIN"), FLinearColor::White, 0.74f, 1.6f);
 		return;
 	}
 
-	DrawWithKeys(FString::Printf(TEXT("#%s|Hold to pour"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.86), 1.4f);
+	DrawWithKeys(FString::Printf(TEXT("#%s|Hold to pour"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.88), 1.4f);
 	if (Duel->GetPlayerProgress() >= 1.0f)
 	{
 		// The player knows the rules by now
 		const bool bLast = Duel->GetPlayerProgress() >= ADrinkingDuel::NumMugs - 1;
-		DrawCenteredText(bLast ? TEXT("LAST MUG: HE IS SILENT NOW") : TEXT("NO MORE HELP: WATCH HIS MUG"), Gold, 0.21f, 1.6f);
+		DrawCenteredText(bLast ? TEXT("LAST MUG: HE IS SILENT NOW") : TEXT("NO MORE HELP: WATCH HIS MUG"), Gold, 0.8f, 1.6f);
 		return;
 	}
 
@@ -778,7 +799,7 @@ void AFourFacingFearHUD::DrawDuel()
 	const FLinearColor Color = Gaze == EBoarGaze::Drinking ? Good : (Gaze == EBoarGaze::Suspicious ? Gold : Bad);
 	const TCHAR* const GazeText = Gaze == EBoarGaze::Drinking ? TEXT("HE IS DRINKING: POUR!") : (Gaze == EBoarGaze::Suspicious ? TEXT("CAREFUL...") : TEXT("HE IS LOOKING!"));
 	const FVector2D Size(Canvas->ClipY * 0.5, Canvas->ClipY * 0.06);
-	const FVector2D Corner(CenterX - Size.X * 0.5, Canvas->ClipY * 0.75);
+	const FVector2D Corner(CenterX - Size.X * 0.5, Canvas->ClipY * 0.77);
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), Corner.X - 4.0, Corner.Y - 4.0, Size.X + 8.0, Size.Y + 8.0);
 	DrawRect(Color * FLinearColor(0.55f, 0.55f, 0.55f, 1.0f), Corner.X, Corner.Y, Size.X, Size.Y);
 	DrawWords(GazeText, FLinearColor::White, Corner + Size * 0.5, 2.0f);

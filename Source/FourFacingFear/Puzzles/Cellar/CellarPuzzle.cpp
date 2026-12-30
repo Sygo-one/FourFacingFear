@@ -6,7 +6,6 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/TextRenderComponent.h"
 #include "Den/CaptivityComponent.h"
 #include "Den/DenActor.h"
 #include "Engine/CollisionProfile.h"
@@ -19,6 +18,7 @@
 #include "Math/RandomStream.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
+#include "UI/PaintedTextComponent.h"
 
 namespace FourFacingFearCellar
 {
@@ -456,16 +456,13 @@ UPointLightComponent* ACellarPuzzle::AddLight(const FVector& Location, const FLi
 	return Light;
 }
 
-void ACellarPuzzle::AddSign(const FString& Text, const FVector& Location, double Yaw, float Size, const FColor& Color)
+void ACellarPuzzle::AddSign(const FString& Text, const FVector& Location, double Yaw, float Size)
 {
-	UTextRenderComponent* Sign = NewObject<UTextRenderComponent>(this);
+	UPaintedTextComponent* Sign = NewObject<UPaintedTextComponent>(this);
 	Sign->SetupAttachment(PuzzleRoot);
-	Sign->SetRelativeLocationAndRotation(Location, FRotator(0.0, Yaw, 0.0));
-	Sign->SetHorizontalAlignment(EHTA_Center);
-	Sign->SetVerticalAlignment(EVRTA_TextCenter);
-	Sign->SetWorldSize(Size);
-	Sign->SetTextRenderColor(Color);
-	Sign->SetText(FText::FromString(Text));
+	Sign->SetRelativeLocationAndRotation(Location, FRotator(0.0, Yaw, 1.5));
+	Sign->SetStyle(Size);
+	Sign->SetText(Text);
 	Sign->RegisterComponent();
 	Parts.Add(Sign);
 }
@@ -517,9 +514,8 @@ void ACellarPuzzle::BuildRooms()
 	ExitGate = AddMesh(TEXT("Gate"), FVector(-2.0 * CellSize, 0.0, 0.0), 90.0);
 	ExitLight = AddLight(FVector(-2.0 * CellSize + 60.0, 0.0, 225.0), FourFacingFearCellar::RedLight, 1.2f, 450.0f, false);
 
-	const FColor Paint(200, 170, 120);
-	AddSign(TEXT("EXPLORERS: 2 LEVERS, THEN THE KEY"), FVector(-13.0, 0.0, 247.0), 180.0, 15.0f, Paint);
-	AddSign(TEXT("WAY OUT"), FVector(-2.0 * CellSize + 13.0, 0.0, 247.0), 0.0, 15.0f, Paint);
+	AddSign(TEXT("EXPLORERS: 2 {lever} THEN THE KEY"), FVector(-13.0, 0.0, 247.0), 180.0, 12.0f);
+	AddSign(TEXT("WAY OUT"), FVector(-2.0 * CellSize + 13.0, 0.0, 247.0), 0.0, 13.0f);
 }
 
 void ACellarPuzzle::BuildMaze()

@@ -8,6 +8,7 @@
 
 class ACellarPuzzle;
 class UInstancedStaticMeshComponent;
+class UPaintedTextComponent;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
@@ -35,6 +36,15 @@ private:
 	/** Draws the walls of the current maze, with a hole for each doorway */
 	void DrawWalls(const ACellarPuzzle& Cellar);
 
+	/** Gate that the player of this computer can close or open now, or -1 */
+	int32 FindAimedGate(const ACellarPuzzle& Cellar) const;
+
+	/** Shows the gate before it is closed, and the key to press next to it */
+	void UpdatePreview(const ACellarPuzzle& Cellar, int32 AimedGate);
+
+	/** Turned like the wall. The size is in cm */
+	void PlaceGate(const ACellarPuzzle& Cellar, UStaticMeshComponent& Picture, int32 Gate, double Size) const;
+
 	/** Location on the map from a place in the maze, counted in rooms */
 	static FVector GetLocation(double CellX, double CellY, double Depth);
 
@@ -58,6 +68,14 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> GatePictures;
+
+	/** See-through gate, where the player is about to close one */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> GhostGate;
+
+	/** Part of the map: it does not follow the size of the screen */
+	UPROPERTY(Transient)
+	TObjectPtr<UPaintedTextComponent> KeyToPress;
 
 	/** Red disc, then face */
 	UPROPERTY(Transient)

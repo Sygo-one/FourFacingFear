@@ -4,7 +4,6 @@
 #include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/TextRenderComponent.h"
 #include "Den/DenActor.h"
 #include "Engine/World.h"
 #include "GlyphTile.h"
@@ -14,6 +13,7 @@
 #include "Settings/FourFacingFearSettings.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
+#include "UI/PaintedTextComponent.h"
 
 AGlyphPanel::AGlyphPanel()
 {
@@ -23,13 +23,11 @@ AGlyphPanel::AGlyphPanel()
 	PanelRoot = CreateDefaultSubobject<USceneComponent>(TEXT("PanelRoot"));
 	SetRootComponent(PanelRoot);
 
-	ProgressLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("ProgressLabel"));
-	ProgressLabel->SetupAttachment(PanelRoot);
-	ProgressLabel->SetRelativeLocation(FVector(5.0f, 0.0f, 260.0f));
-	ProgressLabel->SetHorizontalAlignment(EHTA_Center);
-	ProgressLabel->SetVerticalAlignment(EVRTA_TextCenter);
-	ProgressLabel->SetWorldSize(18.0f);
-	ProgressLabel->SetText(FText::FromString(TEXT("GLYPH PANEL")));
+	ProgressPaint = CreateDefaultSubobject<UPaintedTextComponent>(TEXT("ProgressPaint"));
+	ProgressPaint->SetupAttachment(PanelRoot);
+	ProgressPaint->SetRelativeLocation(FVector(5.0f, 0.0f, 260.0f));
+	ProgressPaint->SetStyle(14.0f);
+	ProgressPaint->SetText(TEXT("GLYPH PANEL"));
 
 	Frame = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Frame"));
 	Frame->SetupAttachment(PanelRoot);
@@ -40,6 +38,7 @@ void AGlyphPanel::BeginPlay()
 {
 	Super::BeginPlay();
 
+	UPaintedTextComponent::RemoveOldTexts(*this);
 	Frame->SetStaticMesh(ADenActor::LoadMesh(TEXT("GlyphFrame")));
 }
 
@@ -205,5 +204,5 @@ void AGlyphPanel::SetProgressText(const FString& NewText)
 
 void AGlyphPanel::OnRep_ProgressText()
 {
-	ProgressLabel->SetText(FText::FromString(ProgressText));
+	ProgressPaint->SetText(ProgressText);
 }

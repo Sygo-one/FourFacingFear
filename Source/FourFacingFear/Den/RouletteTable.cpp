@@ -3,7 +3,7 @@
 #include "RouletteTable.h"
 #include "Boar.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/TextRenderComponent.h"
+#include "UI/PaintedTextComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -44,8 +44,8 @@ ARouletteTable::ARouletteTable()
 	// Flat on the table, read from the +Y side
 	for (int32 Color = 0; Color < NumColors; ++Color)
 	{
-		const FName LabelName(*FString::Printf(TEXT("Label%d"), Color));
-		Labels.Add(AddText(LabelName, FourFacingFearRoulette::FieldLocations[Color] + FVector(0.0, 22.0, 0.3), FRotator(90.0, 90.0, 0.0), 11.0f));
+		const FName LabelName(*FString::Printf(TEXT("Price%d"), Color));
+		PriceTexts.Add(AddText(LabelName, FourFacingFearRoulette::FieldLocations[Color] + FVector(0.0, 22.0, 0.3), FRotator(90.0, 90.0, 0.0), 12.0f, EPaintedTextStyle::Letters));
 		Piles.Add(AddChipPile(FString::Printf(TEXT("Pile%d"), Color), FourFacingFearRoulette::FieldLocations[Color]));
 	}
 
@@ -185,7 +185,7 @@ void ARouletteTable::Refund(int32 BetIndex)
 
 void ARouletteTable::MulticastChip_Implementation(int32 ColorIndex)
 {
-	AHouseAmbience::PlayWorldSound(this, TEXT("S_Chip"), Labels[ColorIndex]->GetComponentLocation(), 0.8f);
+	AHouseAmbience::PlayWorldSound(this, TEXT("S_Chip"), PriceTexts[ColorIndex]->GetComponentLocation(), 0.8f);
 }
 
 void ARouletteTable::RefundMissingPlayers()
@@ -254,11 +254,11 @@ void ARouletteTable::RefreshBets()
 
 void ARouletteTable::OnRep_Totals()
 {
-	for (int32 Index = 0; Index < Labels.Num(); ++Index)
+	for (int32 Index = 0; Index < PriceTexts.Num(); ++Index)
 	{
 		const ERouletteColor Color = static_cast<ERouletteColor>(Index);
 		const int32 Total = Totals.IsValidIndex(Index) ? Totals[Index] : 0;
-		Labels[Index]->SetText(FText::FromString(Total > 0 ? FString::Printf(TEXT("%d"), Total) : FString::Printf(TEXT("x%d"), GetPayout(Color))));
+		PriceTexts[Index]->SetText(Total > 0 ? FString::FromInt(Total) : FString::Printf(TEXT("x%d"), GetPayout(Color)));
 		Piles[Index].Show(Total);
 	}
 }

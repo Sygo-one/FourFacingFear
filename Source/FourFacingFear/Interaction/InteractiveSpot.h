@@ -68,8 +68,9 @@ public:
 	void SetBetting(bool bNewBetting = true);
 	bool IsBetting() const { return bBetting; }
 
-	/** No dot when a player comes close, for the places with too many spots (server only) */
+	/** Nothing on the screen while it can be used: the object below shows it by itself (server only) */
 	void SetQuiet();
+	bool IsQuiet() const { return bQuiet; }
 
 	/** Used with a left click and a right one in turn (server only) */
 	void SetAlternating();

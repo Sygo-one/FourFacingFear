@@ -114,7 +114,7 @@ protected:
 	TArray<TObjectPtr<UStaticMeshComponent>> CardMeshes;
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
-	TObjectPtr<UTextRenderComponent> Sign;
+	TObjectPtr<UPaintedTextComponent> Sign;
 
 	UPROPERTY(Replicated)
 	EBlackjackState State = EBlackjackState::Idle;
@@ -149,5 +149,4 @@ private:
 	TArray<FVector> CardLocations;
 	TArray<bool> CardsInPlay;
 	float RevealAge = 0.0f;
-	FString SignText;
 };

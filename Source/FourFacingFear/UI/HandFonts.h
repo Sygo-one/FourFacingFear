@@ -7,7 +7,7 @@
 class UFont;
 
 /**
- *  Handwritten fonts of the game, read from Content/Fonts the first time they are used, then kept for good.
+ *  Fonts of the game, read from Content/Fonts the first time they are used, then kept for good.
  *  Their extension is .font so that the editor does not try to import them.
  */
 struct FHandFonts
@@ -17,4 +17,7 @@ struct FHandFonts
 
 	/** Thick marker for the big words */
 	static UFont* GetTitle();
+
+	/** Same letters as on the signs of the den */
+	static UFont* GetSign();
 };

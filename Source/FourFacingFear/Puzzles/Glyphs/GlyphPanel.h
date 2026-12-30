@@ -11,7 +11,7 @@ class UAudioComponent;
 class UStaticMeshComponent;
 class USceneComponent;
 class USoundAttenuation;
-class UTextRenderComponent;
+class UPaintedTextComponent;
 enum class EGlyphTwist : uint8;
 
 /**
@@ -81,7 +81,7 @@ protected:
 	TObjectPtr<USceneComponent> PanelRoot;
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
-	TObjectPtr<UTextRenderComponent> ProgressLabel;
+	TObjectPtr<UPaintedTextComponent> ProgressPaint;
 
 	/** Wood behind the tiles */
 	UPROPERTY(VisibleAnywhere, Category="Components")

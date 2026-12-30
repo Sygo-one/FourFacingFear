@@ -47,3 +47,9 @@ UFont* FHandFonts::GetTitle()
 	static UFont* Font = FourFacingFearFonts::Load(TEXT("PermanentMarker.font"));
 	return Font;
 }
+
+UFont* FHandFonts::GetSign()
+{
+	static UFont* Font = FourFacingFearFonts::Load(TEXT("DejaVuSerifBold.font"));
+	return Font;
+}

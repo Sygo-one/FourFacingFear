@@ -55,6 +55,9 @@ protected:
 	void PushTilt(const FVector2D& Center, double Degrees, double Zoom = 1.0);
 	void PopTilt();
 
+	/** True while the player faces the boar: nothing must hide his head */
+	bool IsFacingBoar() const;
+
 	/** Big message in the middle of the screen, on a brush stroke of its color */
 	void DrawMessage();
 
@@ -154,6 +157,9 @@ private:
 	/** Red circle drawn by hand */
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> RingTexture;
+
+	/** The current message is shown lower, under the head of the boar */
+	bool bLowMessage = false;
 
 	/** What the player looks at, and since when */
 	TWeakObjectPtr<const AActor> FocusedActor;

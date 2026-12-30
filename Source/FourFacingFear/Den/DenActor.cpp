@@ -4,7 +4,6 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/TextRenderComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "FourFacingFear.h"
@@ -12,6 +11,7 @@
 #include "FourFacingFearPlayerState.h"
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInterface.h"
+#include "UI/PaintedTextComponent.h"
 
 namespace FourFacingFearChips
 {
@@ -75,14 +75,12 @@ UStaticMeshComponent* ADenActor::AddMesh(FName ComponentName, const FString& Mes
 	return Component;
 }
 
-UTextRenderComponent* ADenActor::AddText(FName ComponentName, const FVector& Location, const FRotator& Rotation, float Size)
+UPaintedTextComponent* ADenActor::AddText(FName ComponentName, const FVector& Location, const FRotator& Rotation, float Size, EPaintedTextStyle Style)
 {
-	UTextRenderComponent* Text = CreateDefaultSubobject<UTextRenderComponent>(ComponentName);
+	UPaintedTextComponent* Text = CreateDefaultSubobject<UPaintedTextComponent>(ComponentName);
 	Text->SetupAttachment(DenRoot);
 	Text->SetRelativeLocationAndRotation(Location, Rotation);
-	Text->SetHorizontalAlignment(EHTA_Center);
-	Text->SetVerticalAlignment(EVRTA_TextCenter);
-	Text->SetWorldSize(Size);
+	Text->SetStyle(Size, Style);
 	return Text;
 }
 
@@ -155,6 +153,7 @@ void ADenActor::BeginPlay()
 {
 	Super::BeginPlay();
 
+	UPaintedTextComponent::RemoveOldTexts(*this);
 	RestoreHierarchy();
 	ApplyMeshes();
 }

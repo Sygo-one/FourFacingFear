@@ -4,7 +4,7 @@
 #include "Boar.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/TextRenderComponent.h"
+#include "UI/PaintedTextComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "FourFacingFearCharacter.h"
 #include "FourFacingFearPlayerState.h"
@@ -64,8 +64,8 @@ ABlackjackTable::ABlackjackTable()
 		CardMeshes.Add(Card);
 	}
 
-	Sign = AddText(TEXT("Sign"), FVector(29.0, 0.0, 112.0), FRotator(0.0, 180.0, 0.0), 7.5f);
-	Sign->SetTextRenderColor(FColor(255, 190, 90));
+	// Stands on the edge of the table
+	Sign = AddText(TEXT("Score"), FVector(29.0, 0.0, 98.5), FRotator(0.0, 180.0, 0.0), 7.0f, EPaintedTextStyle::Board);
 
 	// The lamps of the den are too far
 	UPointLightComponent* Lamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("Lamp"));
@@ -617,7 +617,7 @@ void ABlackjackTable::UpdateCards(float DeltaSeconds)
 
 void ABlackjackTable::UpdateSign()
 {
-	FString NewText = TEXT("BLACKJACK");
+	FString NewText = TEXT("PLACE<br>YOUR BETS");
 	if (IsPlaying() && !Hands.IsEmpty() && !Hands[0].Cards.IsEmpty())
 	{
 		FString BoarText = TEXT("?");
@@ -637,9 +637,5 @@ void ABlackjackTable::UpdateSign()
 		}
 		NewText = FString::Printf(TEXT("BOAR  %s<br>YOU%s"), *BoarText, *PlayerText);
 	}
-	if (NewText != SignText)
-	{
-		SignText = NewText;
-		Sign->SetText(FText::FromString(NewText));
-	}
+	Sign->SetText(NewText);
 }
