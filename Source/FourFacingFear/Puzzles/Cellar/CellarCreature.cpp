@@ -48,10 +48,6 @@ namespace FourFacingFearCreature
 	constexpr float BreakDuration = 4.2f;
 	constexpr float BreakDurationPerLever = 0.5f;
 	constexpr float FirstHit = 0.5f;
-
-	/** Longest time to reach a noise, then time spent looking at what made it, in seconds */
-	constexpr float DistractDuration = 16.0f;
-	constexpr float LookDuration = 4.0f;
 	constexpr float HitInterval = 0.9f;
 }
 
@@ -162,7 +158,6 @@ bool ACellarCreature::FindCellOf(const AActor* Actor, FIntPoint& OutCell) const
 void ACellarCreature::Rest(float Duration)
 {
 	RestTime = Duration;
-	DistractTime = 0.0f;
 	FleeTime = 0.0f;
 	Target = nullptr;
 	bChasing = false;
@@ -241,25 +236,6 @@ bool ACellarCreature::Trip(float Duration)
 	return true;
 }
 
-bool ACellarCreature::Distract(const FIntPoint& Cell)
-{
-	if (RestTime > 0.0f || Act == ECreatureAct::Dance)
-	{
-		return false;
-	}
-
-	FIntPoint OwnCell;
-	FIntPoint TargetCell;
-	if (!GetCell(OwnCell) || !Target.IsValid() || !FindCellOf(Target.Get(), TargetCell) || TargetCell != OwnCell)
-	{
-		ForgetTarget();
-	}
-	Goal = Cell;
-	PauseTime = FourFacingFearCreature::LookDuration;
-	DistractTime = FourFacingFearCreature::DistractDuration;
-	return true;
-}
-
 bool ACellarCreature::Flee(float Duration)
 {
 	FIntPoint Cell;
@@ -271,7 +247,6 @@ bool ACellarCreature::Flee(float Duration)
 	ForgetTarget();
 	SetAct(ECreatureAct::None, 0.0f);
 	FleeTime = Duration;
-	DistractTime = 0.0f;
 
 	// Never through a closed gate, it has no time for that
 	const TArray<int32> Distances = Cellar->GetGrid().GetDistances(Cell, [this](const FIntPoint& From, const FIntPoint& Step) { return Cellar->CanCreaturePass(From, Step) && !Cellar->IsGateClosed(From, Step); });
@@ -380,7 +355,6 @@ void ACellarCreature::UpdateBrain(float DeltaSeconds)
 		return;
 	}
 
-	DistractTime = FMath::Max(0.0f, DistractTime - DeltaSeconds);
 	FleeTime = FMath::Max(0.0f, FleeTime - DeltaSeconds);
 
 	const TArray<AFourFacingFearCharacter*> Explorers = Cellar->GetExplorers();
@@ -427,7 +401,7 @@ void ACellarCreature::UpdateBrain(float DeltaSeconds)
 		if (Cell != Goal || FVector::Dist2D(LocalLocation, Center) > 20.0)
 		{
 			const bool bReachable = Distances[Cellar->GetGrid().GetIndex(Goal)] >= 0;
-			const bool bHurry = DistractTime > 0.0f || FleeTime > 0.0f;
+			const bool bHurry = FleeTime > 0.0f;
 			const float Speed = DefaultPlayerSpeed * (bHurry ? ChaseSpeed : WanderSpeed + WanderSpeedPerLever * NumPulled);
 			if (Cell == Goal || !bReachable)
 			{
@@ -437,12 +411,11 @@ void ACellarCreature::UpdateBrain(float DeltaSeconds)
 			{
 				TravelTo(Cell, Goal, Speed, DeltaSeconds);
 			}
-			PauseTime = DistractTime > 0.0f ? LookDuration : FMath::FRandRange(1.0f, 2.5f);
+			PauseTime = FMath::FRandRange(1.0f, 2.5f);
 		}
 		else
 		{
 			// Listens for a moment
-			DistractTime = FMath::Min(DistractTime, PauseTime);
 			PauseTime -= DeltaSeconds;
 			if (PauseTime <= 0.0f)
 			{
@@ -486,7 +459,7 @@ void ACellarCreature::UpdateTarget(float DeltaSeconds, const FIntPoint& Cell, co
 
 	if (!Target.IsValid() && FleeTime <= 0.0f)
 	{
-		int32 BestDistance = DistractTime > 0.0f ? 0 : SightDistance;
+		int32 BestDistance = SightDistance;
 		for (AFourFacingFearCharacter* Player : Explorers)
 		{
 			const int32 Distance = GetDistanceTo(Player);

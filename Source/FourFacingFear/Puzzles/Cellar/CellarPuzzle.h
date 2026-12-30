@@ -35,8 +35,8 @@ enum class EObjectState : uint8
  *  The guides stay in front of a map that shows the rooms, the levers and the creature, but not the
  *  explorers, and close gates in front of it. A long corridor keeps them too far apart to hear each
  *  other without the walkie-talkies, and anybody can walk through it to change roles.
- *  The objects of the rooms help the players against the creature: decoys, hiding places, passages and
- *  traps, each kind with its own color in the rooms and on the map.
+ *  The objects of the rooms help the players against the creature: hiding places, passages and traps,
+ *  each kind with its own color in the rooms and on the map.
  *
  *  Along the X axis: the way out, the map room, the corridor, then the maze. The pivot is on the floor,
  *  between the map room and the corridor. Every machine builds the same cellar from the same seed.
@@ -89,7 +89,7 @@ public:
 	static FVector GetCellCenter(const FIntPoint& Cell);
 	bool FindCell(const FVector& LocalLocation, FIntPoint& OutCell) const;
 
-	/** The entrance and the rooms of the levers and of the key have no object */
+	/** Nothing in the entrance, in the rooms of the levers and of the key, and in a quarter of the other ones */
 	bool HasObject(const FIntPoint& Cell) const { return Landmarks[GetGrid().GetIndex(Cell)] != INDEX_NONE; }
 
 	/** Pictures of the map: object that makes a room recognizable, and color of its effect */
@@ -133,6 +133,9 @@ protected:
 	void Build();
 	void PickLeverCells(const FRandomStream& Random);
 	void PickLandmarks(const FRandomStream& Random);
+
+	/** Adds rooms without an object to the ones that are given */
+	void AddEmptyCells(TArray<FIntPoint>& Cells) const;
 	void DigMazes(const FRandomStream& Random);
 	void BuildRooms();
 	void BuildMaze();

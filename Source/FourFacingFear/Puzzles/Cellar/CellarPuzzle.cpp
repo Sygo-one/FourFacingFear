@@ -25,9 +25,6 @@ namespace FourFacingFearCellar
 	/** What an object is for */
 	enum class EObjectEffect : uint8
 	{
-		/** Makes noise after a few seconds: the creature goes there and forgets the players */
-		Decoy,
-
 		/** The creature loses the players inside, unless it saw them go in */
 		Hide,
 
@@ -55,23 +52,16 @@ namespace FourFacingFearCellar
 		const TCHAR* Lines[2];
 	};
 	const FLandmark Landmarks[] = {
-		{ TEXT("Clock"), TEXT("Set the alarm"), TEXT("S_Cuckoo"), EObjectEffect::Decoy, 0.0, { TEXT("It rings in 5 seconds. RUN!"), TEXT("CUCKOO!") } },
-		{ TEXT("Piano"), TEXT("Leave a brick on the keys"), TEXT("S_BadPiano"), EObjectEffect::Decoy, 0.0, { TEXT("The brick slides... 5 seconds. RUN!"), TEXT("A masterpiece.") } },
 		{ TEXT("Bathtub"), TEXT("Dive in"), TEXT("S_SlideDown"), EObjectEffect::Passage, 0.0, { TEXT("You came out of another drain. With the duck."), TEXT("") } },
 		{ TEXT("Wheelchair"), TEXT("Set a trap"), TEXT("S_SlideUp"), EObjectEffect::Trip, 0.0, { TEXT("The wheelchair waits for a victim."), TEXT("IT RAN INTO THE WHEELCHAIR!") } },
-		{ TEXT("Crib"), TEXT("Pinch the baby"), TEXT("S_BabyCry"), EObjectEffect::Decoy, 0.0, { TEXT("It cries in 5 seconds. RUN!"), TEXT("WAAAAAH!") } },
 		{ TEXT("Mirror"), TEXT("Turn it towards the door"), TEXT("S_LaughTrack"), EObjectEffect::Scare, 0.0, { TEXT("IT never saw itself. Not yet."), TEXT("IT SAW ITSELF IN THE MIRROR! IT RUNS AWAY!") } },
 		{ TEXT("Coffin"), TEXT("Hide in the coffin"), TEXT("S_Creak"), EObjectEffect::Hide, 42.0, { TEXT("COFFIN: Hey! OCCUPIED! Fine, 15 seconds."), TEXT("COFFIN: Time is up. OUT.") } },
 		{ TEXT("Barrels"), TEXT("Hide in a barrel"), TEXT("S_Pop"), EObjectEffect::Hide, 62.0, { TEXT("It smells like feet in here."), TEXT("You could not breathe anymore.") } },
-		{ TEXT("Washer"), TEXT("Start a cycle with bricks"), TEXT("S_Boing"), EObjectEffect::Decoy, 0.0, { TEXT("It starts in 5 seconds. RUN!"), TEXT("CLONK CLONK CLONK!") } },
 		{ TEXT("Wardrobe"), TEXT("Go through the wardrobe"), TEXT("S_Pop"), EObjectEffect::Passage, 0.0, { TEXT("Wait. This is not the same room."), TEXT("") } },
 		{ TEXT("Cage"), TEXT("Free the chicken"), TEXT("S_Cluck"), EObjectEffect::Scare, 0.0, { TEXT("The chicken guards this room now."), TEXT("THE CHICKEN ATTACKS! IT RUNS AWAY!") } },
 		{ TEXT("Fridge"), TEXT("Hide in the fridge"), TEXT("S_Pop"), EObjectEffect::Hide, 120.0, { TEXT("The cheese makes some room."), TEXT("You are too cold to stay.") } },
 		{ TEXT("Gramophone"), TEXT("Play the record"), TEXT("S_Party"), EObjectEffect::Dance, 0.0, { TEXT("IT LOVES THIS SONG!"), TEXT("IT IS DANCING! GO, GO, GO!") } },
-		{ TEXT("Boiler"), TEXT("Close the valve"), TEXT("S_Steam"), EObjectEffect::Decoy, 0.0, { TEXT("It whistles in 5 seconds. RUN!"), TEXT("TOOOOT!") } },
-		{ TEXT("Candles"), TEXT("Burn the beans"), TEXT("S_Raspberry"), EObjectEffect::Decoy, 0.0, { TEXT("5 seconds before... you will see. RUN!"), TEXT("That was not a candle.") } },
 		{ TEXT("Dummy"), TEXT("Put banana peels around it"), TEXT("S_Honk"), EObjectEffect::Trip, 0.0, { TEXT("DUMMY: Good evening. Mind your step."), TEXT("IT SLIPPED ON A BANANA!") } },
-		{ TEXT("TV"), TEXT("Turn up the volume"), TEXT("S_LaughTrack"), EObjectEffect::Decoy, 0.0, { TEXT("The show starts in 5 seconds. RUN!"), TEXT("HA HA HA HA!") } },
 		{ TEXT("Well"), TEXT("Jump in the well"), TEXT("S_SlideDown"), EObjectEffect::Passage, 0.0, { TEXT("WELL: Wrong floor."), TEXT("") } },
 		{ TEXT("Bed"), TEXT("Hide under the bed"), TEXT("S_Creak"), EObjectEffect::Hide, 24.0, { TEXT("There is already a sock down here."), TEXT("The sock wants to be alone.") } },
 	};
@@ -81,8 +71,6 @@ namespace FourFacingFearCellar
 	{
 		switch (Effect)
 		{
-		case EObjectEffect::Decoy:
-			return FLinearColor(1.0f, 0.38f, 0.04f);
 		case EObjectEffect::Hide:
 			return FLinearColor(0.08f, 1.0f, 0.2f);
 		case EObjectEffect::Passage:
@@ -92,8 +80,7 @@ namespace FourFacingFearCellar
 		}
 	}
 
-	/** Times in seconds: before a decoy, inside a hiding place, before a trap gives up, and for the traps themselves */
-	constexpr float DecoyDelay = 5.0f;
+	/** Times in seconds: inside a hiding place, before a trap gives up, and for the traps themselves */
 	constexpr float HideDuration = 15.0f;
 	constexpr float TrapDuration = 60.0f;
 	constexpr float TripDuration = 4.0f;
@@ -124,6 +111,9 @@ namespace FourFacingFearCellar
 	constexpr float DanceDuration = 10.0f;
 
 	constexpr int32 NumLandmarks = UE_ARRAY_COUNT(Landmarks);
+
+	/** About a quarter of the maze. The levers and the key are in other ones */
+	constexpr int32 NumEmptyRooms = 7;
 
 	constexpr int32 NumLoops = 10;
 
@@ -264,17 +254,50 @@ void ACellarPuzzle::DigMazes(const FRandomStream& Random)
 	}
 }
 
+void ACellarPuzzle::AddEmptyCells(TArray<FIntPoint>& Cells) const
+{
+	const FMazeGrid& Grid = GetGrid();
+	const int32 NumCells = Cells.Num() + FourFacingFearCellar::NumEmptyRooms;
+
+	// Always the room that is the farthest from the ones without an object, so that they are spread evenly
+	while (Cells.Num() < NumCells)
+	{
+		FIntPoint Best = FIntPoint::ZeroValue;
+		double BestScore = MAX_dbl;
+		for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
+		{
+			const FIntPoint Cell = Grid.GetCell(Index);
+			if (Cells.Contains(Cell))
+			{
+				continue;
+			}
+
+			// The edges have fewer neighbors: without this, all of them would be there
+			double Score = 0.18 * ((Cell.X == 0 || Cell.X == GridSizeX - 1 ? 1 : 0) + (Cell.Y == 0 || Cell.Y == GridSizeY - 1 ? 1 : 0));
+			for (const FIntPoint& Other : Cells)
+			{
+				const double Distance = FVector2D(Cell - Other).Size();
+				Score += 1.0 / (Distance * Distance * Distance);
+			}
+			if (Score < BestScore)
+			{
+				BestScore = Score;
+				Best = Cell;
+			}
+		}
+		Cells.Add(Best);
+	}
+}
+
 void ACellarPuzzle::PickLandmarks(const FRandomStream& Random)
 {
 	const FMazeGrid& Grid = GetGrid();
 
-	// Nothing else in the rooms of the levers and of the key
-	const auto IsPlain = [this](const FIntPoint& Cell) { return Cell == GetEntrance() || Cell == VaultCell || LeverCells.Contains(Cell); };
-	int32 NumObjects = 0;
-	for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
-	{
-		NumObjects += IsPlain(Grid.GetCell(Index)) ? 0 : 1;
-	}
+	// Nothing else in the rooms of the levers and of the key, and nothing at all in a few other ones
+	TArray<FIntPoint> PlainCells = { GetEntrance(), VaultCell };
+	PlainCells.Append(LeverCells);
+	AddEmptyCells(PlainCells);
+	const int32 NumObjects = Grid.GetNumCells() - PlainCells.Num();
 
 	// Every object is used once before any of them comes back: two rooms can look alike, but never three
 	TArray<int32> Objects;
@@ -294,7 +317,7 @@ void ACellarPuzzle::PickLandmarks(const FRandomStream& Random)
 	}
 	for (int32 Index = 0; Index < Grid.GetNumCells(); ++Index)
 	{
-		Landmarks.Add(IsPlain(Grid.GetCell(Index)) ? INDEX_NONE : Objects.Pop());
+		Landmarks.Add(PlainCells.Contains(Grid.GetCell(Index)) ? INDEX_NONE : Objects.Pop());
 		Corners.Add(Random.RandHelper(4));
 	}
 }
@@ -363,8 +386,6 @@ FString ACellarPuzzle::GetObjectDisc(const FIntPoint& Cell) const
 
 	switch (FourFacingFearCellar::Landmarks[Landmarks[GetGrid().GetIndex(Cell)]].Effect)
 	{
-	case EObjectEffect::Decoy:
-		return TEXT("DiscDecoy");
 	case EObjectEffect::Hide:
 		return TEXT("DiscHide");
 	case EObjectEffect::Passage:
@@ -1046,11 +1067,6 @@ void ACellarPuzzle::HandleObjectUsed(AInteractiveSpot* Spot, APawn* Player)
 
 	switch (Object.Effect)
 	{
-	case EObjectEffect::Decoy:
-		SetObjectState(Index, EObjectState::Armed, DecoyDelay);
-		MulticastUseObject(Index, false, Player);
-		break;
-
 	case EObjectEffect::Trip:
 	case EObjectEffect::Scare:
 		SetObjectState(Index, EObjectState::Armed, TrapDuration);
@@ -1131,17 +1147,6 @@ void ACellarPuzzle::UpdateObjectStates(float DeltaSeconds)
 		bool bDone = bOver;
 		switch (Object.Effect)
 		{
-		case EObjectEffect::Decoy:
-			if (bOver)
-			{
-				MulticastUseObject(Index, true, nullptr);
-				if (Creature)
-				{
-					Creature->Distract(Cell);
-				}
-			}
-			break;
-
 		case EObjectEffect::Trip:
 		case EObjectEffect::Scare:
 			if (bCreatureHere && CreatureCell == Cell)
@@ -1223,8 +1228,8 @@ void ACellarPuzzle::MulticastUseObject_Implementation(int32 CellIndex, bool bWor
 	const FLandmark& Object = FourFacingFearCellar::Landmarks[Landmarks[CellIndex]];
 	const FVector Location = ObjectMeshes[CellIndex]->GetComponentLocation() + FVector(0.0, 0.0, 90.0);
 
-	// The decoys and the traps are only loud when they work
-	const bool bWaits = !bWorks && (Object.Effect == EObjectEffect::Decoy || Object.Effect == EObjectEffect::Trip || Object.Effect == EObjectEffect::Scare);
+	// The traps are only loud when they work
+	const bool bWaits = !bWorks && (Object.Effect == EObjectEffect::Trip || Object.Effect == EObjectEffect::Scare);
 	ObjectAges[CellIndex] = 0.0f;
 	ObjectStrengths[CellIndex] = bWaits ? 0.4f : 1.0f;
 	if (Object.Effect == EObjectEffect::Dance)
@@ -1270,22 +1275,18 @@ void ACellarPuzzle::UpdateObjects(float DeltaSeconds)
 
 		// Calls the player who comes close
 		const bool bClose = LocalPawn && FVector::Dist(LocalPawn->GetActorLocation(), ObjectMeshes[Index]->GetComponentLocation()) < IdleDistance;
-		if (bClose && (bReady || (bArmed && Object.Effect == EObjectEffect::Decoy)))
+		if (bClose && bReady)
 		{
 			ObjectIdleTimes[Index] -= DeltaSeconds;
 			if (ObjectIdleTimes[Index] <= 0.0f)
 			{
-				ObjectIdleTimes[Index] = bArmed ? 1.0f : FMath::FRandRange(6.0f, 12.0f);
+				ObjectIdleTimes[Index] = FMath::FRandRange(6.0f, 12.0f);
 				ObjectAges[Index] = 0.0f;
-				ObjectStrengths[Index] = bArmed ? 0.5f : 0.3f;
+				ObjectStrengths[Index] = 0.3f;
 				const FVector Location = ObjectMeshes[Index]->GetComponentLocation() + FVector(0.0, 0.0, 90.0);
 				const bool bMusic = Object.Effect == EObjectEffect::Dance;
-				AHouseAmbience::PlayWorldSound(this, bArmed ? TEXT("S_Tick") : (bMusic ? TEXT("S_Squeak") : Object.Sound), Location, bArmed ? 1.0f : 0.15f);
+				AHouseAmbience::PlayWorldSound(this, bMusic ? TEXT("S_Squeak") : Object.Sound, Location, 0.15f);
 			}
-		}
-		else if (bArmed)
-		{
-			ObjectIdleTimes[Index] = 0.0f;
 		}
 
 		ObjectAges[Index] += DeltaSeconds;

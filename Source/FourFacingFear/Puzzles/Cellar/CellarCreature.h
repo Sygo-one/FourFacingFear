@@ -56,9 +56,6 @@ public:
 	bool Dance(float Duration);
 	bool Trip(float Duration);
 
-	/** Forgets the players and goes to a room. Only sees the ones who are on its way */
-	bool Distract(const FIntPoint& Cell);
-
 	/** Stands still, whatever it was doing (server only) */
 	void Freeze(float Duration) { FreezeTime = Duration; }
 
@@ -170,7 +167,6 @@ private:
 	float PauseTime = 0.0f;
 	float LostTime = 0.0f;
 	float ActTime = 0.0f;
-	float DistractTime = 0.0f;
 	float FleeTime = 0.0f;
 	FIntPoint BreakStep = FIntPoint::ZeroValue;
 	float TimeToTrip = 0.0f;

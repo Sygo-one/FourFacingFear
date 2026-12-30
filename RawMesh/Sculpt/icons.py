@@ -50,7 +50,12 @@ def bright(im,g=1.5): a=np.asarray(im).astype(float); a[...,:3]=np.clip((a[...,:
 cells=[]; at=Image.new('RGBA',(2048,2048)); idx={}
 def add(n,im): k=len(idx); idx[n]=k; at.paste(im,((k%8)*256,(k//8)*256))
 for n in N: add(n,outline(bright(IC[n])))
-add('Lever',outline(bright(IC['Lever'],1.7),9)); a=np.asarray(IC['Key']).copy(); sh=a[...,:3].mean(2)/255; sh=.72+.5*sh; a[...,0]=np.clip(217*sh,0,255); a[...,1]=np.clip(255*sh,0,255); a[...,2]=0; add('Key',outline(Image.fromarray(a,'RGBA').rotate(-40,Image.BICUBIC,expand=False),13)); add('Creature',outline(bright(mon,1.6),9))
+def lever():       # flat: a base, a stick and a red ball
+    K=(12,10,9,255); g=Image.new('RGBA',(1024,1024)); d=ImageDraw.Draw(g)
+    d.line((500,760,720,280),K,170); d.line((500,760,720,280),(200,204,212,255),86)
+    d.pieslice((250,540,750,1040),180,360,K); d.rounded_rectangle((110,770,890,960),60,K); d.pieslice((310,600,690,980),180,360,(120,126,138,255)); d.rounded_rectangle((165,825,835,905),30,(120,126,138,255)); d.rectangle((310,785,690,835),(120,126,138,255))
+    d.ellipse((560,60,900,400),K); d.ellipse((612,112,848,348),(232,40,32,255)); return g.resize((256,256),Image.LANCZOS)
+add('Lever',lever()); a=np.asarray(IC['Key']).copy(); sh=a[...,:3].mean(2)/255; sh=.72+.5*sh; a[...,0]=np.clip(217*sh,0,255); a[...,1]=np.clip(255*sh,0,255); a[...,2]=0; add('Key',outline(Image.fromarray(a,'RGBA').rotate(-40,Image.BICUBIC,expand=False),13)); add('Creature',outline(bright(mon,1.6),9))
 def disc(c,ring=(12,10,9)): im=Image.new('RGBA',(1024,1024)); d=ImageDraw.Draw(im); d.ellipse((24,24,1000,1000),ring+(255,)); d.ellipse((64,64,960,960),c+(255,)); return im.resize((256,256),Image.LANCZOS)
 for n,c in(('DiscDecoy',(245,140,30)),('DiscHide',(60,200,90)),('DiscPassage',(70,130,245)),('DiscTrap',(235,70,170)),('DiscCreature',(215,25,20))): add(n,disc(c))
 g=Image.new('RGBA',(1024,1024)); d=ImageDraw.Draw(g); [d.rectangle((60+i*150,330,110+i*150,694),(150,155,165,255),(12,10,9,255),14) for i in range(7)]; [d.rectangle((20,y,1004,y+60),(150,155,165,255),(12,10,9,255),14) for y in(380,584)]; add('Gate',g.resize((256,256),Image.LANCZOS))
