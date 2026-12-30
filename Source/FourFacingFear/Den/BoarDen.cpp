@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "Horror/HouseAmbience.h"
 #include "Kismet/GameplayStatics.h"
+#include "Settings/FourFacingFearSettings.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
 
@@ -47,6 +48,7 @@ void ABoarDen::BeginPlay()
 		Sound->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
 		const FVector Location = GetActorTransform().TransformPosition(FVector(900.0, 200.0, 150.0));
 		Music = UGameplayStatics::SpawnSoundAtLocation(this, Sound, Location, FRotator::ZeroRotator, MusicVolume, 1.0f, 0.0f, MusicAttenuation, nullptr, false);
+		UFourFacingFearSettings::AddMusic(Music, MusicVolume);
 	}
 }
 

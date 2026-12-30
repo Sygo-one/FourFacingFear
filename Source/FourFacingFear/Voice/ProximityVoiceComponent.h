@@ -32,6 +32,9 @@ public:
 
 	static constexpr float MaxPlayerVolume = 2.0f;
 
+	/** Applied to everyone, on top of the volume of each player */
+	static constexpr float VoiceBoost = 1.8f;
+
 	virtual void OnTalkingBegin(UAudioComponent* AudioComponent) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -39,15 +42,15 @@ protected:
 
 	/** The voice is at full volume up to this distance, in cm */
 	UPROPERTY(EditAnywhere, Category="Proximity", meta=(ClampMin="0"))
-	float FullVolumeDistance = 400.0f;
+	float FullVolumeDistance = 700.0f;
 
-	/** The voice cannot be heard beyond this distance, in cm */
+	/** The voice cannot be heard beyond this distance, in cm. Less than from the map of the cellar to the maze, which needs the radio */
 	UPROPERTY(EditAnywhere, Category="Proximity", meta=(ClampMin="1"))
-	float MaxHearingDistance = 2000.0f;
+	float MaxHearingDistance = 2700.0f;
 
 	/** Volume multiplier when something stands between the two players */
 	UPROPERTY(EditAnywhere, Category="Proximity", meta=(ClampMin="0", ClampMax="1"))
-	float OccludedVolume = 0.5f;
+	float OccludedVolume = 0.65f;
 
 	/** The lower the frequency, the more muffled the voice is behind a wall, in Hz */
 	UPROPERTY(EditAnywhere, Category="Proximity", meta=(ClampMin="20", ClampMax="20000"))

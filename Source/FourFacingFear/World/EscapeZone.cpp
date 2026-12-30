@@ -17,6 +17,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Puzzles/Cellar/CellarPuzzle.h"
+#include "Puzzles/Studio/StudioPuzzle.h"
 #include "UObject/ConstructorHelpers.h"
 
 AEscapeZone::AEscapeZone()
@@ -97,6 +98,15 @@ void AEscapeZone::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, A
 		return;
 	}
 
+
+	// The cellar leads to the photo studio
+	const AStudioPuzzle* Studio = bLeadsToCellar ? nullptr : ADenActor::Find<AStudioPuzzle>(GetWorld());
+	if (Studio && Studio->IsOpen())
+	{
+		Captivity->JoinStudio(Cast<AFourFacingFearCharacter>(OtherActor), TEXT("THE OTHERS ARE HERE."));
+		return;
+	}
+
 	if (!AreInside(Captivity->GetPlayers(EPlayerPlace::House)))
 	{
 		const APawn* Player = Cast<APawn>(OtherActor);
@@ -117,6 +127,10 @@ void AEscapeZone::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, A
 		if (bLeadsToCellar)
 		{
 			Captivity->GoToCellar();
+		}
+		else if (Studio)
+		{
+			Captivity->GoToStudio();
 		}
 		else
 		{

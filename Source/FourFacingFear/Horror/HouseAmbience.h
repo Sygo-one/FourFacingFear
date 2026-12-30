@@ -52,6 +52,9 @@ public:
 	static void PlayWorldSound(const UObject* WorldContext, const TCHAR* Name, const FVector& Location, float Volume = 1.0f);
 	static void PlayWorldSound(const UObject* WorldContext, USoundWave* Sound, const FVector& Location, float Volume = 1.0f, float Pitch = 1.0f);
 
+	/** Same thing, but follows the volume of the music */
+	static void PlayWorldMusic(const UObject* WorldContext, const TCHAR* Name, const FVector& Location, float Volume);
+
 	/** Loads a sound of the Audio folder, or returns null with a warning */
 	static USoundWave* LoadSound(const TCHAR* Name);
 
@@ -69,6 +72,9 @@ public:
 
 	/** Turns off the lamps and the flashlights for a second (server only) */
 	void StartBlackout();
+
+	/** Same thing for this machine only, without a sound and for as long as needed */
+	void StartLocalBlackout(float Duration);
 
 	/** True while everything is dark on this machine */
 	bool IsBlackout() const { return Reaction == EHouseReaction::Blackout; }
@@ -170,6 +176,7 @@ private:
 	EHouseReaction Reaction = EHouseReaction::None;
 	float ReactionTime = 0.0f;
 	bool bApparitionDone = false;
+	float BlackoutDuration = 1.0f;
 	float TimeToNextNoise = 0.0f;
 
 	/** From 0 to 1, cut quickly and brought back slowly */

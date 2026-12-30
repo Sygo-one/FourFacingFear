@@ -20,6 +20,7 @@
 #include "Engine/GameInstance.h"
 #include "Settings/FourFacingFearSettings.h"
 #include "Net/UnrealNetwork.h"
+#include "Puzzles/Studio/StudioPuzzle.h"
 #include "FourFacingFear.h"
 
 AFourFacingFearCharacter::AFourFacingFearCharacter()
@@ -94,6 +95,19 @@ void AFourFacingFearCharacter::Tick(float DeltaSeconds)
 	const FRotator NewRotation = FMath::RInterpTo(Flashlight->GetComponentRotation(), AimRotation, DeltaSeconds, 15.0f);
 
 	Flashlight->SetWorldLocationAndRotation(GetPawnViewLocation() + AimRotation.Vector() * 25.0f, NewRotation);
+}
+
+void AFourFacingFearCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	// Left by the viewfinder of the studio
+	OutResult.OffCenterProjectionOffset = FVector2D::ZeroVector;
+	OutResult.AspectRatioAxisConstraint.Reset();
+	Super::CalcCamera(DeltaTime, OutResult);
+
+	if (const AStudioPuzzle* Studio = AStudioPuzzle::GetUsedBy(this))
+	{
+		Studio->GetView(this, OutResult);
+	}
 }
 
 void AFourFacingFearCharacter::SetFlashlightMultiplier(float Multiplier)
@@ -301,6 +315,11 @@ void AFourFacingFearCharacter::DoInteract()
 		return;
 	}
 
+	if (AStudioPuzzle::GetUsedBy(this))
+	{
+		ServerPressStudioKey(false);
+		return;
+	}
 	if (bHiding)
 	{
 		ServerStopHiding();
@@ -359,7 +378,42 @@ void AFourFacingFearCharacter::DoAllIn()
 		ServerPressSecondKey(Spot);
 		return;
 	}
+
+	AActor* Target = FindInteractable();
+	const IInteractable* Interactable = Cast<IInteractable>(Target);
+	if (Interactable && !Interactable->GetSecondPrompt().IsEmpty())
+	{
+		ServerInteractSecond(Target);
+		return;
+	}
 	DoBet(AInteractiveSpot::AllIn);
+}
+
+void AFourFacingFearCharacter::DoTakeBack()
+{
+	if (AStudioPuzzle::GetUsedBy(this))
+	{
+		ServerPressStudioKey(true);
+		return;
+	}
+	DoBet(0);
+}
+
+void AFourFacingFearCharacter::ServerInteractSecond_Implementation(AActor* Target)
+{
+	IInteractable* Interactable = Cast<IInteractable>(Target);
+	if (CanUse(Target) && Interactable)
+	{
+		Interactable->InteractSecond(this);
+	}
+}
+
+void AFourFacingFearCharacter::ServerPressStudioKey_Implementation(bool bLeave)
+{
+	if (AStudioPuzzle* Studio = AStudioPuzzle::GetUsedBy(this))
+	{
+		Studio->PressKey(this, bLeave);
+	}
 }
 
 void AFourFacingFearCharacter::ServerPressSecondKey_Implementation(AInteractiveSpot* Spot)

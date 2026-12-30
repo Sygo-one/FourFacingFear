@@ -16,6 +16,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Puzzles/Cellar/CellarPuzzle.h"
 #include "Puzzles/PuzzleBase.h"
+#include "Puzzles/Studio/StudioPuzzle.h"
 #include "TimerManager.h"
 
 namespace FourFacingFearCaptivity
@@ -125,6 +126,11 @@ FTransform UCaptivityComponent::GetHome(const AFourFacingFearCharacter* Characte
 		// Nobody wakes up in the arms of the creature
 		return Cellar->GetArrival(FMath::RandHelper(4));
 	}
+	const AStudioPuzzle* Studio = ADenActor::Find<AStudioPuzzle>(GetWorld());
+	if (Studio && Studio->Contains(Character->GetActorLocation()))
+	{
+		return Studio->GetArrival(FMath::RandHelper(4));
+	}
 	return FTransform(FRotator(0.0, Character->GetControlRotation().Yaw, 0.0), Character->GetActorLocation());
 }
 
@@ -154,25 +160,56 @@ void UCaptivityComponent::JoinCellar(AFourFacingFearCharacter* Character, const 
 	}
 }
 
+void UCaptivityComponent::GoToStudio()
+{
+	AStudioPuzzle* Studio = ADenActor::Find<AStudioPuzzle>(GetWorld());
+	if (!Studio || Studio->IsOpen())
+	{
+		return;
+	}
+
+	Studio->Open();
+	int32 Index = 0;
+	for (AFourFacingFearCharacter* Character : GetPlayers(EPlayerPlace::House))
+	{
+		MovePlayer(Character, Studio->GetArrival(Index++), EPlayerPlace::House, TEXT("THE PHOTO STUDIO. SMILE!"), FourFacingFearCaptivity::Hint);
+	}
+}
+
+void UCaptivityComponent::JoinStudio(AFourFacingFearCharacter* Character, const FString& Message)
+{
+	const AStudioPuzzle* Studio = ADenActor::Find<AStudioPuzzle>(GetWorld());
+	const AFourFacingFearPlayerState* State = AFourFacingFearPlayerState::Get(Character);
+	if (Studio && State && State->GetPlace() == EPlayerPlace::House)
+	{
+		MovePlayer(Character, Studio->GetArrival(FMath::RandHelper(4)), EPlayerPlace::House, Message, FourFacingFearCaptivity::Hint);
+	}
+}
+
 void UCaptivityComponent::SkipPuzzle()
 {
+	AStudioPuzzle* Studio = ADenActor::Find<AStudioPuzzle>(GetWorld());
+	if (Studio && Studio->IsOpen())
+	{
+		// One picture at a time
+		Studio->Skip();
+		return;
+	}
+
 	ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
 	if (Cellar && Cellar->IsOpen())
 	{
 		if (!Cellar->IsSolved())
 		{
 			Cellar->Skip();
-			for (AFourFacingFearCharacter* Character : GetPlayers(EPlayerPlace::House))
-			{
-				JoinCellar(Character, TEXT("TEST: CELLAR SKIPPED. THE WAY OUT IS OPEN."));
-			}
 		}
+		GoToStudio();
 		return;
 	}
 
 	for (TActorIterator<APuzzleBase> It(GetWorld()); It; ++It)
 	{
-		if (*It != Cellar)
+		if (*It != Cellar && *It != Studio)
 		{
 			It->Skip();
 		}

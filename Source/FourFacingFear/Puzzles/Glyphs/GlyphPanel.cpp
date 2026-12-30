@@ -11,6 +11,7 @@
 #include "Horror/HouseAmbience.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Settings/FourFacingFearSettings.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
 
@@ -165,7 +166,9 @@ void AGlyphPanel::MulticastSetMusic_Implementation(bool bPlaying)
 	}
 	if (USoundWave* Sound = AHouseAmbience::LoadSound(TEXT("S_Chairs")))
 	{
-		Music = UGameplayStatics::SpawnSoundAtLocation(this, Sound, GetActorLocation() + FVector(0.0, 0.0, 150.0), FRotator::ZeroRotator, 0.55f, 1.0f, 0.0f, MusicAttenuation);
+		constexpr float Volume = 0.25f;
+		Music = UGameplayStatics::SpawnSoundAtLocation(this, Sound, GetActorLocation() + FVector(0.0, 0.0, 150.0), FRotator::ZeroRotator, Volume, 1.0f, 0.0f, MusicAttenuation);
+		UFourFacingFearSettings::AddMusic(Music, Volume);
 	}
 }
 

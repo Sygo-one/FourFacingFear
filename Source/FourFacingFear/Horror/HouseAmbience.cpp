@@ -22,7 +22,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Puzzles/Studio/StudioPuzzle.h"
 #include "Sound/SoundAttenuation.h"
+#include "Settings/FourFacingFearSettings.h"
 #include "Sound/SoundWave.h"
 #include "TimerManager.h"
 #include "World/GreyboxRoom.h"
@@ -150,6 +152,16 @@ void AHouseAmbience::PlayWorldSound(const UObject* WorldContext, USoundWave* Sou
 	}
 }
 
+void AHouseAmbience::PlayWorldMusic(const UObject* WorldContext, const TCHAR* Name, const FVector& Location, float Volume)
+{
+	if (USoundWave* Sound = LoadSound(Name))
+	{
+		const AHouseAmbience* Ambience = Get(WorldContext->GetWorld());
+		UAudioComponent* Music = UGameplayStatics::SpawnSoundAtLocation(WorldContext, Sound, Location, FRotator::ZeroRotator, Volume, 1.0f, 0.0f, Ambience ? Ambience->NoiseAttenuation.Get() : nullptr);
+		UFourFacingFearSettings::AddMusic(Music, Volume);
+	}
+}
+
 USoundWave* AHouseAmbience::LoadSound(const TCHAR* Name)
 {
 	const FString Path = FString::Printf(TEXT("/Game/Audio/%s.%s"), Name, Name);
@@ -249,6 +261,17 @@ void AHouseAmbience::StartBlackout()
 	}
 }
 
+void AHouseAmbience::StartLocalBlackout(float Duration)
+{
+	// The other reactions are already dark enough
+	if (Reaction == EHouseReaction::None || Reaction == EHouseReaction::Silence || Reaction == EHouseReaction::Blackout)
+	{
+		Reaction = EHouseReaction::Blackout;
+		ReactionTime = 0.0f;
+		BlackoutDuration = Duration;
+	}
+}
+
 void AHouseAmbience::TakeVictim()
 {
 	if (UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld()))
@@ -294,6 +317,7 @@ void AHouseAmbience::MulticastReact_Implementation(EHouseReaction NewReaction, A
 
 	Reaction = NewReaction;
 	ReactionTime = 0.0f;
+	BlackoutDuration = 1.0f;
 	bApparitionDone = false;
 
 	// An apparition gives no warning, except for the silence
@@ -342,6 +366,10 @@ void AHouseAmbience::Tick(float DeltaSeconds)
 		It->SetLampMultiplier(Lamps);
 	}
 	for (TActorIterator<AManor> It(GetWorld()); It; ++It)
+	{
+		It->SetLampMultiplier(Lamps);
+	}
+	for (TActorIterator<AStudioPuzzle> It(GetWorld()); It; ++It)
 	{
 		It->SetLampMultiplier(Lamps);
 	}
@@ -460,7 +488,7 @@ void AHouseAmbience::UpdateReaction(float DeltaSeconds, float& OutLamps, float& 
 	case EHouseReaction::Blackout:
 		OutLamps = 0.0f;
 		OutFlashlights = 0.0f;
-		if (Time >= 1.0f)
+		if (Time >= BlackoutDuration)
 		{
 			Reaction = EHouseReaction::None;
 		}

@@ -7,6 +7,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "FourFacingFearSettings.generated.h"
 
+class UAudioComponent;
 class UInputAction;
 class UInputMappingContext;
 
@@ -37,7 +38,7 @@ enum class EGameKey : uint8
 };
 
 /**
- *  Settings of the local player: main volume and keys. Saved between the launches.
+ *  Settings of the local player: volumes and keys. Saved between the launches.
  */
 UCLASS()
 class FOURFACINGFEAR_API UFourFacingFearSettings : public UGameInstanceSubsystem
@@ -54,6 +55,13 @@ public:
 	/** From 0 to 1 */
 	float GetMainVolume() const { return MainVolume; }
 	void SetMainVolume(float NewVolume);
+
+	/** From 0 to 1. Changes the music that is already playing too */
+	float GetMusicVolume() const { return MusicVolume; }
+	void SetMusicVolume(float NewVolume);
+
+	/** Every music must be given here when it starts, with its own volume, to follow the setting */
+	static void AddMusic(UAudioComponent* Music, float Volume);
 
 	/** Must be called again after each level change */
 	void ApplyMainVolume() const;
@@ -90,7 +98,14 @@ private:
 
 	void WriteKeys() const;
 
+	void ApplyMusicVolume() const;
+
 	float MainVolume = 1.0f;
+	float MusicVolume = 1.0f;
+
+	/** Music playing right now, with its own volume */
+	TMap<TWeakObjectPtr<UAudioComponent>, float> PlayingMusic;
+
 	EKeyLayout KeyLayout = EKeyLayout::Qwerty;
 
 	/** Only used by the custom layout */

@@ -31,6 +31,12 @@ public:
 	/** What the interact key does, shown to the players. Empty to show nothing */
 	virtual FString GetPrompt() const { return FString(); }
 
+	/** What the second key does, the one that bets everything. Empty if there is only one key */
+	virtual FString GetSecondPrompt() const { return FString(); }
+
+	/** Second key. Called on the server only, after the request has been validated */
+	virtual void InteractSecond(APawn* InstigatorPawn) {}
+
 	/** False when the key does nothing right now, so that it is not shown */
 	virtual bool IsUsable() const { return !GetPrompt().IsEmpty(); }
 

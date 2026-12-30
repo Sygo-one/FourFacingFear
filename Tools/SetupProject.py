@@ -47,6 +47,8 @@ DEN_COLORS = {
     "GlowRed": ((1.0, 0.03, 0.02), 0.5, 0.0),
     "GlowGreen": ((0.05, 1.0, 0.15), 0.5, 0.0),
     "GlowBlue": ((0.05, 0.35, 1.0), 0.5, 0.0),
+    "Mustard": ((0.55, 0.30, 0.02), 0.45, 0.0),
+    "Shirt": ((0.25, 0.02, 0.02), 0.8, 0.0),
     "Night": ((0.03, 0.05, 0.10), 0.12, 0.0),
 }
 
@@ -73,8 +75,14 @@ DEN_MESHES += ["Icon" + name for name in (
     "Gramophone", "Boiler", "Candles", "Dummy", "TV", "Well", "Bed", "Lever", "Key", "Creature", "DiscDecoy", "DiscHide",
     "DiscPassage", "DiscTrap", "DiscCreature", "Gate", "WayIn")]
 
+# The photo studio: the figures with their accessories, then the room
+DEN_MESHES += ["Figure" + name for name in ("Torso", "Head", "DummyHead", "UpperArm", "Forearm", "Thigh", "Shin")]
+DEN_MESHES += ["Prop" + name for name in ("Hat", "Veil", "Moustache", "Duck", "Glasses", "Buoy")]
+DEN_MESHES += ["Studio" + name for name in ("Camera", "Backdrop", "Mark", "Lamp", "Rack", "Crate", "Frame", "Canvas", "Photo")]
+NUM_BACKDROPS = 5
+
 # Drawn on the screen
-UI_TEXTURES = ("T_Key", "T_Dot", "T_Shade")
+UI_TEXTURES = ("T_Key", "T_Dot", "T_Shade", "T_Ring")
 
 DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_Lose", "S_RouletteSpin", "S_Key",
               "S_Scrub", "S_Plate", "S_Unlock", "S_DenMusic", "S_ArmSlam", "S_ArmBlock", "S_ArmPush",
@@ -84,16 +92,17 @@ DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_
               "S_Lever", "S_Gate", "S_Blip",
               "S_Cuckoo", "S_BadPiano", "S_Duck", "S_SlideUp", "S_SlideDown", "S_BabyCry", "S_Burp", "S_Cluck", "S_Honk",
               "S_LaughTrack", "S_Raspberry", "S_Boing", "S_Splat", "S_Squeak", "S_Tada", "S_Hiccup", "S_Giggle", "S_Steam",
-              "S_Chairs", "S_Party", "S_Pop"]
+              "S_Chairs", "S_Party", "S_Pop", "S_Flash", "S_Wood", "S_Photo"]
 
 # Only one of each in the whole house: they are in Lvl_House
 SHARED_ACTORS = {"HouseAmbience", "DirectionalLight", "SkyLight", "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog"}
 
-HOUSE_LEVELS = ("Lvl_Puzzle_Glyphs", "Lvl_Puzzle_Cellar", "Lvl_Burrow", "Lvl_BoarDen")
+HOUSE_LEVELS = ("Lvl_Puzzle_Glyphs", "Lvl_Puzzle_Cellar", "Lvl_Puzzle_Studio", "Lvl_Burrow", "Lvl_BoarDen")
 
 # The den and the burrow share the same doorstep, far enough from the house to hear nothing from it
 DOORSTEP = unreal.Vector(20000.0, 500.0, 0.0)
 CELLAR = unreal.Vector(0.0, 25000.0, 0.0)
+STUDIO = unreal.Vector(0.0, 40000.0, 0.0)
 
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 materials = unreal.MaterialEditingLibrary
@@ -203,13 +212,17 @@ def create_textured(folder, name, color, normal):
     return finish_material(material)
 
 
-def create_picture(name, texture, cut_out):
-    """Matte picture. When it is cut out, its transparent parts are holes, and it is bright enough to be read in the dark"""
+def create_picture(name, texture, cut_out=False, parameter=None, glow=0.35):
+    """Matte picture. With a parameter, the game can change the picture. When it is cut out, its transparent parts are holes, and it is bright enough to be read in the dark"""
     material = get_material("Den", name)
     if not material:
         return unreal.load_asset(f"/Game/Den/{name}")
 
-    sample = materials.create_material_expression(material, unreal.MaterialExpressionTextureSample, -600, 0)
+    if parameter:
+        sample = materials.create_material_expression(material, unreal.MaterialExpressionTextureSampleParameter2D, -600, 0)
+        sample.set_editor_property("parameter_name", parameter)
+    else:
+        sample = materials.create_material_expression(material, unreal.MaterialExpressionTextureSample, -600, 0)
     sample.set_editor_property("texture", texture)
     materials.connect_material_property(sample, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
     roughness = materials.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 300)
@@ -219,10 +232,11 @@ def create_picture(name, texture, cut_out):
     if cut_out:
         material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         materials.connect_material_property(sample, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
-        glow = materials.create_material_expression(material, unreal.MaterialExpressionMultiply, -300, 500)
-        glow.set_editor_property("const_b", 0.35)
-        materials.connect_material_expressions(sample, "RGB", glow, "A")
-        materials.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if cut_out or parameter:
+        multiply = materials.create_material_expression(material, unreal.MaterialExpressionMultiply, -300, 500)
+        multiply.set_editor_property("const_b", glow)
+        materials.connect_material_expressions(sample, "RGB", multiply, "A")
+        materials.connect_material_property(multiply, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish_material(material)
 
 
@@ -290,6 +304,12 @@ def create_den():
     for name in ("PortraitBoar", "PortraitMonster", "MapIcons"):
         texture = import_texture("Den", f"T_{name}", name == "MapIcons")
         den_materials[name] = create_picture(f"M_{name}", texture, name == "MapIcons")
+
+    for index in range(1, NUM_BACKDROPS + 1):
+        texture = import_texture("Den", f"T_Backdrop{index}", True)
+        den_materials[f"Backdrop{index}"] = create_picture(f"M_Backdrop{index}", texture)
+    den_materials["Backdrop"] = den_materials["Backdrop1"]
+    den_materials["Photo"] = create_picture("M_Photo", unreal.load_asset("/Game/Den/T_PortraitBoar"), parameter="Photo", glow=0.15)
 
     for name in DEN_MESHES:
         mesh = import_mesh("Den", name, True)
@@ -378,6 +398,10 @@ def fill_cellar():
     spawn("/Script/FourFacingFear.EscapeZone", CELLAR + unreal.Vector(-1250.0, 0.0, 0.0))
 
 
+def fill_studio():
+    spawn("/Script/FourFacingFear.StudioPuzzle", STUDIO)
+
+
 def fill_house():
     spawn("/Script/FourFacingFear.HouseAmbience", unreal.Vector(0.0, 500.0, 0.0))
 
@@ -425,6 +449,7 @@ def run():
     create_level("Lvl_BoarDen", fill_den)
     create_level("Lvl_Burrow", fill_burrow)
     create_level("Lvl_Puzzle_Cellar", fill_cellar)
+    create_level("Lvl_Puzzle_Studio", fill_studio)
     create_level("Lvl_House", fill_house)
     add_levels_to_house()
 

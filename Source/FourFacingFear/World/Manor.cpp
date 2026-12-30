@@ -129,6 +129,12 @@ AManor::AManor()
 	{
 		UStaticMeshComponent* Component = AddMesh(*FString::Printf(TEXT("Part%d"), NumParts++), Part.Mesh);
 		Component->SetRelativeLocationAndRotation(Part.Location, FRotator(0.0, Part.Yaw, 0.0));
+
+		// One light stands for all the candles: it would draw the arms of the chandelier on the ceiling
+		if (FCString::Strcmp(Part.Mesh, TEXT("Chandelier")) == 0)
+		{
+			Component->SetCastShadow(false);
+		}
 	}
 
 	for (const double Side : { -1.0, 1.0 })
@@ -148,6 +154,9 @@ UPointLightComponent* AManor::AddLight(const FVector& Location, const FLinearCol
 	Light->IntensityUnits = ELightUnits::Candelas;
 	Light->SetIntensity(Intensity);
 	Light->SetAttenuationRadius(Radius);
+
+	// As wide as a ring of candles or a fire: the edges of the shadows are soft
+	Light->SetSourceRadius(20.0f);
 	Light->SetLightColor(Color);
 	return Light;
 }

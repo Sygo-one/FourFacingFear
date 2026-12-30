@@ -8,7 +8,10 @@
 #include "FourFacingFearHUD.generated.h"
 
 class UFont;
+class AStudioPuzzle;
+class UTexture;
 class UTexture2D;
+struct FStudioPhoto;
 enum class EGameKey : uint8;
 
 /**
@@ -78,6 +81,19 @@ protected:
 	void DrawRadio();
 	void DrawCellar();
 
+	/** Photo studio: who takes the picture, viewfinder, poses, then the pictures themselves */
+	void DrawStudio();
+	void DrawViewfinder(const AStudioPuzzle& Studio);
+
+	/** Paper picture around a point. The width is in pixels, and the picture is black at 0 */
+	void DrawPaper(UTexture* Picture, const FVector2D& Center, double Width, float Brightness);
+
+	/** Picture that comes out of the camera, with the mistakes */
+	void DrawNewPhoto(const AStudioPuzzle& Studio);
+
+	/** Every good picture, once the run is over */
+	void DrawAlbum(const AStudioPuzzle& Studio);
+
 private:
 
 	UPROPERTY(Transient)
@@ -92,6 +108,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> ShadeTexture;
+
+	/** Red circle drawn by hand */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> RingTexture;
 
 	/** What the player looks at, and since when */
 	TWeakObjectPtr<const AActor> FocusedActor;

@@ -142,7 +142,7 @@ void UProximityVoiceComponent::ApplyVolume() const
 
 	if (Pawn && AudioComponent)
 	{
-		const float Volume = GetPlayerVolume(Pawn->GetPlayerState());
+		const float Volume = VoiceBoost * GetPlayerVolume(Pawn->GetPlayerState());
 		if (!FMath::IsNearlyEqual(AudioComponent->VolumeMultiplier, Volume))
 		{
 			AudioComponent->SetVolumeMultiplier(Volume);

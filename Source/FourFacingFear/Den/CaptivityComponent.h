@@ -47,6 +47,10 @@ public:
 	/** Moves a player of the house to the map room of the cellar */
 	void JoinCellar(AFourFacingFearCharacter* Character, const FString& Message);
 
+	/** The cellar is over: everybody goes to the photo studio together, or joins the others there */
+	void GoToStudio();
+	void JoinStudio(AFourFacingFearCharacter* Character, const FString& Message);
+
 	/** Solves the current puzzle and moves the players to the next part. Only for the tests */
 	void SkipPuzzle();
 

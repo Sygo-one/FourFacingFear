@@ -8,6 +8,7 @@
 #include "Engine/Font.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FourFacingFearCharacter.h"
@@ -18,6 +19,7 @@
 #include "Interaction/Interactable.h"
 #include "Interaction/InteractiveSpot.h"
 #include "Puzzles/Cellar/CellarPuzzle.h"
+#include "Puzzles/Studio/StudioPuzzle.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/SlateRenderer.h"
@@ -38,6 +40,7 @@ void AFourFacingFearHUD::BeginPlay()
 	KeyTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Key.T_Key"));
 	DotTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Dot.T_Dot"));
 	ShadeTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Shade.T_Shade"));
+	RingTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Ring.T_Ring"));
 }
 
 void AFourFacingFearHUD::DrawHUD()
@@ -49,11 +52,16 @@ void AFourFacingFearHUD::DrawHUD()
 		return;
 	}
 
-	DrawRun();
+	const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(GetOwningPawn());
+	if (!AStudioPuzzle::GetUsedBy(Character))
+	{
+		// center dot
+		const float DotSize = 4.0f;
+		DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), (Canvas->ClipX - DotSize) * 0.5f, (Canvas->ClipY - DotSize) * 0.5f, DotSize, DotSize);
+	}
 
-	// center dot
-	const float DotSize = 4.0f;
-	DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), (Canvas->ClipX - DotSize) * 0.5f, (Canvas->ClipY - DotSize) * 0.5f, DotSize, DotSize);
+	DrawStudio();
+	DrawRun();
 
 	DrawPrompt();
 	DrawPlace();
@@ -257,6 +265,10 @@ void AFourFacingFearHUD::DrawPrompt()
 	{
 		return;
 	}
+	if (AStudioPuzzle::GetUsedBy(Character))
+	{
+		return;
+	}
 	if (Character->IsHiding())
 	{
 		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Interact) + TEXT("|Come out"), FLinearColor::White, FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.72), 1.4f);
@@ -268,8 +280,9 @@ void AFourFacingFearHUD::DrawPrompt()
 	DrawMarkers(Target);
 
 	const FString Prompt = Interactable ? Interactable->GetPrompt() : FString();
+	const FString SecondPrompt = Interactable ? Interactable->GetSecondPrompt() : FString();
 	const bool bUsable = Interactable && Interactable->IsUsable();
-	if (!bUsable && Prompt.IsEmpty())
+	if (!bUsable && Prompt.IsEmpty() && SecondPrompt.IsEmpty())
 	{
 		FocusedActor = nullptr;
 		return;
@@ -298,6 +311,17 @@ void AFourFacingFearHUD::DrawPrompt()
 	const double Unit = Canvas->ClipY / 1080.0;
 	const FVector2D Below(Screen.X, Screen.Y + 48.0 * Unit);
 
+	if (!SecondPrompt.IsEmpty())
+	{
+		// One key above the other
+		const FString SecondLine = FString::Printf(TEXT("#%s|%s"), *GetKeyName(EGameKey::AllIn), *SecondPrompt);
+		if (bUsable)
+		{
+			DrawWithKeys(FString::Printf(TEXT("#%s|%s"), *GetKeyName(EGameKey::Interact), *Prompt), FLinearColor(1.0f, 0.94f, 0.82f), Screen, 1.45f);
+		}
+		DrawWithKeys(SecondLine, FLinearColor(1.0f, 0.94f, 0.82f), bUsable ? Below + FVector2D(0.0, 8.0 * Unit) : Screen, 1.45f);
+		return;
+	}
 	if (!bUsable)
 	{
 		DrawLabel(Prompt, Screen, 1.3f);
@@ -515,6 +539,209 @@ void AFourFacingFearHUD::DrawCellar()
 	DrawCenteredText(Objective, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
 
 	DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Radio) + TEXT("|Hold to talk in the walkie-talkie"), FLinearColor(0.7f, 0.7f, 0.7f), FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.97), 1.0f);
+}
+
+void AFourFacingFearHUD::DrawPaper(UTexture* Picture, const FVector2D& Center, double Width, float Brightness)
+{
+	const double Height = Width / AStudioPuzzle::PhotoRatio;
+	const double Border = Width * 0.035;
+	const FVector2D Corner = Center - FVector2D(Width, Height) * 0.5;
+
+	// Wider at the bottom, like the instant ones
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), Corner.X - Border + 6.0, Corner.Y - Border + 8.0, Width + Border * 2.0, Height + Border * 4.5);
+	DrawRect(FLinearColor(0.72f, 0.68f, 0.58f), Corner.X - Border, Corner.Y - Border, Width + Border * 2.0, Height + Border * 4.5);
+	DrawRect(FLinearColor(0.01f, 0.01f, 0.012f), Corner.X, Corner.Y, Width, Height);
+	if (Picture && Brightness > 0.0f)
+	{
+		DrawTexture(Picture, Corner.X, Corner.Y, Width, Height, 0.0f, 0.0f, 1.0f, 1.0f, FLinearColor(Brightness, Brightness, Brightness), BLEND_Opaque);
+	}
+}
+
+void AFourFacingFearHUD::DrawViewfinder(const AStudioPuzzle& Studio)
+{
+	const double Width = Canvas->ClipX;
+	const double Height = Canvas->ClipY;
+	const double Unit = Height / 1080.0;
+
+	FBox2D Scene;
+	FBox2D ModelBox;
+	AStudioPuzzle::GetViewfinder(FVector2D(Width, Height), Scene, ModelBox);
+	const FVector2D Corner = Scene.Min;
+	const double PictureWidth = Scene.GetSize().X;
+	const double PictureHeight = Scene.GetSize().Y;
+
+	// Black around the scene
+	const FLinearColor Dark(0.0f, 0.0f, 0.0f, 0.98f);
+	DrawRect(Dark, 0.0f, 0.0f, Corner.X, Height);
+	DrawRect(Dark, Scene.Max.X, 0.0f, Width - Scene.Max.X, Height);
+	DrawRect(Dark, Corner.X, 0.0f, PictureWidth, Corner.Y);
+	DrawRect(Dark, Corner.X, Scene.Max.Y, PictureWidth, Height - Scene.Max.Y);
+
+	// Marks in the corners
+	const FLinearColor Mark(0.9f, 0.86f, 0.75f, 0.8f);
+	const double Length = 70.0 * Unit;
+	const double Thickness = FMath::Max(2.0, 4.0 * Unit);
+	const double Margin = 40.0 * Unit;
+	for (const double SideX : { 0.0, 1.0 })
+	{
+		for (const double SideY : { 0.0, 1.0 })
+		{
+			const double X = Corner.X + Margin + SideX * (PictureWidth - Margin * 2.0);
+			const double Y = Corner.Y + Margin + SideY * (PictureHeight - Margin * 2.0);
+			DrawRect(Mark, X - SideX * Length, Y - SideY * Thickness, Length, Thickness);
+			DrawRect(Mark, X - SideX * Thickness, Y - SideY * Length, Thickness, Length);
+		}
+	}
+
+	// The model, next to it
+	const double ModelWidth = ModelBox.GetSize().X;
+	DrawPaper(Studio.GetModelPicture(), ModelBox.GetCenter(), ModelWidth, 1.0f);
+	DrawWords(TEXT("MAKE THIS PICTURE"), FLinearColor(0.03f, 0.022f, 0.015f), FVector2D(ModelBox.GetCenter().X, ModelBox.Max.Y + ModelWidth * 0.06), 1.3f, false);
+}
+
+void AFourFacingFearHUD::DrawNewPhoto(const AStudioPuzzle& Studio)
+{
+	// Comes out of the camera, gets clear little by little, then the mistakes are circled one by one
+	constexpr float StartTime = 0.45f;
+	constexpr float ClearTime = 2.6f;
+	constexpr float MistakeTime = 3.0f;
+	constexpr float EndTime = 6.8f;
+
+	const float Age = Studio.GetPhotoAge();
+	if (Studio.GetPhotos().IsEmpty() || Age < StartTime || Age > EndTime)
+	{
+		return;
+	}
+	const FStudioPhoto& Photo = Studio.GetPhotos().Last();
+
+	const double Height = Canvas->ClipY;
+	const double Width = Height * 0.88;
+	const double Slide = FMath::InterpEaseOut(1.0, 0.0, FMath::Clamp((Age - StartTime) / 0.5, 0.0, 1.0), 3.0) + FMath::InterpEaseIn(0.0, 1.0, FMath::Clamp((Age - EndTime + 0.3) / 0.3, 0.0, 1.0), 3.0);
+	const FVector2D Center(Canvas->ClipX * 0.5, Height * (0.47 + 0.95 * Slide));
+	const float Brightness = FMath::Square(FMath::Clamp((Age - StartTime - 0.2f) / (ClearTime - StartTime), 0.0f, 1.0f));
+	DrawPaper(Photo.Texture, Center, Width, Brightness);
+
+	const FVector2D Size(Width, Width / AStudioPuzzle::PhotoRatio);
+	const auto DrawRing = [&](int32 Place, bool bMonster, int32 Order)
+	{
+		const float RingAge = Age - MistakeTime - 0.25f * Order;
+		if (RingAge < 0.0f || !RingTexture)
+		{
+			return;
+		}
+		const double Pop = 1.0 + 0.5 * FMath::Square(1.0 - FMath::Min(1.0, RingAge / 0.15));
+		const FVector2D Middle = Center + (Studio.GetPlaceOnPhoto(Place, bMonster) - FVector2D(0.5, 0.5)) * Size;
+		const FVector2D RingSize = FVector2D(Width * 0.2, Width * (bMonster ? 0.2 : 0.36)) * Pop;
+		DrawTexture(RingTexture, Middle.X - RingSize.X * 0.5, Middle.Y - RingSize.Y * 0.5, RingSize.X, RingSize.Y, 0.0f, 0.0f, 1.0f, 1.0f);
+	};
+
+	int32 NumRings = 0;
+	for (int32 Place = 0; Place < AStudioPuzzle::NumPlaces; ++Place)
+	{
+		if ((Photo.Errors & (1 << Place)) != 0)
+		{
+			DrawRing(Place, false, NumRings++);
+		}
+	}
+	if (Photo.BombPlace != INDEX_NONE)
+	{
+		DrawRing(Photo.BombPlace, true, NumRings);
+	}
+
+	if (Age >= MistakeTime)
+	{
+		const FString Result = Photo.bGood ? TEXT("PERFECT!") : (Photo.BombPlace != INDEX_NONE ? TEXT("WHO IS THAT?!") : TEXT("AGAIN!"));
+		const FLinearColor Color = Photo.bGood ? FLinearColor(0.02f, 0.3f, 0.05f) : FLinearColor(0.5f, 0.01f, 0.01f);
+		DrawWords(Result, Color, Center + FVector2D(0.0, Size.Y * 0.5 + Width * 0.062), 3.0f, false);
+	}
+}
+
+void AFourFacingFearHUD::DrawAlbum(const AStudioPuzzle& Studio)
+{
+	TArray<const FStudioPhoto*> Album;
+	for (const FStudioPhoto& Photo : Studio.GetPhotos())
+	{
+		if (Photo.bGood)
+		{
+			Album.Add(&Photo);
+		}
+	}
+	if (Album.IsEmpty())
+	{
+		return;
+	}
+
+	// The family picture in the middle, the other ones below
+	const double Height = Canvas->ClipY;
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), 0.0f, 0.0f, Canvas->ClipX, Height);
+	DrawPaper(Album.Last()->Texture, FVector2D(Canvas->ClipX * 0.5, Height * 0.4), Height * 0.78, 1.0f);
+	const int32 NumOthers = FMath::Min(4, Album.Num() - 1);
+	for (int32 Index = 0; Index < NumOthers; ++Index)
+	{
+		const double X = Canvas->ClipX * 0.5 + (Index - (NumOthers - 1) * 0.5) * Height * 0.36;
+		DrawPaper(Album[Index]->Texture, FVector2D(X, Height * 0.85), Height * 0.3, 1.0f);
+	}
+}
+
+void AFourFacingFearHUD::DrawStudio()
+{
+	const APawn* Pawn = GetOwningPawn();
+	const AStudioPuzzle* Studio = ADenActor::Find<AStudioPuzzle>(GetWorld());
+	if (!Pawn || !Studio || !Studio->IsOpen() || !Studio->Contains(Pawn->GetActorLocation()))
+	{
+		return;
+	}
+
+	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
+	if (EscapeState && !EscapeState->IsRunInProgress())
+	{
+		DrawAlbum(*Studio);
+		return;
+	}
+
+	const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(Pawn);
+	const bool bUsed = AStudioPuzzle::GetUsedBy(Character) != nullptr;
+	const bool bShooting = bUsed && Studio->IsShooting(Character);
+	const bool bActive = Studio->GetPhase() == EStudioPhase::Posing || Studio->GetPhase() == EStudioPhase::Countdown;
+	const double CenterX = Canvas->ClipX * 0.5;
+
+	if (bShooting)
+	{
+		DrawViewfinder(*Studio);
+	}
+
+	if (bActive)
+	{
+		const FString Title = FString::Printf(TEXT("PHOTO %d / %d"), Studio->GetRound() + 1, AStudioPuzzle::NumRounds);
+		DrawCenteredText(Title, FLinearColor(1.0f, 0.78f, 0.3f), 0.05f, 1.6f);
+		if (!bShooting)
+		{
+			const APlayerState* PhotographerState = Studio->GetPhotographer() ? Studio->GetPhotographer()->GetPlayerState() : nullptr;
+			const FString PhotographerText = Studio->GetPhotographer() == Character ? FString(TEXT("YOU ARE THE PHOTOGRAPHER"))
+				: FString::Printf(TEXT("PHOTOGRAPHER: %s"), PhotographerState ? *PhotographerState->GetPlayerName() : TEXT("?"));
+			DrawCenteredText(PhotographerText, FLinearColor(0.85f, 0.85f, 0.85f), 0.09f, 1.2f);
+		}
+	}
+
+	if (bUsed && bActive)
+	{
+		const FString Main = FString(bShooting ? TEXT("|Take the picture     |#") : TEXT("|Change pose     |#"));
+		DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Interact) + Main + GetKeyName(EGameKey::TakeBack) + TEXT("|Leave"), FLinearColor(1.0f, 0.94f, 0.82f), FVector2D(CenterX, Canvas->ClipY * 0.93), 1.5f);
+	}
+	if (Studio->GetPhase() == EStudioPhase::Countdown && Studio->GetSecondsLeft() > 0)
+	{
+		const bool bLast = Studio->GetSecondsLeft() <= 3;
+		DrawCenteredText(FString::FromInt(Studio->GetSecondsLeft()), bLast ? FLinearColor(1.0f, 0.3f, 0.2f) : FLinearColor::White, 0.2f, bLast ? 6.0f : 4.0f);
+	}
+
+	DrawNewPhoto(*Studio);
+
+	// Blinds for a moment
+	const float Flash = 1.0f - Studio->GetPhotoAge() / 0.35f;
+	if (Flash > 0.0f)
+	{
+		DrawRect(FLinearColor(1.0f, 1.0f, 0.97f, FMath::Min(1.0f, Flash * 1.4f)), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+	}
 }
 
 void AFourFacingFearHUD::DrawRun()

@@ -2,6 +2,7 @@
 
 #include "FourFacingFearSettings.h"
 #include "AudioDevice.h"
+#include "Components/AudioComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/PlatformMisc.h"
@@ -33,6 +34,8 @@ void UFourFacingFearSettings::Initialize(FSubsystemCollectionBase& Collection)
 
 	GConfig->GetFloat(FourFacingFearSettings::Section, TEXT("MainVolume"), MainVolume, GGameUserSettingsIni);
 	MainVolume = FMath::Clamp(MainVolume, 0.0f, 1.0f);
+	GConfig->GetFloat(FourFacingFearSettings::Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
+	MusicVolume = FMath::Clamp(MusicVolume, 0.0f, 1.0f);
 
 	// First launch: most French keyboards are AZERTY
 	const FString Locale = FPlatformMisc::GetDefaultLocale();
@@ -69,6 +72,47 @@ void UFourFacingFearSettings::SetMainVolume(float NewVolume)
 	MainVolume = FMath::Clamp(NewVolume, 0.0f, 1.0f);
 	GConfig->SetFloat(FourFacingFearSettings::Section, TEXT("MainVolume"), MainVolume, GGameUserSettingsIni);
 	ApplyMainVolume();
+}
+
+void UFourFacingFearSettings::SetMusicVolume(float NewVolume)
+{
+	MusicVolume = FMath::Clamp(NewVolume, 0.0f, 1.0f);
+	GConfig->SetFloat(FourFacingFearSettings::Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
+	ApplyMusicVolume();
+}
+
+void UFourFacingFearSettings::AddMusic(UAudioComponent* Music, float Volume)
+{
+	const UWorld* World = Music ? Music->GetWorld() : nullptr;
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	UFourFacingFearSettings* GameSettings = GameInstance ? GameInstance->GetSubsystem<UFourFacingFearSettings>() : nullptr;
+	if (!GameSettings)
+	{
+		return;
+	}
+
+	// Forgets the ones that are over
+	for (auto It = GameSettings->PlayingMusic.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+	GameSettings->PlayingMusic.Add(Music, Volume);
+	GameSettings->ApplyMusicVolume();
+}
+
+void UFourFacingFearSettings::ApplyMusicVolume() const
+{
+	for (const TPair<TWeakObjectPtr<UAudioComponent>, float>& Pair : PlayingMusic)
+	{
+		if (UAudioComponent* Music = Pair.Key.Get())
+		{
+			// The engine could stop a sound that is completely silent
+			Music->SetVolumeMultiplier(FMath::Max(0.0001f, Pair.Value * MusicVolume));
+		}
+	}
 }
 
 void UFourFacingFearSettings::ApplyMainVolume() const

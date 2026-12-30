@@ -9,6 +9,7 @@
 class UFourFacingFearSettings;
 class UHorizontalBox;
 class UIndexedButton;
+class USlider;
 class UWidgetSwitcher;
 
 /**
@@ -40,15 +41,21 @@ private:
 	void HandleLayoutClicked(int32 Index);
 	void HandleKeyClicked(int32 Index);
 
+	/** Name, slider and percentage */
+	USlider* AddVolumeRow(UVerticalBox* Page, const FText& Name, float Volume, TObjectPtr<UTextBlock>& OutText);
+
 	UFUNCTION()
 	void HandleVolumeChanged(float Value);
+
+	UFUNCTION()
+	void HandleMusicVolumeChanged(float Value);
 
 	UFUNCTION()
 	void HandleBackClicked();
 
 	/** Shows the current page, layout and keys */
 	void Refresh();
-	void UpdateVolumeText();
+	void UpdateVolumeTexts();
 
 	UFourFacingFearSettings* GetSettings() const;
 
@@ -66,6 +73,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> VolumeText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> MusicVolumeText;
 
 	/** Action waiting for its new key */
 	int32 WaitingKey = INDEX_NONE;

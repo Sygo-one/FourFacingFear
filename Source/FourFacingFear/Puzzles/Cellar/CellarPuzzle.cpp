@@ -1227,7 +1227,14 @@ void ACellarPuzzle::MulticastUseObject_Implementation(int32 CellIndex, bool bWor
 	const bool bWaits = !bWorks && (Object.Effect == EObjectEffect::Decoy || Object.Effect == EObjectEffect::Trip || Object.Effect == EObjectEffect::Scare);
 	ObjectAges[CellIndex] = 0.0f;
 	ObjectStrengths[CellIndex] = bWaits ? 0.4f : 1.0f;
-	AHouseAmbience::PlayWorldSound(this, bWaits ? TEXT("S_Pop") : Object.Sound, Location, bWaits ? 0.6f : 1.0f);
+	if (Object.Effect == EObjectEffect::Dance)
+	{
+		AHouseAmbience::PlayWorldMusic(this, Object.Sound, Location, 0.45f);
+	}
+	else
+	{
+		AHouseAmbience::PlayWorldSound(this, bWaits ? TEXT("S_Pop") : Object.Sound, Location, bWaits ? 0.6f : 1.0f);
+	}
 
 	// Everyone in the room reads the line
 	AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetWorld()->GetFirstPlayerController());

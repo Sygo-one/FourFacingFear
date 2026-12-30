@@ -93,6 +93,7 @@ public:
 	AFourFacingFearCharacter();
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/** Dims the flashlight, from 0 (off) to 1. Local to this machine */
@@ -160,13 +161,21 @@ protected:
 
 	/** Second key: bets everything, or does the other half of a gesture */
 	void DoAllIn();
-	void DoTakeBack() { DoBet(0); }
+	void DoTakeBack();
 
 	UFUNCTION(Server, Reliable)
 	void ServerBet(AInteractiveSpot* Spot, int32 Amount);
 
 	UFUNCTION(Server, Reliable)
 	void ServerPressSecondKey(AInteractiveSpot* Spot);
+
+	/** Second key on anything else */
+	UFUNCTION(Server, Reliable)
+	void ServerInteractSecond(AActor* Target);
+
+	/** Interact key, or the one to leave, while the player poses or takes a picture */
+	UFUNCTION(Server, Reliable)
+	void ServerPressStudioKey(bool bLeave);
 
 	/** Checks again on the server that a player can use something */
 	bool CanUse(const AActor* Target) const;

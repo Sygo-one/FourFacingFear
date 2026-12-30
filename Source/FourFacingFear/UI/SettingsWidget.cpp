@@ -75,21 +75,28 @@ void USettingsWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-void USettingsWidget::BuildAudioPage(UVerticalBox* Page)
+USlider* USettingsWidget::AddVolumeRow(UVerticalBox* Page, const FText& Name, float Volume, TObjectPtr<UTextBlock>& OutText)
 {
 	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
 	Page->AddChildToVerticalBox(Row);
-
-	AddToRow(Row, MakeLabel(LOCTEXT("MainVolume", "Main volume"), 18.0f, FLinearColor::White), 180.0f);
+	AddToRow(Row, MakeLabel(Name, 18.0f, FLinearColor::White), 180.0f);
 
 	USlider* VolumeSlider = WidgetTree->ConstructWidget<USlider>();
-	VolumeSlider->SetValue(GetSettings()->GetMainVolume());
-	VolumeSlider->OnValueChanged.AddDynamic(this, &USettingsWidget::HandleVolumeChanged);
+	VolumeSlider->SetValue(Volume);
 	AddToRow(Row, VolumeSlider, 340.0f);
 
-	VolumeText = MakeLabel(FText::GetEmpty(), 18.0f, FLinearColor::White);
-	AddToRow(Row, VolumeText, 80.0f);
-	UpdateVolumeText();
+	OutText = MakeLabel(FText::GetEmpty(), 18.0f, FLinearColor::White);
+	AddToRow(Row, OutText, 80.0f);
+	return VolumeSlider;
+}
+
+void USettingsWidget::BuildAudioPage(UVerticalBox* Page)
+{
+	AddVolumeRow(Page, LOCTEXT("MainVolume", "Main volume"), GetSettings()->GetMainVolume(), VolumeText)
+		->OnValueChanged.AddDynamic(this, &USettingsWidget::HandleVolumeChanged);
+	AddVolumeRow(Page, LOCTEXT("MusicVolume", "Music volume"), GetSettings()->GetMusicVolume(), MusicVolumeText)
+		->OnValueChanged.AddDynamic(this, &USettingsWidget::HandleMusicVolumeChanged);
+	UpdateVolumeTexts();
 
 	Page->AddChildToVerticalBox(CreateWidget<UMicrophoneWidget>(this));
 }
@@ -202,7 +209,13 @@ FReply USettingsWidget::NativeOnPreviewKeyDown(const FGeometry& InGeometry, cons
 void USettingsWidget::HandleVolumeChanged(float Value)
 {
 	GetSettings()->SetMainVolume(Value);
-	UpdateVolumeText();
+	UpdateVolumeTexts();
+}
+
+void USettingsWidget::HandleMusicVolumeChanged(float Value)
+{
+	GetSettings()->SetMusicVolume(Value);
+	UpdateVolumeTexts();
 }
 
 void USettingsWidget::HandleBackClicked()
@@ -210,10 +223,14 @@ void USettingsWidget::HandleBackClicked()
 	RemoveFromParent();
 }
 
-void USettingsWidget::UpdateVolumeText()
+void USettingsWidget::UpdateVolumeTexts()
 {
-	const int32 Percent = FMath::RoundToInt32(GetSettings()->GetMainVolume() * 100.0f);
-	VolumeText->SetText(FText::FromString(FString::Printf(TEXT("%d %%"), Percent)));
+	const auto ShowPercent = [](UTextBlock* TextBlock, float Volume)
+	{
+		TextBlock->SetText(FText::FromString(FString::Printf(TEXT("%d %%"), FMath::RoundToInt32(Volume * 100.0f))));
+	};
+	ShowPercent(VolumeText, GetSettings()->GetMainVolume());
+	ShowPercent(MusicVolumeText, GetSettings()->GetMusicVolume());
 }
 
 void USettingsWidget::Refresh()
