@@ -6,6 +6,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
+#include "UI/PaintedTextComponent.h"
 
 AInteractiveSpot::AInteractiveSpot()
 {
@@ -35,6 +36,9 @@ void AInteractiveSpot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AInteractiveSpot, AgainPrompts);
 	DOREPLIFETIME(AInteractiveSpot, bBetting);
 	DOREPLIFETIME(AInteractiveSpot, bQuiet);
+	DOREPLIFETIME(AInteractiveSpot, BoardLocation);
+	DOREPLIFETIME(AInteractiveSpot, BoardYaw);
+	DOREPLIFETIME(AInteractiveSpot, BoardLetterSize);
 	DOREPLIFETIME(AInteractiveSpot, bAlternating);
 	DOREPLIFETIME(AInteractiveSpot, bSecondKeyNext);
 }
@@ -198,6 +202,40 @@ void AInteractiveSpot::SetQuiet()
 	{
 		bQuiet = true;
 	}
+}
+
+void AInteractiveSpot::SetBoard(const FVector& Place, double Yaw, float LetterSize)
+{
+	if (HasAuthority() && GetOwner())
+	{
+		BoardLocation = GetOwner()->GetActorTransform().TransformPosition(Place);
+		BoardYaw = static_cast<float>(GetOwner()->GetActorRotation().Yaw + Yaw);
+		BoardLetterSize = LetterSize;
+		ForceNetUpdate();
+	}
+}
+
+void AInteractiveSpot::ShowBoard(const FString& Text)
+{
+	if (Text.IsEmpty())
+	{
+		if (Board)
+		{
+			Board->SetHiddenInGame(true);
+		}
+		return;
+	}
+
+	if (!Board)
+	{
+		Board = NewObject<UPaintedTextComponent>(this);
+		Board->SetupAttachment(Box);
+		Board->SetStyle(BoardLetterSize);
+		Board->RegisterComponent();
+	}
+	Board->SetHiddenInGame(false);
+	Board->SetText(Text);
+	Board->SetWorldLocationAndRotation(BoardLocation + FVector(0.0, 0.0, Board->GetPaintedHeight() * 0.5), FRotator(0.0, BoardYaw, 0.0));
 }
 
 void AInteractiveSpot::SetAlternating()

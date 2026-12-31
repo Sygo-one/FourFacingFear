@@ -114,6 +114,7 @@ void ADrinkingDuel::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 
 	DOREPLIFETIME(ADrinkingDuel, State);
 	DOREPLIFETIME(ADrinkingDuel, Drinker);
+	DOREPLIFETIME(ADrinkingDuel, CountdownTime);
 	DOREPLIFETIME(ADrinkingDuel, PlayerProgress);
 	DOREPLIFETIME(ADrinkingDuel, bPlayerPouring);
 	DOREPLIFETIME(ADrinkingDuel, BoarProgress);
@@ -130,6 +131,7 @@ void ADrinkingDuel::BeginPlay()
 	{
 		// The whole frame painted on the table, with the tray and the circle
 		SpawnBetSpot(TEXT("BEER DUEL"), FVector(-5.0, -100.0, 96.0), FVector(80.0, 90.0, 24.0));
+		GetBetSpot()->SetBoard(FVector(43.0, -100.0, 108.0), 180.0);
 		RefreshPrompts();
 	}
 }
@@ -163,6 +165,7 @@ void ADrinkingDuel::HandlePlay(AInteractiveSpot* Spot, APawn* Player)
 
 	RememberBet();
 	Drinker = Character;
+	CountdownTime = PickCountdown(Player);
 	PlayerProgress = 0.0f;
 	BoarProgress = 0.0f;
 	bPlayerPouring = false;
@@ -454,7 +457,7 @@ void ADrinkingDuel::UpdateDuel(float DeltaSeconds)
 	switch (State)
 	{
 	case EDrinkingState::Countdown:
-		if (StateAge >= CountdownDuration)
+		if (StateAge >= CountdownTime)
 		{
 			SetState(EDrinkingState::Drink);
 		}
@@ -611,6 +614,9 @@ void ADrinkingDuel::UpdatePose(float DeltaSeconds)
 	// The player leaves with their arm
 	const bool bHoldsBeer = bPlaying && State != EDrinkingState::Over;
 	PlayerMug->SetVisibility(bHoldsBeer);
+	const FPlayerLook Look = FPlayerLook::Of(Drinker);
+	Look.PaintArm(PlayerGrip, TEXT("PlayerGrip"));
+	Look.PaintArm(PlayerSleeve, TEXT("PlayerSleeve"));
 	PlayerGrip->SetVisibility(bHoldsBeer);
 	PlayerSleeve->SetVisibility(bHoldsBeer);
 	ShowBeer(PlayerBeer, PlayerLevel, bHoldsBeer);

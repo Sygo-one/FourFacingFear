@@ -3,11 +3,15 @@
 #include "ProximityVoiceComponent.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
+#include "FourFacingFearGameState.h"
 #include "FourFacingFearPlayerState.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "Interfaces/VoiceInterface.h"
 #include "Misc/ConfigCacheIni.h"
+#include "OnlineSubsystem.h"
+#include "OnlineSubsystemUtils.h"
 #include "Sound/SoundAttenuation.h"
 
 namespace FourFacingFearVolume
@@ -63,6 +67,10 @@ void UProximityVoiceComponent::BeginPlay()
 	Radio.HPFFrequencyAtMin = 450.0f;
 	Radio.HPFFrequencyAtMax = 450.0f;
 
+	LobbyAttenuation = NewObject<USoundAttenuation>(this);
+	LobbyAttenuation->Attenuation.bAttenuate = false;
+	LobbyAttenuation->Attenuation.bSpatialize = false;
+
 	Settings.ComponentToAttachTo = GetOwner()->GetRootComponent();
 	Settings.AttenuationSettings = VoiceAttenuation;
 }
@@ -93,9 +101,9 @@ void UProximityVoiceComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 
 	ApplyVolume();
-	if (IsHeardOnRadio() != bRadioApplied)
+	if (ChooseAttenuation() != AppliedAttenuation)
 	{
-		ApplyRadio();
+		ApplyAttenuation();
 	}
 }
 
@@ -105,7 +113,7 @@ void UProximityVoiceComponent::OnTalkingBegin(UAudioComponent* AudioComponent)
 
 	VoiceAudio = AudioComponent;
 	ApplyVolume();
-	ApplyRadio();
+	ApplyAttenuation();
 }
 
 bool UProximityVoiceComponent::IsHeardOnRadio() const
@@ -123,16 +131,40 @@ bool UProximityVoiceComponent::IsHeardOnRadio() const
 	return !LocalPawn || FVector::Dist(LocalPawn->GetActorLocation(), Pawn->GetActorLocation()) > FullVolumeDistance;
 }
 
-void UProximityVoiceComponent::ApplyRadio()
+USoundAttenuation* UProximityVoiceComponent::ChooseAttenuation() const
 {
-	bRadioApplied = IsHeardOnRadio();
-
-	const USoundAttenuation* Attenuation = bRadioApplied ? RadioAttenuation : VoiceAttenuation;
-	UAudioComponent* AudioComponent = VoiceAudio.Get();
-	if (AudioComponent && Attenuation)
+	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
+	if (EscapeState && EscapeState->GetPhase() == EEscapePhase::WaitingToStart)
 	{
-		AudioComponent->AdjustAttenuation(Attenuation->Attenuation);
+		return LobbyAttenuation;
 	}
+	return IsHeardOnRadio() ? RadioAttenuation : VoiceAttenuation;
+}
+
+void UProximityVoiceComponent::ApplyAttenuation()
+{
+	AppliedAttenuation = ChooseAttenuation();
+
+	UAudioComponent* AudioComponent = VoiceAudio.Get();
+	if (AudioComponent && AppliedAttenuation)
+	{
+		AudioComponent->AdjustAttenuation(AppliedAttenuation->Attenuation);
+	}
+}
+
+bool UProximityVoiceComponent::IsTalking(const APlayerState& PlayerState)
+{
+	const IOnlineSubsystem* OnlineSubsystem = Online::GetSubsystem(PlayerState.GetWorld());
+	const IOnlineVoicePtr Voice = OnlineSubsystem ? OnlineSubsystem->GetVoiceInterface() : nullptr;
+	if (!Voice.IsValid() || !PlayerState.GetUniqueId().IsValid())
+	{
+		return false;
+	}
+
+	const APlayerController* PlayerController = PlayerState.GetPlayerController();
+	return PlayerController && PlayerController->IsLocalController()
+		? Voice->IsLocalPlayerTalking(0)
+		: Voice->IsRemotePlayerTalking(*PlayerState.GetUniqueId());
 }
 
 void UProximityVoiceComponent::ApplyVolume() const

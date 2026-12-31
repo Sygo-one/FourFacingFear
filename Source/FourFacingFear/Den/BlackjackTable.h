@@ -107,14 +107,10 @@ protected:
 	/** Moves the cards, on every machine */
 	void UpdateCards(float DeltaSeconds);
 	void PlaceCard(int32 Card, const FVector& Target, const FQuat& Turned, bool bFaceDown, float DeltaSeconds);
-	void UpdateSign();
 
 	/** One for each card of the deck */
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TArray<TObjectPtr<UStaticMeshComponent>> CardMeshes;
-
-	UPROPERTY(VisibleAnywhere, Category="Components")
-	TObjectPtr<UPaintedTextComponent> Sign;
 
 	UPROPERTY(Replicated)
 	EBlackjackState State = EBlackjackState::Idle;

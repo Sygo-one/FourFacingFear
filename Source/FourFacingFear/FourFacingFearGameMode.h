@@ -7,11 +7,13 @@
 #include "FourFacingFearGameMode.generated.h"
 
 class APlayerStart;
+class AFourFacingFearPlayerState;
 class UCaptivityComponent;
+struct FPlayerLook;
 
 /**
  *  GameMode of an escape run.
- *  Exists on the server only: splits players between the two zones, starts the run
+ *  Exists on the server only: splits players between the two zones, starts the run when the host wants
  *  and decides when the run is over.
  */
 UCLASS(abstract)
@@ -25,8 +27,17 @@ public:
 	virtual void StartPlay() override;
 	virtual void Logout(AController* Exiting) override;
 
+	/** Someone who arrives in the middle of the run goes where the others are */
+	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
+
 	/** Sends each new player to the zone with the fewest players. A zone is a Player Start Tag */
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
+
+	/** Everybody leaves the lobby. Only the host can ask for it */
+	void BeginRun();
+
+	/** Look asked by a player. Refused once the run has started, and two players never have the same color */
+	void ChooseLook(AFourFacingFearPlayerState& Player, FPlayerLook Look) const;
 
 	/** Ends the run as a victory */
 	void NotifyEscaped();

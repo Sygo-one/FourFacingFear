@@ -25,6 +25,11 @@ namespace FourFacingFearSettings
 		return FString::Printf(TEXT("ChangedKey%d"), Index);
 	}
 
+	FString GetLookName(int32 Index)
+	{
+		return FString::Printf(TEXT("Look%d"), Index);
+	}
+
 	/** Letter written on a key, found from its place on the keyboard. The other one is used if it is not a letter */
 	FKey GetLetterAt(uint32 ScanCode, const FKey& Default)
 	{
@@ -61,6 +66,25 @@ void UFourFacingFearSettings::Initialize(FSubsystemCollectionBase& Collection)
 	GConfig->GetFloat(FourFacingFearSettings::Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	MusicVolume = FMath::Clamp(MusicVolume, 0.0f, 1.0f);
 
+	// Somebody different for each new player
+	Look = FPlayerLook::MakeRandom();
+	bool bHasLook = true;
+	for (int32 Index = 0; Index < FPlayerLook::NumParts; ++Index)
+	{
+		int32 Choice = 0;
+		const bool bSaved = GConfig->GetInt(FourFacingFearSettings::Section, *FourFacingFearSettings::GetLookName(Index), Choice, GGameUserSettingsIni);
+		if (bSaved)
+		{
+			Look.Set(static_cast<ELookPart>(Index), Choice);
+		}
+		bHasLook &= bSaved;
+	}
+	if (!bHasLook)
+	{
+		SetLook(Look);
+		Save();
+	}
+
 	for (int32 Index = 0; Index < NumKeys; ++Index)
 	{
 		DefaultKeys.Add(FindDefaultKey(static_cast<EGameKey>(Index)));
@@ -89,6 +113,15 @@ void UFourFacingFearSettings::SetMusicVolume(float NewVolume)
 	MusicVolume = FMath::Clamp(NewVolume, 0.0f, 1.0f);
 	GConfig->SetFloat(FourFacingFearSettings::Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	ApplyMusicVolume();
+}
+
+void UFourFacingFearSettings::SetLook(const FPlayerLook& NewLook)
+{
+	Look = NewLook;
+	for (int32 Index = 0; Index < FPlayerLook::NumParts; ++Index)
+	{
+		GConfig->SetInt(FourFacingFearSettings::Section, *FourFacingFearSettings::GetLookName(Index), Look.Get(static_cast<ELookPart>(Index)), GGameUserSettingsIni);
+	}
 }
 
 void UFourFacingFearSettings::AddMusic(UAudioComponent* Music, float Volume)

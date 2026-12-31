@@ -6,7 +6,6 @@
 #include "Blueprint/UserWidget.h"
 #include "PlayerListWidget.generated.h"
 
-class APlayerState;
 class UTextBlock;
 
 /**
@@ -23,8 +22,6 @@ protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
-
-	bool IsTalking(const APlayerState& PlayerState) const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> ListText;

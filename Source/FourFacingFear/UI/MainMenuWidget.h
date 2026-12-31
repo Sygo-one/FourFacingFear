@@ -3,14 +3,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "MenuWidgetBase.h"
+#include "StageMenuWidget.h"
 #include "MainMenuWidget.generated.h"
 
 /**
- *  Host, join or quit.
+ *  Host, join or quit. The player can already change their look, for example before coming back in a game.
  */
 UCLASS()
-class FOURFACINGFEAR_API UMainMenuWidget : public UMenuWidgetBase
+class FOURFACINGFEAR_API UMainMenuWidget : public UStageMenuWidget
 {
 	GENERATED_BODY()
 

@@ -55,6 +55,13 @@ void ABetGame::HandleAction(AInteractiveSpot* Spot, APawn* Player, EActionKey Ke
 	}
 }
 
+float ABetGame::PickCountdown(const APawn* Player)
+{
+	bool bAlreadyKnown = false;
+	KnowTheRules.Add(AFourFacingFearPlayerState::Get(Player), &bAlreadyKnown);
+	return bAlreadyKnown ? 4.5f : 9.0f;
+}
+
 void ABetGame::RememberBet()
 {
 	if (APlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(BetOwner.Get()))

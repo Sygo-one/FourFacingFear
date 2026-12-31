@@ -1,4 +1,4 @@
-import sys; from salon import *; import props_out as P; from props_out import *; from salon_out import load; from mathutils import Matrix,Vector; from mathutils.bvhtree import BVHTree; import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+import sys; from climb import *; import props_out as P; from props_out import *; from salon_out import load; from mathutils import Matrix,Vector; from mathutils.bvhtree import BVHTree; import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 clean(); C={}; V_=[];F_=[]; S_=[];G_=[]
 for n,x,y,z,yaw,s in LAY:
     if n in('SalonRoom','SalonRug','SalonPuddle','SalonMat','Chandelier'): continue

@@ -17,6 +17,12 @@ void UMenuWidgetBase::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
+	BuildFrame();
+	BuildMenu();
+}
+
+void UMenuWidgetBase::BuildFrame()
+{
 	UBorder* Background = WidgetTree->ConstructWidget<UBorder>();
 	Background->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f));
 	Background->SetHorizontalAlignment(HAlign_Center);
@@ -25,15 +31,18 @@ void UMenuWidgetBase::NativeOnInitialized()
 
 	Column = WidgetTree->ConstructWidget<UVerticalBox>();
 	Background->SetContent(Column);
+}
 
-	BuildMenu();
+FSlateFontInfo UMenuWidgetBase::GetTextFont(float FontSize, bool bBig) const
+{
+	return FCoreStyle::GetDefaultFontStyle(bBig ? TEXT("Bold") : TEXT("Regular"), FontSize);
 }
 
 UTextBlock* UMenuWidgetBase::AddText(const FText& Text, float FontSize)
 {
 	UTextBlock* TextBlock = WidgetTree->ConstructWidget<UTextBlock>();
 	TextBlock->SetText(Text);
-	TextBlock->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), FontSize));
+	TextBlock->SetFont(GetTextFont(FontSize, true));
 	TextBlock->SetJustification(ETextJustify::Center);
 
 	Column->AddChildToVerticalBox(TextBlock)->SetPadding(FMargin(0.0f, 10.0f));
@@ -44,7 +53,7 @@ UButton* UMenuWidgetBase::AddButton(const FText& Label)
 {
 	UTextBlock* TextBlock = WidgetTree->ConstructWidget<UTextBlock>();
 	TextBlock->SetText(Label);
-	TextBlock->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 24.0f));
+	TextBlock->SetFont(GetTextFont(24.0f, false));
 	TextBlock->SetColorAndOpacity(FSlateColor(FLinearColor::Black));
 	TextBlock->SetJustification(ETextJustify::Center);
 

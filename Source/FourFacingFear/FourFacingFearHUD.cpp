@@ -70,13 +70,15 @@ void AFourFacingFearHUD::BeginPlay()
 	LeverTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_LeverIcon.T_LeverIcon"));
 	RingTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Ring.T_Ring"));
 	EdgeTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Edge.T_Edge"));
+	HelpArmTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_HelpArm.T_HelpArm"));
+	HelpBeerTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_HelpBeer.T_HelpBeer"));
 
 	// Same order as the faces, then as the things to find
 	for (const TCHAR* FaceName : { TEXT("T_MomoSleep"), TEXT("T_MomoHalf"), TEXT("T_MomoOpen"), TEXT("T_MomoSees") })
 	{
 		MomoTextures.Add(LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/UI/%s.%s"), FaceName, FaceName)));
 	}
-	for (const TCHAR* ThingName : { TEXT("T_FindSausage"), TEXT("T_FindMouse"), TEXT("T_FindClock"), TEXT("T_FindFish") })
+	for (const TCHAR* ThingName : { TEXT("T_FindSausage"), TEXT("T_FindMouse"), TEXT("T_FindClock"), TEXT("T_FindBox") })
 	{
 		FindTextures.Add(LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/UI/%s.%s"), ThingName, ThingName)));
 	}
@@ -87,6 +89,13 @@ void AFourFacingFearHUD::DrawHUD()
 	Super::DrawHUD();
 
 	if (!Canvas || !GetWorld() || !TextFont || !FSlateApplication::IsInitialized())
+	{
+		return;
+	}
+
+	// Nothing of the house while the players get ready
+	const AFourFacingFearPlayerController* Viewer = Cast<AFourFacingFearPlayerController>(GetOwningPlayerController());
+	if (Viewer && Viewer->IsLobbyOpen())
 	{
 		return;
 	}
@@ -103,6 +112,7 @@ void AFourFacingFearHUD::DrawHUD()
 	DrawSpyScreen();
 	DrawRun();
 
+	UpdateBoard();
 	DrawPrompt();
 	DrawPlace();
 	DrawMatch();
@@ -493,6 +503,86 @@ void AFourFacingFearHUD::DrawMarkers(const AActor* Target)
 	}
 }
 
+void AFourFacingFearHUD::UpdateBoard()
+{
+	const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(GetOwningPawn());
+	const bool bFree = Character && !Character->IsBusy() && !Character->IsHiding();
+	AInteractiveSpot* Spot = bFree ? Cast<AInteractiveSpot>(Character->FindInteractable()) : nullptr;
+	if (Spot && !Spot->HasBoard())
+	{
+		Spot = nullptr;
+	}
+
+	if (ShownBoard.IsValid() && ShownBoard.Get() != Spot)
+	{
+		ShownBoard->ShowBoard(FString());
+	}
+	ShownBoard = Spot;
+	if (Spot)
+	{
+		Spot->ShowBoard(GetBoardText(*Spot));
+	}
+}
+
+FString AFourFacingFearHUD::GetBoardText(const AInteractiveSpot& Spot) const
+{
+	const auto GetKeyPicture = [this](EGameKey Key)
+	{
+		const FString KeyName = GetKeyName(Key);
+		if (KeyName == FourFacingFearHUDStyle::LeftMouse)
+		{
+			return FString(TEXT("{left mouse}"));
+		}
+		return KeyName == FourFacingFearHUDStyle::RightMouse ? FString(TEXT("{right mouse}")) : FString::Printf(TEXT("{key:%s}"), *KeyName);
+	};
+
+	TArray<FString> Rows;
+	if (!Spot.GetTitle().IsEmpty())
+	{
+		Rows.Add(Spot.GetTitle());
+	}
+	if (Spot.IsAlternating())
+	{
+		// Only the button to press now
+		Rows.Add(GetKeyPicture(Spot.IsSecondKeyNext() ? EGameKey::Secondary : EGameKey::Primary) + TEXT(" Scrub"));
+		return FString::Join(Rows, TEXT("<br>"));
+	}
+
+	const auto AddRow = [&](const FString& First, const FString& Second)
+	{
+		if (!First.IsEmpty() || !Second.IsEmpty())
+		{
+			Rows.Add(First + (First.IsEmpty() || Second.IsEmpty() ? TEXT("") : TEXT("    ")) + Second);
+		}
+	};
+	const auto GetPart = [&](EGameKey Key, const FString& Text)
+	{
+		return Text.IsEmpty() ? FString() : GetKeyPicture(Key) + TEXT(" ") + Text;
+	};
+	const FString Prompt = Spot.CanInteract() ? GetPart(EGameKey::Interact, Spot.GetPrompt()) : Spot.GetPrompt();
+	AddRow(GetPart(EGameKey::Primary, Spot.GetActionPrompt(EActionKey::Primary)), GetPart(EGameKey::Secondary, Spot.GetActionPrompt(EActionKey::Secondary)));
+	AddRow(Prompt, GetPart(EGameKey::Again, Spot.GetActionPrompt(EActionKey::Again)));
+	return FString::Join(Rows, TEXT("<br>"));
+}
+
+void AFourFacingFearHUD::DrawHelp(UTexture2D* Help, const TArray<FVector2D>& KeyPlaces)
+{
+	if (!Help)
+	{
+		return;
+	}
+
+	// At the bottom: the boar must stay visible
+	const FVector2D Size(Canvas->ClipY * 1.17, Canvas->ClipY * 0.39);
+	const FVector2D Corner((Canvas->ClipX - Size.X) * 0.5, Canvas->ClipY * 0.93 - Size.Y);
+	DrawTexture(Help, Corner.X, Corner.Y, Size.X, Size.Y, 0.0f, 0.0f, 1.0f, 1.0f);
+	const double Beat = 1.0 + 0.12 * FMath::Sin(GetWorld()->GetTimeSeconds() * 7.0);
+	for (const FVector2D& Place : KeyPlaces)
+	{
+		DrawKey(GetKeyName(EGameKey::Primary), Corner + Size * Place, 50.0 * Canvas->ClipY / 1080.0 * Beat);
+	}
+}
+
 void AFourFacingFearHUD::DrawPrompt()
 {
 	const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(GetOwningPawn());
@@ -539,9 +629,9 @@ void AFourFacingFearHUD::DrawPrompt()
 		return;
 	}
 
-	// The map draws the key of its gates by itself
+	// The map draws the key of its gates by itself, and the den has its keys in the world
 	const AInteractiveSpot* Spot = Cast<AInteractiveSpot>(Target);
-	if (Spot && Spot->IsQuiet() && bUsable)
+	if (Spot && (Spot->HasBoard() || (Spot->IsQuiet() && bUsable)))
 	{
 		FocusedActor = nullptr;
 		return;
@@ -668,13 +758,13 @@ void AFourFacingFearHUD::DrawMatch()
 	{
 		if (bPlaying)
 		{
-			DrawWithKeys(FString::Printf(TEXT("#%s|ON GREEN"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.76), 2.0f);
+			DrawHelp(HelpArmTexture, { FVector2D(1.0 / 6.0, 0.80), FVector2D(5.0 / 6.0, 0.86) });
 		}
 
 		const int32 SecondsLeft = FMath::CeilToInt32(Match->GetCountdown());
 		if (SecondsLeft <= 3)
 		{
-			DrawCenteredText(FString::FromInt(SecondsLeft), FLinearColor::White, 0.62f, 4.0f);
+			DrawCenteredText(FString::FromInt(SecondsLeft), FLinearColor::White, 0.47f, 4.0f);
 		}
 		return;
 	}
@@ -758,14 +848,13 @@ void AFourFacingFearHUD::DrawDuel()
 	{
 		if (bPlaying)
 		{
-			DrawWithKeys(FString::Printf(TEXT("Hold|#%s|to pour your beer on the cactus"), *KeyName), FLinearColor::White, FVector2D(CenterX, Canvas->ClipY * 0.76), 2.0f);
-			DrawCenteredText(TEXT("BUT NOT WHEN THE BOAR LOOKS AT YOU!"), Bad, 0.85f, 2.0f);
+			DrawHelp(HelpBeerTexture, { FVector2D(1.0 / 6.0, 0.80) });
 		}
 
 		const int32 SecondsLeft = FMath::CeilToInt32(Duel->GetCountdown());
 		if (SecondsLeft <= 3)
 		{
-			DrawCenteredText(FString::FromInt(SecondsLeft), FLinearColor::White, 0.62f, 4.0f);
+			DrawCenteredText(FString::FromInt(SecondsLeft), FLinearColor::White, 0.47f, 4.0f);
 		}
 		return;
 	}
@@ -1063,6 +1152,45 @@ void AFourFacingFearHUD::DrawEdge(const FLinearColor& Color, float Strength)
 	}
 }
 
+void AFourFacingFearHUD::DrawSearch(const ASalonPuzzle& Salon)
+{
+	constexpr double Patience = 15.0;
+	const int32 Wanted = static_cast<int32>(Salon.GetWanted());
+	const double Time = GetWorld()->GetTimeSeconds();
+	const double Alpha = FMath::Clamp((Time - WantedTime - Patience) / 1.5, 0.0, 0.95);
+	if (Alpha <= 0.0 || !FindTextures.IsValidIndex(Wanted))
+	{
+		return;
+	}
+
+	for (TActorIterator<ASalonItem> It(GetWorld()); It; ++It)
+	{
+		if (It->GetKind() != Salon.GetWanted() || It->GetHolder() || It->IsDelivered())
+		{
+			continue;
+		}
+
+		FVector View;
+		FRotator ViewRotation;
+		GetOwningPlayerController()->GetPlayerViewPoint(View, ViewRotation);
+		const FVector Goal = It->GetActorLocation() + FVector(0.0, 0.0, 130.0);
+		const FVector Local = ViewRotation.UnrotateVector(Goal - View);
+		const FVector Projected = Project(Goal);
+		FVector2D Place(Projected.X, Projected.Y);
+		if (Local.X < 1.0)
+		{
+			// Behind: on the side where the player has to turn
+			Place = FVector2D(Local.Y > 0.0 ? Canvas->ClipX : 0.0, Canvas->ClipY * 0.5);
+		}
+		Place.X = FMath::Clamp(Place.X, Canvas->ClipX * 0.06, Canvas->ClipX * 0.94);
+		Place.Y = FMath::Clamp(Place.Y, Canvas->ClipY * 0.28, Canvas->ClipY * 0.74);
+		const double Unit = Canvas->ClipY / 1080.0;
+		const FLinearColor Tint(1.0f, 1.0f, 1.0f, static_cast<float>(Alpha));
+		DrawBrush(Place, FVector2D(26.0, 44.0) * Unit, FLinearColor(0.004f, 0.003f, 0.003f, 0.7f * static_cast<float>(Alpha)));
+		DrawPicture(FindTextures[Wanted], Place, (62.0 + 5.0 * FMath::Sin(Time * 4.0)) * Unit, Tint);
+	}
+}
+
 void AFourFacingFearHUD::DrawSalon()
 {
 	const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(GetOwningPawn());
@@ -1146,6 +1274,8 @@ void AFourFacingFearHUD::DrawSalon()
 		}
 	}
 
+	DrawSearch(*Salon);
+
 	if (Suspicion > 0.05f)
 	{
 		const FBox2D Alert = DrawBar(0.235f, 0.36f, 0.018f);
@@ -1159,13 +1289,11 @@ void AFourFacingFearHUD::DrawSalon()
 	}
 
 	// What it does, how long it will wait, then the keys
-	const bool bWater = Item->GetKind() == ESalonItem::Fish;
 	const float Level = Item->GetMeter();
-	const bool bUrgent = bWater ? Level < 0.3f : Level > 0.6f;
-	const FLinearColor Calm = bWater ? FLinearColor(0.12f, 0.45f, 0.9f) : FourFacingFearHUDStyle::Gold;
+	const bool bUrgent = Level > 0.6f;
 	DrawCenteredText(Item->GetHint(), bUrgent ? Danger : FourFacingFearHUDStyle::Cream, 0.77f, 1.4f);
 	const FBox2D Bar = DrawBar(0.825f, 0.34f, 0.016f);
-	DrawRect(bUrgent ? Danger : Calm, Bar.Min.X, Bar.Min.Y, (Bar.Max.X - Bar.Min.X) * Level, Bar.Max.Y - Bar.Min.Y);
+	DrawRect(bUrgent ? Danger : FourFacingFearHUDStyle::Gold, Bar.Min.X, Bar.Min.Y, (Bar.Max.X - Bar.Min.X) * Level, Bar.Max.Y - Bar.Min.Y);
 	DrawWithKeys(TEXT("#") + GetKeyName(EGameKey::Primary) + TEXT("|Throw     |#") + GetKeyName(EGameKey::Interact) + TEXT("|Put down"), FourFacingFearHUDStyle::Cream, FVector2D(Canvas->ClipX * 0.5, Canvas->ClipY * 0.9), 1.4f);
 }
 

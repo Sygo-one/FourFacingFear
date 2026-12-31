@@ -9,6 +9,8 @@
 
 class UFont;
 class AFourFacingFearPlayerState;
+class AInteractiveSpot;
+class ASalonPuzzle;
 class AStudioPuzzle;
 class UTexture;
 class UTexture2D;
@@ -85,6 +87,16 @@ protected:
 
 	/** Countdown and result of the run */
 	void DrawRun();
+
+	/** In the den, the keys are painted next to what the player is looking at */
+	void UpdateBoard();
+	FString GetBoardText(const AInteractiveSpot& Spot) const;
+
+	/** Three pictures that explain a duel. The places of the keys are fractions of the picture */
+	void DrawHelp(UTexture2D* Help, const TArray<FVector2D>& KeyPlaces);
+
+	/** Shows where the thing to find is, even through the furniture, to those who have looked for it long enough */
+	void DrawSearch(const ASalonPuzzle& Salon);
 
 	/** Key on what the player is looking at */
 	void DrawPrompt();
@@ -177,6 +189,15 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> EdgeTexture;
+
+	/** Rules of the duels. Made by RawMesh/Sculpt/help_ui.py */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> HelpArmTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> HelpBeerTexture;
+
+	TWeakObjectPtr<AInteractiveSpot> ShownBoard;
 
 	/** Last thing to find, and since when */
 	int32 ShownWanted = -1;

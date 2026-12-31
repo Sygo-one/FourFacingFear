@@ -2,6 +2,7 @@
 
 #include "StudioPuzzle.h"
 #include "Camera/CameraTypes.h"
+#include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SpotLightComponent.h"
@@ -251,6 +252,21 @@ void AStudioPuzzle::Build()
 		}
 	}
 	AddMesh(TEXT("StudioBackdrop"), ModelOffset + FVector(600.0, 0.0, 0.0), 180.0, false);
+
+	// Nobody goes behind the backdrop: curtains on both sides, and an invisible wall
+	for (const double Side : { -1.0, 1.0 })
+	{
+		AddMesh(TEXT("StudioCurtain"), FVector(606.0, Side * 412.0, 0.0), 180.0, false);
+		AddMesh(TEXT("StudioCurtain"), ModelOffset + FVector(606.0, Side * 412.0, 0.0), 180.0, false);
+	}
+	UBoxComponent* Barrier = NewObject<UBoxComponent>(this, TEXT("Barrier"));
+	Barrier->SetNetAddressable();
+	Barrier->SetupAttachment(PuzzleRoot);
+	Barrier->SetRelativeLocation(FVector(604.0, 0.0, 160.0));
+	Barrier->SetBoxExtent(FVector(12.0, 495.0, 160.0));
+	Barrier->SetCollisionProfileName(TEXT("InvisibleWall"));
+	Barrier->RegisterComponent();
+	Parts.Add(Barrier);
 	for (const double Y : { -250.0, 250.0 })
 	{
 		AddMesh(TEXT("ManorFloor"), ModelOffset + FVector(500.0, Y, 0.0), 0.0, false);
@@ -404,7 +420,7 @@ void AStudioPuzzle::SetCarry(AFourFacingFearCharacter* Player, bool bDummy, EStu
 	}
 }
 
-int32 AStudioPuzzle::GetColorOf(const AFourFacingFearCharacter* Player)
+int32 AStudioPuzzle::GetPlayerIndex(const AFourFacingFearCharacter* Player)
 {
 	const AGameStateBase* GameState = Player ? Player->GetWorld()->GetGameState() : nullptr;
 	return GameState ? FMath::Max(0, GameState->PlayerArray.IndexOfByKey(Player->GetPlayerState())) : 0;
@@ -786,7 +802,7 @@ void AStudioPuzzle::PickPhotographer()
 {
 	const UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld());
 	TArray<AFourFacingFearCharacter*> Players = Captivity ? Captivity->GetPlayers(EPlayerPlace::House) : TArray<AFourFacingFearCharacter*>();
-	Players.Sort([](const AFourFacingFearCharacter& First, const AFourFacingFearCharacter& Second) { return GetColorOf(&First) < GetColorOf(&Second); });
+	Players.Sort([](const AFourFacingFearCharacter& First, const AFourFacingFearCharacter& Second) { return GetPlayerIndex(&First) < GetPlayerIndex(&Second); });
 	Photographer = Players.IsEmpty() ? nullptr : Players[Round % Players.Num()];
 }
 
@@ -1263,7 +1279,7 @@ void AStudioPuzzle::OnRep_Model()
 	}
 	for (int32 Index = 0; Index < ModelFigures.Num() && Index < Model.Num(); ++Index)
 	{
-		ModelFigures[Index]->Set(Model[Index].Kind, Model[Index].Pose, Model[Index].Prop, 0, true);
+		ModelFigures[Index]->Set(Model[Index].Kind, Model[Index].Pose, Model[Index].Prop, FPlayerLook(), true);
 	}
 	ModelMonster->Show(Model.IsValidIndex(MonsterSeat) && Model[MonsterSeat].Kind == EStudioKind::Monster);
 	ModelDelay = 0.5f;
@@ -1334,7 +1350,7 @@ void AStudioPuzzle::UpdatePictures(float DeltaSeconds)
 	for (int32 Index = 0; Index < Figures.Num() && Index < PendingShot.Num(); ++Index)
 	{
 		const FStudioPlace& Place = PendingShot[Index];
-		Figures[Index]->Set(Place.Kind, Place.Pose, Place.Prop, GetColorOf(Place.Player), true);
+		Figures[Index]->Set(Place.Kind, Place.Pose, Place.Prop, FPlayerLook::Of(Place.Player), true);
 	}
 
 	// The camera sees the monster even when nobody does. It comes closer at each picture
@@ -1464,16 +1480,16 @@ void AStudioPuzzle::UpdateFigures(float DeltaSeconds)
 		if (!bFrozen)
 		{
 			const FStudioPlace& Place = Places[Index];
-			Figures[Index]->Set(Place.Kind, Place.Pose, Place.Prop, GetColorOf(Place.Player), DarkTime > 0.0f);
+			Figures[Index]->Set(Place.Kind, Place.Pose, Place.Prop, FPlayerLook::Of(Place.Player), DarkTime > 0.0f);
 		}
 		Figures[Index]->Animate(DeltaSeconds);
 	}
 
 	for (int32 Index = 0; Index < PileFigures.Num(); ++Index)
 	{
-		PileFigures[Index]->Set(Index < DummiesLeft ? EStudioKind::Dummy : EStudioKind::None, EStudioPose::Stand, EStudioProp::None, 0, true);
+		PileFigures[Index]->Set(Index < DummiesLeft ? EStudioKind::Dummy : EStudioKind::None, EStudioPose::Stand, EStudioProp::None, FPlayerLook(), true);
 	}
-	PhotographerFigure->Set(bShooting ? EStudioKind::Player : EStudioKind::None, EStudioPose::Stand, EStudioProp::None, GetColorOf(Photographer), true);
+	PhotographerFigure->Set(bShooting ? EStudioKind::Player : EStudioKind::None, EStudioPose::Stand, EStudioProp::None, FPlayerLook::Of(Photographer), true);
 }
 
 void AStudioPuzzle::UpdateCarried()
@@ -1483,7 +1499,7 @@ void AStudioPuzzle::UpdateCarried()
 		const FStudioCarry* Carry = Carries.IsValidIndex(Index) && IsValid(Carries[Index].Player) ? &Carries[Index] : nullptr;
 		const bool bDummy = Carry && Carry->bDummy;
 		const bool bProp = Carry && Carry->Prop != EStudioProp::None;
-		CarriedFigures[Index]->Set(bDummy ? EStudioKind::Dummy : EStudioKind::None, EStudioPose::ArmsUp, EStudioProp::None, 0, true);
+		CarriedFigures[Index]->Set(bDummy ? EStudioKind::Dummy : EStudioKind::None, EStudioPose::ArmsUp, EStudioProp::None, FPlayerLook(), true);
 		CarriedProps[Index]->SetVisibility(bProp);
 		if (!Carry)
 		{

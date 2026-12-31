@@ -4,9 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "Players/PlayerLook.h"
 #include "FourFacingFearPlayerController.generated.h"
 
+class ALookStage;
 class UInputMappingContext;
+class ULobbyWidget;
 class UPauseMenuWidget;
 class UPlayerListWidget;
 class UUserWidget;
@@ -30,7 +33,16 @@ public:
 
 	/** Opens or closes the in-game menu */
 	void TogglePauseMenu();
-	bool IsMenuOpen() const { return PauseMenu != nullptr; }
+	bool IsMenuOpen() const { return PauseMenu != nullptr || IsLobbyOpen(); }
+
+	/** True while the host has not started the run */
+	bool IsLobbyOpen() const { return Lobby != nullptr; }
+
+	virtual void PlayerTick(float DeltaTime) override;
+
+	/** Asks for a new face or a new color. The server does not listen anymore once the run has started */
+	UFUNCTION(Server, Reliable)
+	void ServerSetLook(const FPlayerLook& NewLook);
 
 	/** Tells the server how the player dealt with a move of the boar */
 	UFUNCTION(Server, Reliable)
@@ -108,6 +120,16 @@ protected:
 	/** In-game menu, only valid while it is open */
 	UPROPERTY(Transient)
 	TObjectPtr<UPauseMenuWidget> PauseMenu;
+
+	/** Shown before the run, with the players on their stage */
+	UPROPERTY(Transient)
+	TObjectPtr<ULobbyWidget> Lobby;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ALookStage> LobbyStage;
+
+	void OpenLobby();
+	void CloseLobby();
 
 	FString Message;
 	FLinearColor MessageColor = FLinearColor::White;

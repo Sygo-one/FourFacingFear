@@ -62,6 +62,7 @@ void ADenSink::BeginPlay()
 	{
 		ScrubSpot = AInteractiveSpot::SpawnOn(this, FourFacingFearSink::PlateLocation, FVector(62.0, 62.0, 26.0), FString());
 		ScrubSpot->SetAlternating();
+		ScrubSpot->SetBoard(FVector(34.0, -32.0, 112.0), 180.0);
 		ScrubSpot->OnUsed.AddUObject(this, &ADenSink::HandleScrub);
 		RefreshPrompt();
 	}
@@ -142,6 +143,9 @@ void ADenSink::UpdateArm(float DeltaSeconds)
 	{
 		return;
 	}
+	const FPlayerLook Look = FPlayerLook::Of(Player);
+	Look.PaintArm(Forearm, TEXT("PlayerScrub"));
+	Look.PaintArm(Sleeve, TEXT("PlayerSleeve"));
 
 	SpongePlace = FMath::FInterpTo(SpongePlace, SpongeTarget, DeltaSeconds, 16.0f);
 	const FVector Sponge = FourFacingFearSink::SpongeLocation + FVector(1.5 * SpongePlace, FourFacingFearSink::SpongeRange * SpongePlace, 0.0);

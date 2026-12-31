@@ -37,6 +37,7 @@ void ABoarTable::BeginPlay()
 	if (HasAuthority())
 	{
 		PaySpot = AInteractiveSpot::SpawnOn(this, FourFacingFearBoarTable::DoorLocation, FVector(24.0, 140.0, 225.0), FString());
+		PaySpot->SetBoard(FourFacingFearBoarTable::DoorLocation + FVector(16.0, 0.0, 15.0), 0.0);
 		PaySpot->OnUsed.AddUObject(this, &ABoarTable::HandlePay);
 		RefreshPayPrompt();
 		GetWorldTimerManager().SetTimer(PayTimerHandle, this, &ABoarTable::RefreshPayPrompt, 0.5f, true);

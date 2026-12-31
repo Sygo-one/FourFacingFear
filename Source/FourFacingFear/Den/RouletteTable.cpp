@@ -72,6 +72,7 @@ void ARouletteTable::BeginPlay()
 		{
 			AInteractiveSpot* Spot = AInteractiveSpot::SpawnOn(this, FourFacingFearRoulette::FieldLocations[Color] + FVector(0.0, 0.0, 3.0), FVector(FourFacingFearRoulette::FieldWidths[Color], 68.0, 8.0), FString());
 			Spot->SetBetting();
+			Spot->SetBoard(FVector(50.0, -76.0, 98.0), 90.0);
 			Spot->OnBet.AddUObject(this, &ARouletteTable::HandleBet);
 			Spot->OnUsed.AddUObject(this, &ARouletteTable::HandleSpin);
 			Spot->OnAction.AddUObject(this, &ARouletteTable::HandleAction);
@@ -80,6 +81,7 @@ void ARouletteTable::BeginPlay()
 
 		// The wheel itself, away from the fields
 		SpinSpot = AInteractiveSpot::SpawnOn(this, FourFacingFearRoulette::WheelLocation + FVector(-4.0, 0.0, 8.0), FVector(94.0, 100.0, 26.0), FString());
+		SpinSpot->SetBoard(FVector(-65.0, -76.0, 98.0), 90.0);
 		SpinSpot->OnUsed.AddUObject(this, &ARouletteTable::HandleSpin);
 		SpinSpot->OnAction.AddUObject(this, &ARouletteTable::HandleAction);
 		RefreshBets();

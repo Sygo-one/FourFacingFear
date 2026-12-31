@@ -74,6 +74,10 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> Body;
 
+	/** Left then right. They turn around the hips */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Legs;
+
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> Neck;
 
@@ -92,4 +96,7 @@ private:
 
 	float ShownAlert = 0.0f;
 	float ShownWatch = 0.0f;
+
+	/** From 0, standing, to 1, walking */
+	float ShownWalk = 0.0f;
 };

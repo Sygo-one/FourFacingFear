@@ -1,0 +1,2 @@
+src=open('bake.py').read().split("bake('MonsterHead'")[0].replace("H,K,B,A=pickle.load(open('hi.pkl','rb'))","D=pickle.load(open('boar2.pkl','rb'))").replace("extrusion=.004","extrusion=.006").replace("max_ray_distance=.012","max_ray_distance=.02"); exec(src)
+for n,t,r in(('BoarBody',28000,2048),('BoarTorso',22000,2048),('BoarLegs',10000,1024),('BoarUpperArm',6000,1024),('BoarForearm',10000,1024)): v,f,c,ro=D[n]; bake(n,v,f,c,ro,t,r,D.get('h'+n)); print('dim',n,[round(x*100) for x in bpy.data.objects['SM_'+n].dimensions])

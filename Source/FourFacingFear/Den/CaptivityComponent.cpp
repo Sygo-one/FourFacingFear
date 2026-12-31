@@ -211,6 +211,43 @@ bool UCaptivityComponent::GoToSalon()
 	return true;
 }
 
+void UCaptivityComponent::JoinOthers(AFourFacingFearCharacter* Character)
+{
+	const AFourFacingFearPlayerState* State = AFourFacingFearPlayerState::Get(Character);
+	if (!State || State->GetPlace() != EPlayerPlace::House)
+	{
+		return;
+	}
+	const FString Message = TEXT("WELCOME BACK. THE OTHERS ARE HERE.");
+
+	// Everybody else is looking for the captives
+	const ABurrow* Burrow = ADenActor::Find<ABurrow>(GetWorld());
+	const int32 NumRescuers = GetPlayers(EPlayerPlace::Burrow).Num();
+	if (Burrow && NumRescuers > 0 && GetPlayers(EPlayerPlace::House).Num() <= 1)
+	{
+		MovePlayer(Character, Burrow->GetEntrance(NumRescuers), EPlayerPlace::Burrow, Message, FourFacingFearCaptivity::Hint);
+		return;
+	}
+
+	// The last puzzle that has been opened. Nothing to do during the first one
+	const ASalonPuzzle* Salon = ADenActor::Find<ASalonPuzzle>(GetWorld());
+	const AStudioPuzzle* Studio = ADenActor::Find<AStudioPuzzle>(GetWorld());
+	const ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
+	const int32 Place = FMath::RandHelper(4);
+	if (Salon && Salon->IsOpen())
+	{
+		MovePlayer(Character, Salon->GetArrival(Place), EPlayerPlace::House, Message, FourFacingFearCaptivity::Hint);
+	}
+	else if (Studio && Studio->IsOpen())
+	{
+		MovePlayer(Character, Studio->GetArrival(Place), EPlayerPlace::House, Message, FourFacingFearCaptivity::Hint);
+	}
+	else if (Cellar && Cellar->IsOpen())
+	{
+		MovePlayer(Character, Cellar->GetArrival(Place), EPlayerPlace::House, Message, FourFacingFearCaptivity::Hint);
+	}
+}
+
 void UCaptivityComponent::SkipPuzzle()
 {
 	ASalonPuzzle* Salon = ADenActor::Find<ASalonPuzzle>(GetWorld());

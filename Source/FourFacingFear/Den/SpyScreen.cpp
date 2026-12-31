@@ -64,6 +64,7 @@ void ASpyScreen::BeginPlay()
 	if (HasAuthority())
 	{
 		WatchSpot = AInteractiveSpot::SpawnOn(this, FVector(26.0, 0.0, 106.0), FVector(16.0, 100.0, 76.0), FString());
+		WatchSpot->SetBoard(FVector(37.0, -2.0, 98.0), 0.0, 5.5f);
 		WatchSpot->OnUsed.AddUObject(this, &ASpyScreen::HandleWatch);
 	}
 }
@@ -236,11 +237,10 @@ void ASpyScreen::ShowScreamer()
 	const FVector Forward = FRotator(0.0, ViewRotation.Yaw, 0.0).Vector();
 
 	// The eyes of the monster are at the height of the camera
-	const EApparitionFigure Figure = FMath::RandBool() ? EApparitionFigure::Momo : EApparitionFigure::Monster;
-	Screamer = AApparition::Spawn(GetWorld(), Figure, ViewLocation + Forward * 170.0 - FVector(0.0, 0.0, AApparition::GetFaceHeight(Figure)), (-Forward).Rotation());
-	for (USoundWave* Sound : { AApparition::LoadAttackSound(Figure), AHouseAmbience::LoadSound(TEXT("S_Dread")) })
+	Screamer = GetWorld()->SpawnActor<AApparition>(ViewLocation + Forward * 170.0 - FVector(0.0, 0.0, 178.0), (-Forward).Rotation());
+	for (const TCHAR* Name : { TEXT("S_Stinger"), TEXT("S_Dread") })
 	{
-		if (Sound)
+		if (USoundWave* Sound = AHouseAmbience::LoadSound(Name))
 		{
 			UGameplayStatics::PlaySound2D(this, Sound);
 		}

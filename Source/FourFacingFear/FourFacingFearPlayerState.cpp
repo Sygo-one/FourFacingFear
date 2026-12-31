@@ -13,6 +13,8 @@ void AFourFacingFearPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 	DOREPLIFETIME(AFourFacingFearPlayerState, Place);
 	DOREPLIFETIME(AFourFacingFearPlayerState, Money);
 	DOREPLIFETIME(AFourFacingFearPlayerState, bOnRadio);
+	DOREPLIFETIME(AFourFacingFearPlayerState, Look);
+	DOREPLIFETIME(AFourFacingFearPlayerState, bHasLook);
 }
 
 AFourFacingFearPlayerState* AFourFacingFearPlayerState::Get(const APawn* Pawn)
@@ -41,6 +43,16 @@ void AFourFacingFearPlayerState::SetOnRadio(bool bNewOnRadio)
 	if (HasAuthority() && bOnRadio != bNewOnRadio)
 	{
 		bOnRadio = bNewOnRadio;
+		ForceNetUpdate();
+	}
+}
+
+void AFourFacingFearPlayerState::SetLook(const FPlayerLook& NewLook)
+{
+	if (HasAuthority())
+	{
+		Look = NewLook;
+		bHasLook = true;
 		ForceNetUpdate();
 	}
 }

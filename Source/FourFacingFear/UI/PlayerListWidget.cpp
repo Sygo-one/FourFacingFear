@@ -8,11 +8,9 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
-#include "Interfaces/VoiceInterface.h"
 #include "Online/FourFacingFearSessionSubsystem.h"
-#include "OnlineSubsystem.h"
-#include "OnlineSubsystemUtils.h"
 #include "Styling/CoreStyle.h"
+#include "Voice/ProximityVoiceComponent.h"
 
 #define LOCTEXT_NAMESPACE "PlayerList"
 
@@ -28,21 +26,6 @@ void UPlayerListWidget::NativeOnInitialized()
 	ListText = WidgetTree->ConstructWidget<UTextBlock>();
 	ListText->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 18.0f));
 	Background->SetContent(ListText);
-}
-
-bool UPlayerListWidget::IsTalking(const APlayerState& PlayerState) const
-{
-	const IOnlineSubsystem* OnlineSubsystem = Online::GetSubsystem(GetWorld());
-	const IOnlineVoicePtr Voice = OnlineSubsystem ? OnlineSubsystem->GetVoiceInterface() : nullptr;
-
-	if (!Voice.IsValid() || !PlayerState.GetUniqueId().IsValid())
-	{
-		return false;
-	}
-
-	return &PlayerState == GetOwningPlayerState()
-		? Voice->IsLocalPlayerTalking(0)
-		: Voice->IsRemotePlayerTalking(*PlayerState.GetUniqueId());
 }
 
 void UPlayerListWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -67,7 +50,7 @@ void UPlayerListWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 			{
 				List += TEXT("  (you)");
 			}
-			if (IsTalking(*PlayerState))
+			if (UProximityVoiceComponent::IsTalking(*PlayerState))
 			{
 				List += TEXT("  - talking");
 			}

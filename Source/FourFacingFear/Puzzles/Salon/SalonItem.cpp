@@ -23,7 +23,7 @@ namespace FourFacingFearSalonItem
 		const TCHAR* Name;
 		const TCHAR* Hint;
 		const TCHAR* Take;
-		const TCHAR* Meshes[3];
+		const TCHAR* Meshes[5];
 
 		/** Heard while the thing is doing what it should not */
 		const TCHAR* Sound;
@@ -33,10 +33,10 @@ namespace FourFacingFearSalonItem
 		FVector BoxSize;
 	};
 	const FKindData Kinds[] = {
-		{ TEXT("SAUSAGE"), TEXT("It burns! Throw it to someone"), TEXT("Take the sausage"), { TEXT("ItemSausage"), nullptr, nullptr }, TEXT("S_Sizzle"), 18.0, FVector(60.0, 150.0, 60.0) },
-		{ TEXT("TOY MOUSE"), TEXT("It escapes when the chainsaw stops"), TEXT("Catch the mouse"), { TEXT("ItemMouse"), TEXT("ItemMouseKey"), nullptr }, TEXT("S_ToyRun"), 24.0, FVector(130.0, 110.0, 90.0) },
-		{ TEXT("ALARM CLOCK"), TEXT("It rings when it stands still: turn around!"), TEXT("Take the alarm clock"), { TEXT("ItemClock"), nullptr, nullptr }, TEXT("S_AlarmRing"), 34.0, FVector(80.0, 90.0, 110.0) },
-		{ TEXT("GOLDFISH"), TEXT("The bowl leaks: fill it in a puddle"), TEXT("Take the goldfish"), { TEXT("ItemBowl"), TEXT("ItemWater"), TEXT("ItemFish") }, nullptr, 36.0, FVector(100.0, 100.0, 100.0) },
+		{ TEXT("SAUSAGE"), TEXT("It burns! Throw it to someone"), TEXT("Take the sausage"), { TEXT("ItemSausage"), nullptr, nullptr, nullptr, nullptr }, TEXT("S_Sizzle"), 18.0, FVector(60.0, 150.0, 60.0) },
+		{ TEXT("TOY MOUSE"), TEXT("It escapes when the chainsaw stops"), TEXT("Catch the mouse"), { TEXT("ItemMouse"), TEXT("ItemMouseKey"), nullptr, nullptr, nullptr }, TEXT("S_ToyRun"), 24.0, FVector(130.0, 110.0, 90.0) },
+		{ TEXT("ALARM CLOCK"), TEXT("It rings when it stands still: turn around!"), TEXT("Take the alarm clock"), { TEXT("ItemClock"), nullptr, nullptr, nullptr, nullptr }, TEXT("S_AlarmRing"), 34.0, FVector(80.0, 90.0, 110.0) },
+		{ TEXT("JACK-IN-THE-BOX"), TEXT("Put it down before it punches you!"), TEXT("Take the box"), { TEXT("ItemBox"), TEXT("ItemLid"), TEXT("ItemCrank"), TEXT("ItemSpring"), TEXT("ItemGlove") }, TEXT("S_MusicBox"), 38.0, FVector(105.0, 105.0, 105.0) },
 	};
 	static_assert(UE_ARRAY_COUNT(Kinds) == static_cast<int32>(ESalonItem::Count), "One line for each thing");
 
@@ -61,10 +61,20 @@ namespace FourFacingFearSalonItem
 	constexpr float StillTime = 2.2f;
 	constexpr float RingPatience = 1.8f;
 
-	constexpr float LeakTime = 27.0f;
-	constexpr float FillTime = 2.2f;
-	constexpr float ScaredLeak = 2.4f;
-	constexpr float FishPatience = 6.0f;
+	/** Slower than a player, but it turns all the time */
+	constexpr float FleeSpeed = 480.0f;
+	constexpr double FleeDistance = 620.0;
+	constexpr double WakeDistance = 420.0;
+	constexpr float FleeTime = 5.0f;
+	constexpr float TiredTime = 1.4f;
+
+	/** Seconds in the hands before the glove comes out, never the same. Faster in silence */
+	constexpr float ShortWind = 6.5f;
+	constexpr float LongWind = 10.5f;
+	constexpr float SilentWind = 1.6f;
+	constexpr float UnwindTime = 2.4f;
+	constexpr double PunchUp = 800.0;
+	constexpr double PunchBack = 560.0;
 
 	const FKindData& Get(ESalonItem Kind)
 	{
@@ -89,7 +99,7 @@ ASalonItem::ASalonItem()
 
 	Look = CreateDefaultSubobject<USceneComponent>(TEXT("Look"));
 	Look->SetupAttachment(Box);
-	for (const TCHAR* PartName : { TEXT("Part0"), TEXT("Part1"), TEXT("Part2") })
+	for (const TCHAR* PartName : { TEXT("Part0"), TEXT("Part1"), TEXT("Part2"), TEXT("Part3"), TEXT("Part4") })
 	{
 		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(PartName);
 		Part->SetupAttachment(Look);
@@ -102,7 +112,7 @@ ASalonItem::ASalonItem()
 	Glow->SetRelativeLocation(FVector(20.0, 0.0, 60.0));
 	Glow->IntensityUnits = ELightUnits::Candelas;
 	Glow->SetIntensity(0.0f);
-	Glow->SetAttenuationRadius(420.0f);
+	Glow->SetAttenuationRadius(1000.0f);
 	Glow->SetCastShadows(false);
 
 	Voice = CreateDefaultSubobject<UAudioComponent>(TEXT("Voice"));
@@ -124,7 +134,7 @@ void ASalonItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(ASalonItem, bDelivered);
 }
 
-ASalonItem* ASalonItem::SpawnIn(ASalonPuzzle* Salon, ESalonItem NewKind, const FVector& LocalHome)
+ASalonItem* ASalonItem::SpawnIn(ASalonPuzzle* Salon, ESalonItem NewKind, const FVector& LocalHome, const FVector& LocalNextHome)
 {
 	const FTransform Transform(Salon->GetActorTransform().TransformPosition(LocalHome));
 	ASalonItem* Item = Salon->GetWorld()->SpawnActorDeferred<ASalonItem>(ASalonItem::StaticClass(), Transform, Salon, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -133,9 +143,9 @@ ASalonItem* ASalonItem::SpawnIn(ASalonPuzzle* Salon, ESalonItem NewKind, const F
 		Item->Room = Salon;
 		Item->Kind = NewKind;
 		Item->Home = Transform.GetLocation();
+		Item->NextHome = Salon->GetActorTransform().TransformPosition(LocalNextHome);
 		Item->NetLocation = Item->Home;
 		Item->NetYaw = 180.0f;
-		Item->Meter = NewKind == ESalonItem::Fish ? 1.0f : 0.0f;
 		Item->FinishSpawning(Transform);
 	}
 	return Item;
@@ -206,6 +216,12 @@ void ASalonItem::OnRep_Kind()
 	{
 		Meshes[1]->SetRelativeLocation(FVector(-12.0, 0.0, 47.0));
 	}
+	if (Kind == ESalonItem::Box)
+	{
+		Meshes[1]->SetRelativeLocation(FVector(-40.0, 0.0, 76.0));
+		Meshes[2]->SetRelativeLocation(FVector(0.0, 40.0, 38.0));
+		Meshes[3]->SetRelativeLocation(FVector(0.0, 0.0, 7.0));
+	}
 	if (Kind == ESalonItem::Sausage)
 	{
 		Glow->SetLightColor(FLinearColor(1.0f, 0.2f, 0.03f));
@@ -218,7 +234,7 @@ void ASalonItem::OnRep_Kind()
 		Voice->bAllowSpatialization = true;
 		Voice->bOverrideAttenuation = true;
 		Voice->AttenuationOverrides.AttenuationShapeExtents = FVector(250.0, 0.0, 0.0);
-		Voice->AttenuationOverrides.FalloffDistance = Kind == ESalonItem::Clock ? 5500.0f : 1800.0f;
+		Voice->AttenuationOverrides.FalloffDistance = Kind == ESalonItem::Mouse ? 1800.0f : 5500.0f;
 	}
 }
 
@@ -247,6 +263,13 @@ bool ASalonItem::Take(AFourFacingFearCharacter* Player)
 	{
 		Meter = 0.0f;
 	}
+	if (Kind == ESalonItem::Box)
+	{
+		WindTime = FMath::FRandRange(FourFacingFearSalonItem::ShortWind, FourFacingFearSalonItem::LongWind);
+	}
+
+	// Nobody climbs twice for the same thing
+	Home = NextHome;
 	Holder = Player;
 	bAwake = true;
 	bFlying = false;
@@ -321,7 +344,7 @@ void ASalonItem::ReturnHome(const TCHAR* Reason)
 	Velocity = FVector::ZeroVector;
 	NetLocation = Home;
 	NetYaw = 180.0f;
-	Meter = Kind == ESalonItem::Fish ? 1.0f : 0.0f;
+	Meter = 0.0f;
 	SetActorLocation(Home);
 	ForceNetUpdate();
 	if (Reason && Room)
@@ -362,6 +385,11 @@ void ASalonItem::Tick(float DeltaSeconds)
 			Run(DeltaSeconds);
 		}
 
+		if (Kind == ESalonItem::Mouse && !bAwake)
+		{
+			WakeMouse();
+		}
+
 		if (bAwake)
 		{
 			switch (Kind)
@@ -369,7 +397,7 @@ void ASalonItem::Tick(float DeltaSeconds)
 			case ESalonItem::Sausage: UpdateSausage(DeltaSeconds); break;
 			case ESalonItem::Mouse: UpdateMouse(DeltaSeconds); break;
 			case ESalonItem::Clock: UpdateClock(DeltaSeconds); break;
-			case ESalonItem::Fish: UpdateFish(DeltaSeconds); break;
+			case ESalonItem::Box: UpdateBox(DeltaSeconds); break;
 			default: break;
 			}
 		}
@@ -458,9 +486,7 @@ void ASalonItem::Fly(float DeltaSeconds)
 		Velocity = Velocity.MirrorByVector(Hit.Normal) * 0.38;
 		if (Speed > 250.0)
 		{
-			const bool bFish = Kind == ESalonItem::Fish;
-			Room->MulticastSound(bFish ? TEXT("S_Clink") : TEXT("S_Boing"), NetLocation);
-			Meter = bFish ? FMath::Max(0.0f, Meter - 0.3f) : Meter;
+			Room->MulticastSound(TEXT("S_Boing"), NetLocation);
 		}
 		if (Hit.Normal.Z > 0.6 && Speed < 160.0)
 		{
@@ -483,7 +509,11 @@ void ASalonItem::Run(float DeltaSeconds)
 
 	const AFourFacingFearCharacter* Owner_ = LastHolder.Get();
 	const bool bTeases = Room->IsSilent() && Owner_ && !Owner_->IsHiding() && FVector::Dist(Owner_->GetActorLocation(), NetLocation) < 500.0;
+	const AFourFacingFearCharacter* Hunter = Room->IsSilent() ? nullptr : FindClosestPlayer(FleeDistance);
+	float Speed = MouseSpeed;
 	FVector Direction;
+	BounceTime = FMath::Max(0.0f, BounceTime - DeltaSeconds);
+	RestTime = FMath::Max(0.0f, RestTime - DeltaSeconds);
 	if (bTeases)
 	{
 		// Turns around the player, who can catch it without a step
@@ -491,8 +521,27 @@ void ASalonItem::Run(float DeltaSeconds)
 		const FVector Goal = Owner_->GetActorLocation() + FVector(FMath::Cos(OrbitAngle), FMath::Sin(OrbitAngle), 0.0) * OrbitRadius;
 		Direction = (Goal - FVector(NetLocation)).GetSafeNormal2D();
 	}
+	else if (Hunter)
+	{
+		// Away from them in zigzag, unless it has just met a wall. Out of breath after a while
+		RunTime += DeltaSeconds;
+		if (RunTime >= FleeTime)
+		{
+			RunTime = 0.0f;
+			RestTime = TiredTime;
+			Room->MulticastSound(TEXT("S_Squeak"), NetLocation);
+		}
+		if (BounceTime <= 0.0f)
+		{
+			const FVector Away = (FVector(NetLocation) - Hunter->GetActorLocation()).GetSafeNormal2D();
+			Heading = static_cast<float>(Away.Rotation().Yaw + 48.0 * FMath::Sin(GetWorld()->GetTimeSeconds() * 4.5));
+		}
+		Direction = FRotator(0.0, Heading, 0.0).Vector();
+		Speed = RestTime > 0.0f ? 0.0f : FleeSpeed;
+	}
 	else
 	{
+		RunTime = FMath::Max(0.0f, RunTime - DeltaSeconds);
 		TimeToTurn -= DeltaSeconds;
 		if (TimeToTurn <= 0.0f)
 		{
@@ -505,8 +554,9 @@ void ASalonItem::Run(float DeltaSeconds)
 	// A bit above the floor, so that the rug does not stop it
 	NetLocation.Z += 18.0;
 	FHitResult Hit;
-	if (Slide(Direction * MouseSpeed * DeltaSeconds, Hit) && Hit.Normal.Z < 0.6)
+	if (Slide(Direction * Speed * DeltaSeconds, Hit) && Hit.Normal.Z < 0.6)
 	{
+		BounceTime = 0.45f;
 		OrbitSide = -OrbitSide;
 		const FVector Away = (Direction.MirrorByVector(Hit.Normal) + Hit.Normal * 0.5).GetSafeNormal2D();
 		Heading = static_cast<float>(Away.Rotation().Yaw) + FMath::FRandRange(-30.0f, 30.0f);
@@ -573,7 +623,7 @@ void ASalonItem::UpdateMouse(float DeltaSeconds)
 	}
 
 	Meter = 0.0f;
-	if (bSilent && bRunning && Room->IsSeen(FVector(NetLocation) + FVector(0.0, 0.0, 30.0)))
+	if (bSilent && bRunning && LastHolder.IsValid() && Room->IsSeen(FVector(NetLocation) + FVector(0.0, 0.0, 30.0)))
 	{
 		SeenTime += DeltaSeconds;
 		if (SeenTime >= MouseSeenTime)
@@ -621,32 +671,78 @@ void ASalonItem::UpdateClock(float DeltaSeconds)
 	}
 }
 
-void ASalonItem::UpdateFish(float DeltaSeconds)
+const AFourFacingFearCharacter* ASalonItem::FindClosestPlayer(double MaxDistance) const
 {
-	using namespace FourFacingFearSalonItem;
-
-	const FVector Feet = Holder ? Holder->GetActorLocation() - FVector(0.0, 0.0, Holder->GetDefaultHalfHeight()) : FVector(NetLocation);
-	if (Room->IsInPuddle(Feet))
+	const AFourFacingFearCharacter* Closest = nullptr;
+	double BestDistance = MaxDistance;
+	for (const AFourFacingFearCharacter* Player : Room->GetActivePlayers())
 	{
-		if (Meter < 0.95f && FMath::Fmod(GetWorld()->GetTimeSeconds(), 0.7) < DeltaSeconds)
+		const double Distance = FVector::Dist(Player->GetActorLocation(), NetLocation);
+		if (Distance < BestDistance)
 		{
-			Room->MulticastSound(TEXT("S_Pour"), NetLocation);
+			BestDistance = Distance;
+			Closest = Player;
 		}
-		Meter = FMath::Min(1.0f, Meter + DeltaSeconds / FillTime);
-		FloorTime = 0.0f;
-		return;
 	}
+	return Closest;
+}
 
-	Meter = FMath::Max(0.0f, Meter - DeltaSeconds / LeakTime * (Room->IsSilent() ? ScaredLeak : 1.0f));
-	FloorTime = Meter <= 0.0f ? FloorTime + DeltaSeconds : 0.0f;
-	if (FloorTime >= FishPatience)
+void ASalonItem::WakeMouse()
+{
+	if (Room->IsPlaying() && !Room->IsSilent() && FindClosestPlayer(FourFacingFearSalonItem::WakeDistance))
 	{
-		FloorTime = 0.0f;
-		ReturnHome(TEXT("THE FISH WENT HOME. IT WAS THIRSTY."));
+		bAwake = true;
+		bRunning = true;
+		RunTime = 0.0f;
+		RestTime = 0.0f;
+		Room->MulticastSound(TEXT("S_Squeak"), NetLocation);
+		ForceNetUpdate();
 	}
 }
 
+void ASalonItem::UpdateBox(float DeltaSeconds)
+{
+	using namespace FourFacingFearSalonItem;
+
+	// Only winds up in the hands of someone. The next one gets it as it is
+	if (!Holder)
+	{
+		Meter = bFlying ? Meter : FMath::Max(0.0f, Meter - DeltaSeconds / UnwindTime);
+		return;
+	}
+
+	Meter = FMath::Min(1.0f, Meter + DeltaSeconds / WindTime * (Room->IsSilent() ? SilentWind : 1.0f));
+	if (Meter < 1.0f)
+	{
+		return;
+	}
+
+	// Right in the face
+	AFourFacingFearCharacter* Player = Holder;
+	const FVector Back = -FRotator(0.0, Player->GetBaseAimRotation().Yaw, 0.0).Vector();
+	Release(false);
+	Meter = 0.0f;
+	MulticastPunch();
+	Player->LaunchCharacter(Back * PunchBack + FVector(0.0, 0.0, PunchUp), true, true);
+}
+
+void ASalonItem::MulticastPunch_Implementation()
+{
+	PunchAge = 0.0f;
+	AHouseAmbience::PlayWorldSound(this, TEXT("S_BoxPop"), GetActorLocation());
+}
+
 // ---------------------------------------------------------------------------------------------- every machine
+
+bool ASalonItem::IsCalling()
+{
+	// The clients are not told in which room it is
+	if (!ShownRoom.IsValid())
+	{
+		ShownRoom = ADenActor::Find<ASalonPuzzle>(GetWorld());
+	}
+	return ShownRoom.IsValid() && ShownRoom->IsPlaying() && ShownRoom->GetWanted() == Kind && !Holder && !bDelivered;
+}
 
 void ASalonItem::UpdateLook(float DeltaSeconds)
 {
@@ -709,15 +805,25 @@ void ASalonItem::UpdateLook(float DeltaSeconds)
 		break;
 	}
 
-	case ESalonItem::Fish:
+	case ESalonItem::Box:
 	{
-		// The water stays at the bottom, and the fish follows it
-		Meshes[1]->SetRelativeScale3D(FVector(1.0, 1.0, FMath::Max(0.05f, ShownMeter)));
-		const double Surface = 8.0 + 46.0 * ShownMeter;
-		const bool bDry = ShownMeter < 0.12f;
-		const double Angle = Time * (bDry ? 0.0 : 1.4);
-		Meshes[2]->SetRelativeLocation(FVector(13.0 * FMath::Cos(Angle), 13.0 * FMath::Sin(Angle), bDry ? 13.0 + 9.0 * FMath::Abs(FMath::Sin(Time * 9.0)) : 5.0 + Surface * 0.55));
-		Meshes[2]->SetRelativeRotation(FRotator(0.0, FMath::RadiansToDegrees(Angle) + 90.0, bDry ? 80.0 : 0.0));
+		// The crank turns faster and faster, the lid trembles, then the glove comes out and goes back
+		PunchAge += DeltaSeconds;
+		const bool bPunches = PunchAge < 1.5f;
+		const double Out = bPunches ? FMath::Clamp(PunchAge / 0.05, 0.0, 1.0) * FMath::Clamp((1.5 - PunchAge) / 0.35, 0.0, 1.0) : 0.0;
+		const double Wobble = Out * FMath::Exp(-3.0 * PunchAge) * FMath::Sin(PunchAge * 38.0);
+		const double Length = FMath::Max(0.05, 0.05 + Out * (1.15 + 0.45 * Wobble));
+		const float Speed = bHeld ? 120.0f + 900.0f * FMath::Square(ShownMeter) : (ShownMeter > 0.02f ? -400.0f : 0.0f);
+		SpinAngle = FMath::Fmod(SpinAngle + Speed * DeltaSeconds, 360.0f);
+		const double Tremble = bHeld ? 7.0 * FMath::Square(FMath::Max(0.0, ShownMeter - 0.5) * 2.0) * FMath::Abs(FMath::Sin(Time * 31.0)) : 0.0;
+		Meshes[1]->SetRelativeRotation(FRotator(112.0 * Out + Tremble, 0.0, 0.0));
+		Meshes[2]->SetRelativeRotation(FRotator(SpinAngle, 0.0f, 0.0f));
+		Meshes[3]->SetRelativeScale3D(FVector(1.0, 1.0, Length));
+		Meshes[4]->SetRelativeLocation(FVector(12.0 * Wobble, 0.0, 7.0 + 100.0 * Length));
+		Meshes[4]->SetRelativeScale3D(FVector(0.72 + 0.6 * Out));
+		Volume = bHeld ? 0.35f + 0.65f * ShownMeter : 0.0f;
+		Voice->SetPitchMultiplier(0.85f + 1.05f * ShownMeter);
+		Offset += FMath::VRand() * 2.5 * FMath::Square(ShownMeter) * (bHeld ? 1.0 : 0.0);
 		break;
 	}
 
@@ -726,6 +832,34 @@ void ASalonItem::UpdateLook(float DeltaSeconds)
 	}
 	Look->SetRelativeLocation(Offset);
 	Look->SetRelativeRotation(Tilt);
+
+	// The one to find shines, and can be heard from far away
+	const bool bCalls = IsCalling();
+	Glow->SetRelativeLocation(bCalls ? FVector(0.0, 0.0, 170.0) : FVector(20.0, 0.0, 60.0));
+	if (bCalls)
+	{
+		Glow->SetLightColor(FLinearColor(1.0f, 0.72f, 0.2f));
+		Glow->SetIntensity(22.0f + 14.0f * static_cast<float>(FMath::Sin(Time * 3.5)));
+	}
+	else if (Kind == ESalonItem::Sausage)
+	{
+		Glow->SetLightColor(FLinearColor(1.0f, 0.2f, 0.03f));
+	}
+	else
+	{
+		Glow->SetIntensity(0.0f);
+	}
+
+	CallTime = bCalls ? CallTime - DeltaSeconds : 1.0f;
+	if (bCalls && (Kind == ESalonItem::Box || Kind == ESalonItem::Sausage))
+	{
+		Volume = FMath::Max(Volume, 0.6f);
+	}
+	else if (bCalls && CallTime <= 0.0f)
+	{
+		CallTime = Kind == ESalonItem::Clock ? 1.0f : 3.0f;
+		AHouseAmbience::PlayWorldSound(this, Kind == ESalonItem::Clock ? TEXT("S_Tick") : TEXT("S_Squeak"), GetActorLocation());
+	}
 
 	if (Data.Sound && Voice->GetSound())
 	{

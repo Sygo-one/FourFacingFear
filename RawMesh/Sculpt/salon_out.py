@@ -1,4 +1,4 @@
-from salon import *; import props_out as P, sys
+from climb import *; import props_out as P, sys
 from props_out import *; from manor_out import export
 P.TEX.update(Brick='Brick',Concrete='Concrete',Wallpaper='Wallpaper')
 def load(n):

@@ -49,6 +49,8 @@ def camera():        # lens at the pivot, looks +X, floor at -150
     m.tube([(-20,17,20),(-20,24,40),(-20,24,58)],1.2,'Gold',6); m.lathe((-18,24,62),[(0,-3),(5,-2),(15,3),(16,5),(12,5),(0,1)],'Iron',18,ax=0); ball(m,(-13,24,62),3.6,'White',10); return m
 def backdrop():
     m=M(); m.cyl((0,0,292),5,650,'Gold',14,ax=1); [ball(m,(0,s*328,292),9,'Gold') for s in(-1,1)]; [m.tube([(4,s*318,0),(4,s*318,300)],3.4,'Iron',8) for s in(-1,1)]; [m.tube([(-26,s*318,1),(30,s*318,1)],3,'Iron',7) for s in(-1,1)]; m.cyl((-2,0,6),3,640,'Beam',10,ax=1); return m
+def curtain():         # between the backdrop and the wall: nobody goes behind
+    m=M(); n=70; y=np.linspace(-82,82,n); x=5.5*np.sin(np.arange(n)*.95)+2*np.sin(np.arange(n)*.37); v=np.concatenate([np.c_[x,y,y*0+1],np.c_[x*.8,y,y*0+296]]); q=[[i,i+1,i+n+1,i+n] for i in range(n-1)]; m.add(v,q,'Red'); m.add(v,[a[::-1] for a in q],'Red'); m.cyl((0,0,298),3.4,166,'Gold',12,ax=1); [m.lathe((0,k,293),[(0,-3),(5,0),(0,3)],'Gold',8) for k in range(-75,80,25)]; return m
 def mark(): m=M(); [m.box((0,0,.4),(46,7,.8),'ChipRed',a) for a in(45,-45)]; return m
 def spot():          # studio lamp, lights towards +X
     m=M(); [m.tube([(0,0,60),(34*np.cos(a),34*np.sin(a),1)],1.6,'Iron',6) for a in(0,2.1,4.2)]; m.tube([(0,0,50),(0,0,205)],1.8,'Iron',7); m.box((-6,0,212),(20,22,22),'Black'); m.lathe((4,0,212),[(9,0),(26,16)],'Black',20,ax=0); m.lathe((4,0,212),[(25,16),(8,1)],'White',20,ax=0); m.lathe((6,0,212),[(6,0),(6.5,5),(0,9)],'Glow',12,ax=0); [m.box((23,s*27,212),(1.5,14,34),'Black',s*20,2) for s in(-1,1)]; return m
@@ -57,7 +59,7 @@ def rack():
     r=np.random.default_rng(4); [m.box((r.uniform(-8,8),y,34),(24,30,17),r.choice(['Red','Rust','Cloth','Beam']),r.uniform(-9,9)) for y in np.linspace(-130,130,7)]; [ball(m,(-20,y,154),3.2,'Glow',10) for y in np.linspace(-150,150,9)]; return m
 def box_(): m=M(); m.box((0,0,8),(120,330,16),'Wood'); [m.box((x*58,0,20),(5,334,40),'Beam') for x in(-1,)]; [m.box((0,y*165,16),(122,6,32),'Beam') for y in(-1,1)]; return m
 def pframe(): m=M(); [m.box((1.5,s*49,0),(5,6,72),'Gold') for s in(-1,1)]; [m.box((1.5,0,s*34),(5,104,6),'Gold') for s in(-1,1)]; m.box((0,0,0),(2,96,66),'Beam'); return m
-STU=dict(FigureTorso=torso,FigureHead=lambda:head(1),FigureDummyHead=lambda:head(0),FigureUpperArm=uarm,FigureForearm=farm,FigureThigh=thigh,FigureShin=shin,PropHat=hat,PropVeil=veil,PropMoustache=moustache,PropDuck=duck,PropGlasses=glasses,PropBuoy=buoy,StudioCamera=camera,StudioBackdrop=backdrop,StudioMark=mark,StudioLamp=spot,StudioRack=rack,StudioCrate=box_,StudioFrame=pframe)
+STU=dict(FigureTorso=torso,FigureHead=lambda:head(1),FigureDummyHead=lambda:head(0),FigureUpperArm=uarm,FigureForearm=farm,FigureThigh=thigh,FigureShin=shin,PropHat=hat,PropVeil=veil,PropMoustache=moustache,PropDuck=duck,PropGlasses=glasses,PropBuoy=buoy,StudioCamera=camera,StudioBackdrop=backdrop,StudioMark=mark,StudioCurtain=curtain,StudioLamp=spot,StudioRack=rack,StudioCrate=box_,StudioFrame=pframe)
 COL.update(Mustard=((.55,.30,.02),.45,0),Shirt=((.25,.02,.02),.8,0))
 # joints: offset of each part from its parent
 J=dict(Torso=('Pelvis',(0,0,0)),Head=('Torso',(0,0,55)),UpperArmL=('Torso',(0,-20,43)),UpperArmR=('Torso',(0,20,43)),ForearmL=('UpperArmL',(0,0,-28)),ForearmR=('UpperArmR',(0,0,-28)),ThighL=('Pelvis',(0,-9,-2)),ThighR=('Pelvis',(0,9,-2)),ShinL=('ThighL',(0,0,-44)),ShinR=('ThighR',(0,0,-44)))

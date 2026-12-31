@@ -8,18 +8,7 @@
 
 class UPointLightComponent;
 class USceneComponent;
-class USoundWave;
 class UStaticMeshComponent;
-
-/** Who jumps on the player */
-UENUM()
-enum class EApparitionFigure : uint8
-{
-	Monster,
-
-	/** Fat cat with a chainsaw */
-	Momo
-};
 
 /**
  *  Figure that shows up in front of a player and lunges at their face.
@@ -34,15 +23,6 @@ class FOURFACINGFEAR_API AApparition : public AActor
 public:
 
 	AApparition();
-
-	/** Its feet are at this location. Returns null if it could not be spawned */
-	static AApparition* Spawn(UWorld* World, EApparitionFigure NewFigure, const FVector& Location, const FRotator& Rotation);
-
-	/** Sound of its attack, or null */
-	static USoundWave* LoadAttackSound(EApparitionFigure OfFigure);
-
-	/** Height of its eyes */
-	static double GetFaceHeight(EApparitionFigure OfFigure);
 
 	/** Loads the meshes early, so that the game does not freeze when it shows up */
 	static void LoadAssets(TArray<TObjectPtr<UObject>>& OutAssets);
@@ -60,9 +40,6 @@ protected:
 
 	/** Places every part for the current age */
 	void UpdatePose();
-
-	/** Cat: holds the chainsaw next to its face */
-	void UpdateMomoPose(float Lunge);
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<USceneComponent> FigureRoot;
@@ -84,10 +61,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> RightArm;
 
-	/** Only for Momo, whose two arms are one mesh */
-	UPROPERTY(VisibleAnywhere, Category="Components")
-	TObjectPtr<UStaticMeshComponent> Chainsaw;
-
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UPointLightComponent> FaceLight;
 
@@ -101,7 +74,6 @@ protected:
 
 private:
 
-	EApparitionFigure Figure = EApparitionFigure::Monster;
 	FTransform StartTransform;
 	float Age = 0.0f;
 

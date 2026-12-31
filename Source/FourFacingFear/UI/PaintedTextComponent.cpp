@@ -176,6 +176,11 @@ void UPaintedTextComponent::SetText(const FString& NewText)
 	}
 }
 
+double UPaintedTextComponent::GetPaintedHeight() const
+{
+	return GetRelativeScale3D().Z * FourFacingFearPaintedText::MeshHeight;
+}
+
 void UPaintedTextComponent::BeginPlay()
 {
 	Super::BeginPlay();
@@ -232,7 +237,15 @@ void UPaintedTextComponent::Paint()
 	const int32 Width = FMath::Clamp(FMath::CeilToInt32(PictureSize.X), 8, 4096);
 	const int32 Height = FMath::Clamp(FMath::CeilToInt32(PictureSize.Y), 8, 1024);
 
-	UTextureRenderTarget2D* Picture = UKismetRenderingLibrary::CreateRenderTarget2D(this, Width, Height, RTF_RGBA16f, Nothing);
+	if (PaintedPicture && PaintedPicture->SizeX == Width && PaintedPicture->SizeY == Height)
+	{
+		UKismetRenderingLibrary::ClearRenderTarget2D(this, PaintedPicture, Nothing);
+	}
+	else
+	{
+		PaintedPicture = UKismetRenderingLibrary::CreateRenderTarget2D(this, Width, Height, RTF_RGBA16f, Nothing);
+	}
+	UTextureRenderTarget2D* Picture = PaintedPicture;
 	if (!Picture)
 	{
 		return;

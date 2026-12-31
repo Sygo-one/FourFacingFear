@@ -2,26 +2,25 @@
 
 #include "MainMenuWidget.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "IndexedButton.h"
 #include "Online/FourFacingFearSessionSubsystem.h"
-#include "Styling/CoreStyle.h"
 
 #define LOCTEXT_NAMESPACE "MainMenu"
 
 void UMainMenuWidget::BuildMenu()
 {
-	AddText(LOCTEXT("Title", "FOUR FACING FEAR"), 48.0f);
-
 	AddButton(LOCTEXT("Host", "Host"))->OnClicked.AddDynamic(this, &UMainMenuWidget::HandleHostClicked);
 	AddButton(LOCTEXT("Join", "Join"))->OnClicked.AddDynamic(this, &UMainMenuWidget::HandleJoinClicked);
 	AddButton(LOCTEXT("Settings", "Settings"))->OnClicked.AddDynamic(this, &UMainMenuWidget::HandleSettingsClicked);
 	AddButton(LOCTEXT("Quit", "Quit"))->OnClicked.AddDynamic(this, &UMainMenuWidget::HandleQuitClicked);
 
 	UFourFacingFearSessionSubsystem* Sessions = GetSessionSubsystem();
-	StatusText = AddText(Sessions->GetStatus(), 18.0f);
+	StatusText = AddText(Sessions->GetStatus(), 14.0f);
+	StatusText->SetAutoWrapText(true);
 
 	GameList = WidgetTree->ConstructWidget<UVerticalBox>();
 	Column->AddChildToVerticalBox(GameList);
@@ -65,7 +64,7 @@ void UMainMenuWidget::HandleGamesFound(const TArray<FString>& HostNames)
 	{
 		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
 		Label->SetText(FText::Format(LOCTEXT("GameOf", "{0}'s game"), FText::FromString(HostNames[Index])));
-		Label->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 20.0f));
+		Label->SetFont(GetTextFont(20.0f, false));
 		Label->SetColorAndOpacity(FSlateColor(FLinearColor::Black));
 
 		UIndexedButton* Button = WidgetTree->ConstructWidget<UIndexedButton>();

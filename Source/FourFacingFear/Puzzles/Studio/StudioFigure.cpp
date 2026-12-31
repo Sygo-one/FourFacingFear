@@ -70,7 +70,26 @@ namespace FourFacingFearFigure
 	};
 	static_assert(UE_ARRAY_COUNT(Props) == static_cast<int32>(EStudioProp::Count), "One line for each accessory");
 
-	const TCHAR* const Shirts[] = { TEXT("Shirt"), TEXT("ChipBlue"), TEXT("Green"), TEXT("Mustard") };
+	/** Order of the parts of the face */
+	constexpr int32 MouthFace = 1;
+	constexpr int32 HairFace = 2;
+	const TCHAR* const FaceMeshes[] = { TEXT("LookEyes"), TEXT("LookMouth"), TEXT("LookHair") };
+	const ELookPart FaceParts[] = { ELookPart::Eyes, ELookPart::Mouth, ELookPart::Hair };
+
+	/** Height of the mouth from the neck */
+	constexpr double MouthHeight = 9.0;
+
+	/** The hand that holds the lamp */
+	constexpr int32 LampJoint = 6;
+
+	/** Distance walked with each foot, in cm */
+	constexpr double StepLength = 150.0;
+	constexpr double FullSpeed = 600.0;
+
+	bool CoversHair(EStudioProp Prop)
+	{
+		return Prop == EStudioProp::Hat || Prop == EStudioProp::Veil || Prop == EStudioProp::Duck;
+	}
 }
 
 FString UStudioFigure::GetPropMesh(EStudioProp WantedProp)
@@ -108,37 +127,52 @@ UStudioFigure* UStudioFigure::Create(USceneComponent* Parent, const FVector& Loc
 		Figure->Joints.Add(Figure->AddPart(JointParent, Joint.Mesh ? FString(Joint.Mesh) : FString(), Joint.Location));
 	}
 	Figure->PropMesh = Figure->AddPart(Figure->Joints[HeadJoint], FString(), FVector::ZeroVector);
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(FaceMeshes); ++Index)
+	{
+		Figure->Face.Add(Figure->AddPart(Figure->Joints[HeadJoint], FString(), FVector::ZeroVector));
+	}
+	Figure->Lamp = Figure->AddPart(Figure->Joints[LampJoint], TEXT("FigureLamp"), FVector(0.0, 0.0, -27.0));
 	return Figure;
 }
 
-void UStudioFigure::Set(EStudioKind NewKind, EStudioPose NewPose, EStudioProp NewProp, int32 NewColor, bool bSnap)
+void UStudioFigure::Set(EStudioKind NewKind, EStudioPose NewPose, EStudioProp NewProp, const FPlayerLook& NewLook, bool bSnap)
 {
 	using namespace FourFacingFearFigure;
 
 	const bool bShown = NewKind == EStudioKind::Dummy || NewKind == EStudioKind::Player;
-	if (Kind != NewKind || Color != NewColor)
+	const bool bNewFace = Kind != NewKind || Look != NewLook;
+	if (bNewFace)
 	{
 		// Somebody else: they do not come from the pose of the previous one
 		bSnap |= Kind != NewKind;
 		Kind = NewKind;
-		Color = NewColor;
+		Look = NewLook;
 
 		const bool bPlayer = Kind == EStudioKind::Player;
-		const TCHAR* Shirt = bPlayer ? Shirts[FMath::Abs(Color) % UE_ARRAY_COUNT(Shirts)] : TEXT("Cloth");
+		UMaterialInterface* Shirt = bPlayer ? Look.GetShirtMaterial() : ADenActor::LoadMaterial(TEXT("Cloth"));
 		for (USceneComponent* Joint : Joints)
 		{
 			Joint->SetVisibility(bShown);
 		}
 		if (bShown)
 		{
-			CastChecked<UStaticMeshComponent>(Joints[HeadJoint])->SetStaticMesh(ADenActor::LoadMesh(bPlayer ? TEXT("FigureHead") : TEXT("FigureDummyHead")));
+			CastChecked<UStaticMeshComponent>(Joints[HeadJoint])->SetStaticMesh(ADenActor::LoadMesh(bPlayer ? TEXT("LookHead") : TEXT("FigureDummyHead")));
 			for (USceneComponent* Joint : Joints)
 			{
-				CastChecked<UStaticMeshComponent>(Joint)->SetMaterialByName(TEXT("Shirt"), ADenActor::LoadMaterial(Shirt));
+				CastChecked<UStaticMeshComponent>(Joint)->SetMaterialByName(TEXT("Shirt"), Shirt);
 			}
+
+			// A red bow tie would disappear on a red shirt
+			const bool bRed = bPlayer && Look.Get(ELookPart::Color) == 0;
+			CastChecked<UStaticMeshComponent>(Joints[TorsoJoint])->SetMaterialByName(TEXT("ChipRed"), ADenActor::LoadMaterial(bRed ? TEXT("Mustard") : TEXT("ChipRed")));
+		}
+		else
+		{
+			Lamp->SetVisibility(false);
 		}
 	}
 
+	const bool bNewProp = Prop != NewProp;
 	if (Prop != NewProp || !bShown)
 	{
 		Prop = NewProp;
@@ -152,6 +186,10 @@ void UStudioFigure::Set(EStudioKind NewKind, EStudioPose NewPose, EStudioProp Ne
 		}
 	}
 	PropMesh->SetVisibility(bShown && Prop != EStudioProp::None);
+	if (bNewFace || bNewProp)
+	{
+		ShowFace(Kind == EStudioKind::Player);
+	}
 
 	if (Pose != NewPose)
 	{
@@ -186,6 +224,109 @@ void UStudioFigure::Animate(float DeltaSeconds)
 		const FQuat Current = Joints[Index]->GetRelativeRotation().Quaternion();
 		Joints[Index]->SetRelativeRotation(FMath::QInterpTo(Current, Goal, DeltaSeconds, 9.0f));
 		bMoving |= Current.AngularDistance(Goal) > 0.002;
+	}
+}
+
+void UStudioFigure::ShowFace(bool bShown)
+{
+	using namespace FourFacingFearFigure;
+
+	for (int32 Index = 0; Index < Face.Num(); ++Index)
+	{
+		if (bShown)
+		{
+			Face[Index]->EmptyOverrideMaterials();
+			Face[Index]->SetStaticMesh(ADenActor::LoadMesh(FString::Printf(TEXT("%s%d"), FaceMeshes[Index], Look.Get(FaceParts[Index]))));
+		}
+		Face[Index]->SetVisibility(bShown && (Index != HairFace || !CoversHair(Prop)));
+	}
+	if (bShown)
+	{
+		Face[HairFace]->SetMaterialByName(TEXT("Hair"), Look.GetHairMaterial());
+	}
+}
+
+void UStudioFigure::HideFromOwner()
+{
+	TArray<USceneComponent*> Parts;
+	GetChildrenComponents(true, Parts);
+	for (USceneComponent* Part : Parts)
+	{
+		if (UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(Part))
+		{
+			Primitive->SetOwnerNoSee(true);
+		}
+	}
+}
+
+void UStudioFigure::Talk(float DeltaSeconds, bool bTalking)
+{
+	using namespace FourFacingFearFigure;
+
+	// Opens like the mouth of a puppet, from its own middle
+	TalkTime = bTalking ? TalkTime + DeltaSeconds : 0.0;
+	const double Opening = 1.0 + 0.9 * FMath::Abs(FMath::Sin(TalkTime * 13.0));
+	Face[MouthFace]->SetRelativeScale3D(FVector(1.0, 1.0, Opening));
+	Face[MouthFace]->SetRelativeLocation(FVector(0.0, 0.0, MouthHeight * (1.0 - Opening)));
+}
+
+void UStudioFigure::Walk(float DeltaSeconds, const FVector& Velocity, bool bOnGround, double AimPitch, bool bHoldsLamp)
+{
+	using namespace FourFacingFearFigure;
+
+	if (Kind != EStudioKind::Player || Joints.Num() != NumJoints)
+	{
+		return;
+	}
+
+	const double Speed = Velocity.Size2D();
+	const FVector Direction = Speed > 10.0 ? FVector(Velocity.X, Velocity.Y, 0.0) / Speed : FVector::ForwardVector;
+	WalkTime += DeltaSeconds;
+	WalkPhase = FMath::Fmod(WalkPhase + Speed * DeltaSeconds * UE_DOUBLE_PI / StepLength, UE_DOUBLE_TWO_PI);
+	Stride = FMath::FInterpTo(Stride, bOnGround ? FMath::Min(1.0, Speed / FullSpeed) : 0.0, static_cast<double>(DeltaSeconds), 10.0);
+	Flight = FMath::FInterpTo(Flight, bOnGround ? 0.0 : 1.0, static_cast<double>(DeltaSeconds), 10.0);
+
+	const double Swing = FMath::Sin(WalkPhase);
+	const double Breath = FMath::Sin(WalkTime * 1.7);
+	FRotator Rotations[NumJoints];
+	for (FRotator& Rotation : Rotations)
+	{
+		Rotation = FRotator::ZeroRotator;
+	}
+
+	// The body leans towards where it goes, and the head swings like the one of a puppet
+	Rotations[TorsoJoint] = FRotator(-7.0 * Stride * Direction.X, 5.0 * Stride * Swing, 1.2 * Breath);
+	Rotations[HeadJoint] = FRotator(FMath::Clamp(AimPitch, -55.0, 55.0) * 0.8, -4.0 * Stride * Swing, 8.0 * Stride * Swing - 2.0 * Breath);
+
+	const double Reach = 40.0 * Stride;
+	for (const double Side : { -1.0, 1.0 })
+	{
+		const bool bLeft = Side < 0.0;
+		const int32 ArmJoint = bLeft ? 3 : 5;
+		const int32 LegJoint = bLeft ? 7 : 9;
+
+		// The knee bends while the foot comes back
+		const double Leg = Reach * Side * Swing;
+		const double Knee = 6.0 * Stride + 60.0 * Stride * FMath::Max(0.0, Side * FMath::Cos(WalkPhase));
+		Rotations[LegJoint] = FRotator(Leg * Direction.X + Flight * (bLeft ? 42.0 : -14.0), 0.0, -0.6 * Leg * Direction.Y);
+		Rotations[LegJoint + 1] = FRotator(-Knee - Flight * 50.0, 0.0, 0.0);
+
+		// The arms go the other way, and fly up during a jump
+		Rotations[ArmJoint] = FRotator(-0.9 * Leg * Direction.X, 0.0, -Side * (7.0 + 2.0 * Breath + 105.0 * Flight));
+		Rotations[ArmJoint + 1] = FRotator(28.0 * Stride, 0.0, 0.0);
+	}
+	if (bHoldsLamp)
+	{
+		Rotations[LampJoint - 1] = FRotator(22.0 + 0.3 * AimPitch, 0.0, -6.0);
+		Rotations[LampJoint] = FRotator(66.0 + 0.7 * AimPitch, 0.0, 0.0);
+	}
+	Lamp->SetVisibility(bHoldsLamp);
+
+	const double Drop = 60.0 * (1.0 - FMath::Cos(FMath::DegreesToRadians(Reach * Swing)));
+	Joints[0]->SetRelativeLocation(FVector(0.0, 0.0, Poses[0].Height - Drop));
+	for (int32 Index = 0; Index < NumJoints; ++Index)
+	{
+		Joints[Index]->SetRelativeRotation(Rotations[Index]);
 	}
 }
 

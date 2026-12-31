@@ -12,6 +12,8 @@
 #include "Blueprint/UserWidget.h"
 #include "FourFacingFear.h"
 #include "FourFacingFearCharacter.h"
+#include "FourFacingFearGameMode.h"
+#include "FourFacingFearGameState.h"
 #include "FourFacingFearPlayerState.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 #include "Components/InputComponent.h"
@@ -20,8 +22,10 @@
 #include "Horror/HouseAmbience.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "Players/LookStage.h"
 #include "Settings/FourFacingFearSettings.h"
 #include "Sound/SoundWave.h"
+#include "UI/LobbyWidget.h"
 #include "UI/PauseMenuWidget.h"
 #include "UI/PlayerListWidget.h"
 #include "Voice/WalkieTalkieComponent.h"
@@ -44,7 +48,9 @@ void AFourFacingFearPlayerController::BeginPlay()
 		SetShowMouseCursor(false);
 		SetInputMode(FInputModeGameOnly());
 
-		GetGameInstance()->GetSubsystem<UFourFacingFearSettings>()->ApplyMainVolume();
+		const UFourFacingFearSettings* GameSettings = GetGameInstance()->GetSubsystem<UFourFacingFearSettings>();
+		GameSettings->ApplyMainVolume();
+		ServerSetLook(GameSettings->GetLook());
 	}
 
 	// only spawn touch controls on local player controllers
@@ -201,7 +207,9 @@ void AFourFacingFearPlayerController::ServerReportDrinking_Implementation(float 
 void AFourFacingFearPlayerController::ServerSkipPuzzle_Implementation()
 {
 #if !UE_BUILD_SHIPPING
-	if (UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld()))
+	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
+	UCaptivityComponent* Captivity = UCaptivityComponent::Get(GetWorld());
+	if (Captivity && EscapeState && EscapeState->IsRunInProgress())
 	{
 		Captivity->SkipPuzzle();
 	}
@@ -262,8 +270,68 @@ FString AFourFacingFearPlayerController::GetSubtitle() const
 	return GetWorld()->GetTimeSeconds() < SubtitleEndTime ? Subtitle : FString();
 }
 
+void AFourFacingFearPlayerController::ServerSetLook_Implementation(const FPlayerLook& NewLook)
+{
+	const AFourFacingFearGameMode* GameMode = GetWorld()->GetAuthGameMode<AFourFacingFearGameMode>();
+	AFourFacingFearPlayerState* PlayerInfo = GetPlayerState<AFourFacingFearPlayerState>();
+	if (GameMode && PlayerInfo)
+	{
+		GameMode->ChooseLook(*PlayerInfo, NewLook);
+	}
+}
+
+void AFourFacingFearPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+
+	const AFourFacingFearGameState* EscapeState = GetWorld()->GetGameState<AFourFacingFearGameState>();
+	const bool bWaiting = EscapeState && EscapeState->GetPhase() == EEscapePhase::WaitingToStart;
+	if (bWaiting && !Lobby)
+	{
+		OpenLobby();
+	}
+	else if (EscapeState && !bWaiting && Lobby)
+	{
+		CloseLobby();
+	}
+}
+
+void AFourFacingFearPlayerController::OpenLobby()
+{
+	Lobby = CreateWidget<ULobbyWidget>(this, ULobbyWidget::StaticClass());
+	if (Lobby)
+	{
+		Lobby->AddToViewport(10);
+		LobbyStage = ALookStage::Open(*this);
+
+		SetShowMouseCursor(true);
+		SetInputMode(FInputModeGameAndUI());
+	}
+}
+
+void AFourFacingFearPlayerController::CloseLobby()
+{
+	Lobby->RemoveFromParent();
+	Lobby = nullptr;
+
+	if (LobbyStage)
+	{
+		LobbyStage->Close();
+		LobbyStage = nullptr;
+	}
+
+	SetShowMouseCursor(false);
+	SetInputMode(FInputModeGameOnly());
+}
+
 void AFourFacingFearPlayerController::TogglePauseMenu()
 {
+	// The lobby has everything the menu has
+	if (Lobby)
+	{
+		return;
+	}
+
 	if (PauseMenu)
 	{
 		PauseMenu->RemoveFromParent();

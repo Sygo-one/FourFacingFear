@@ -35,7 +35,7 @@ namespace FourFacingFearSalon
 		double Scale;
 	};
 
-	/** Made with RawMesh/Sculpt/salon.py */
+	/** Made with RawMesh/Sculpt/salon.py and climb.py */
 	const FPart Layout[] = {
 		{ TEXT("SalonRoom"), FVector(0.0, 0.0, 0.0), 0.0, 1.0 },
 		{ TEXT("Fireplace"), FVector(3200.0, 0.0, 0.0), 180.0, 8.0 },
@@ -48,7 +48,11 @@ namespace FourFacingFearSalon
 		{ TEXT("SalonMat"), FVector(-2700.0, 0.0, 0.0), 0.0, 1.0 },
 		{ TEXT("SalonSofa"), FVector(500.0, 2330.0, 0.0), -90.0, 1.0 },
 		{ TEXT("SalonTable"), FVector(-600.0, 650.0, 0.0), 12.0, 1.0 },
-		{ TEXT("SalonStairs"), FVector(-1722.0, 412.0, 0.0), 12.0, 1.0 },
+		{ TEXT("SalonPilesTable"), FVector(-1590.0, 420.0, 0.0), 0.0, 1.0 },
+		{ TEXT("SalonPilesArmchair"), FVector(1240.0, -1740.0, 0.0), 0.0, 1.0 },
+		{ TEXT("SalonPilesChair"), FVector(-1640.0, 2140.0, 0.0), 0.0, 1.0 },
+		{ TEXT("SalonClimb"), FVector(0.0, 0.0, 0.0), 0.0, 1.0 },
+		{ TEXT("SalonRopes"), FVector(0.0, 0.0, 0.0), 0.0, 1.0 },
 		{ TEXT("SalonChair"), FVector(-1850.0, 1650.0, 0.0), -40.0, 1.0 },
 		{ TEXT("SalonTruck"), FVector(350.0, -1250.0, 0.0), 25.0, 1.0 },
 		{ TEXT("SalonSlipper"), FVector(-1700.0, -750.0, 0.0), 200.0, 1.0 },
@@ -57,8 +61,6 @@ namespace FourFacingFearSalon
 		{ TEXT("SalonYarn"), FVector(2350.0, -2250.0, 0.0), 30.0, 1.0 },
 		{ TEXT("SalonYarn"), FVector(-2650.0, -1900.0, 0.0), 200.0, 1.0 },
 		{ TEXT("SalonBowl"), FVector(1150.0, -2300.0, 0.0), 0.0, 1.0 },
-		{ TEXT("SalonPuddle"), FVector(-900.0, -650.0, 0.0), 0.0, 1.0 },
-		{ TEXT("SalonPuddle"), FVector(1900.0, 600.0, 0.0), 70.0, 1.0 },
 		{ TEXT("SalonBlock"), FVector(-1050.0, -60.0, 0.0), 20.0, 1.0 },
 		{ TEXT("SalonBlock"), FVector(-1100.0, 110.0, 0.0), -15.0, 1.0 },
 		{ TEXT("SalonBlock"), FVector(-1070.0, 25.0, 136.0), 40.0, 1.0 },
@@ -102,17 +104,16 @@ namespace FourFacingFearSalon
 	constexpr double WalkSpeed = 640.0;
 	constexpr double FootReach = 215.0;
 
-	/** Same order as the things. They are never in the same place from one game to the next */
-	const FVector Homes[][3] = {
-		{ FVector(-520.0, 660.0, 363.0), FVector(1550.0, 1050.0, 1.0), FVector(2700.0, -1300.0, 1.0) },
-		{ FVector(500.0, 2330.0, 1.0), FVector(2900.0, 2450.0, 1.0), FVector(-600.0, 650.0, 1.0) },
-		{ FVector(-650.0, -2250.0, 1.0), FVector(2950.0, -2550.0, 1.0), FVector(-2450.0, 2300.0, 1.0) },
-		{ FVector(2050.0, -2450.0, 1.0), FVector(2950.0, 1500.0, 1.0), FVector(1000.0, -2650.0, 1.0) },
-	};
-	static_assert(UE_ARRAY_COUNT(Homes) == ASalonPuzzle::NumItems, "One line for each thing");
+	/** On the mantel of the fireplace, at the end of the long climb: the alarm clock or the box. Then where they come back */
+	const FVector HighHome(2990.0, 60.0, 1098.0);
+	const FVector HighNextHome(2700.0, -2050.0, 1.0);
 
-	/** Bowl of Momo, then the puddles, with their radius */
-	const FVector Puddles[] = { FVector(1150.0, -2300.0, 235.0), FVector(-900.0, -650.0, 215.0), FVector(1900.0, 600.0, 215.0) };
+	/** On the table, on the armchair and on the little chair: some books to climb for each one */
+	const FVector ClimbHomes[] = { FVector(-420.0, 700.0, 364.0), FVector(1800.0, -1650.0, 386.0), FVector(-1850.0, 1650.0, 285.0) };
+	constexpr int32 NumClimbHomes = UE_ARRAY_COUNT(ClimbHomes);
+
+	/** The toy mouse is on the floor, but it runs away */
+	const FVector MouseHomes[] = { FVector(500.0, 2330.0, 1.0), FVector(2900.0, 2450.0, 1.0), FVector(-650.0, -2250.0, 1.0), FVector(2500.0, 1350.0, 1.0) };
 
 	/** The vacuum cleaner goes around */
 	const FVector2D VacuumPath[] = {
@@ -255,8 +256,8 @@ void ASalonPuzzle::Build()
 
 	for (const FPart& Part : Layout)
 	{
-		const bool bFlat = FCString::Strcmp(Part.Mesh, TEXT("SalonPuddle")) == 0;
-		UStaticMeshComponent* Component = AddMesh(Part.Mesh, Part.Location, Part.Yaw, Part.Scale, !bFlat);
+		const bool bGhost = FCString::Strcmp(Part.Mesh, TEXT("SalonRopes")) == 0;
+		UStaticMeshComponent* Component = AddMesh(Part.Mesh, Part.Location, Part.Yaw, Part.Scale, !bGhost);
 		if (FCString::Strcmp(Part.Mesh, TEXT("Chandelier")) == 0)
 		{
 			// Its only light would draw its arms on the ceiling
@@ -270,6 +271,7 @@ void ASalonPuzzle::Build()
 	AddLight(FVector(0.0, 0.0, 1850.0), LampColor, 5600.0f)->SetSourceRadius(140.0f);
 	AddLight(FVector(2720.0, 0.0, 330.0), FLinearColor(1.0f, 0.40f, 0.12f), 3400.0f)->SetCastShadows(false);
 	AddLight(FVector(-3450.0, 0.0, 180.0), FLinearColor(0.2f, 1.0f, 0.35f), 1500.0f)->SetCastShadows(false);
+	AddLight(FVector(2600.0, -1800.0, 1150.0), LampColor, 2300.0f)->SetCastShadows(false);
 
 	Momo = UMomoFigure::Create(PuzzleRoot);
 	EngineLoop = AddLoop(TEXT("S_SawLoop"), Momo, 1600.0f, 9000.0f);
@@ -291,9 +293,26 @@ void ASalonPuzzle::BeginPlay()
 
 	if (HasAuthority())
 	{
+		using namespace FourFacingFearSalon;
+
+		// Never in the same place from one game to the next. Only one of them is really high
+		const ESalonItem High = FMath::RandBool() ? ESalonItem::Clock : ESalonItem::Box;
+		int32 Climb = FMath::RandHelper(NumClimbHomes);
 		for (int32 Index = 0; Index < NumItems; ++Index)
 		{
-			Items.Add(ASalonItem::SpawnIn(this, static_cast<ESalonItem>(Index), FourFacingFearSalon::Homes[Index][FMath::RandHelper(3)]));
+			const ESalonItem Kind = static_cast<ESalonItem>(Index);
+			FVector First = HighHome;
+			FVector Next = HighNextHome;
+			if (Kind == ESalonItem::Mouse)
+			{
+				First = Next = MouseHomes[FMath::RandHelper(UE_ARRAY_COUNT(MouseHomes))];
+			}
+			else if (Kind != High)
+			{
+				First = Next = ClimbHomes[Climb];
+				Climb = (Climb + 1) % NumClimbHomes;
+			}
+			Items.Add(ASalonItem::SpawnIn(this, Kind, First, Next));
 		}
 	}
 }
@@ -561,19 +580,6 @@ bool ASalonPuzzle::IsSeen(const FVector& WorldLocation) const
 	const FVector Eyes = Feet + (WorldLocation - Feet).GetSafeNormal2D() * UMomoFigure::EyeForward + FVector(0.0, 0.0, UMomoFigure::EyeHeight);
 	FHitResult Hit;
 	return !GetWorld()->LineTraceSingleByObjectType(Hit, Eyes, WorldLocation, FCollisionObjectQueryParams(ECC_WorldStatic));
-}
-
-bool ASalonPuzzle::IsInPuddle(const FVector& Feet) const
-{
-	const FVector Local = GetActorTransform().InverseTransformPosition(Feet);
-	for (const FVector& Puddle : FourFacingFearSalon::Puddles)
-	{
-		if (Local.Z < 130.0 && FVector2D::Distance(FVector2D(Local), FVector2D(Puddle)) < Puddle.Z)
-		{
-			return true;
-		}
-	}
-	return false;
 }
 
 void ASalonPuzzle::UpdateWatch(float DeltaSeconds)
@@ -1236,6 +1242,10 @@ void ASalonPuzzle::UpdateLights(float DeltaSeconds)
 	// Not a lamp, but the dark must stay dark
 	Lights[1]->SetIntensity(330.0f * Fire * FMath::Clamp(LampMultiplier * 2.0f, 0.0f, 1.0f));
 	Lights[2]->SetIntensity(Phase == ESalonPhase::Escape ? 30.0f : 0.0f);
+
+	// The long climb is far from the chandelier
+	Lights[3]->SetIntensity(70.0f * FMath::Lerp(1.0f, 0.5f, Alarm) * LampMultiplier);
+	Lights[3]->SetLightColor(FMath::Lerp(FourFacingFearSalon::LampColor, FourFacingFearSalon::AlarmColor, Alarm));
 }
 
 void ASalonPuzzle::HideStatues()
@@ -1246,7 +1256,7 @@ void ASalonPuzzle::HideStatues()
 		{
 			if (IsValid(Models[Index]))
 			{
-				Models[Index]->GetMesh()->SetVisibility(true, false);
+				Models[Index]->SetBodyShown(true);
 			}
 			Models[Index] = nullptr;
 			Statues[Index]->Hide();
@@ -1271,7 +1281,7 @@ void ASalonPuzzle::UpdateStatues(float DeltaSeconds)
 		{
 			if (IsValid(Models[Index]))
 			{
-				Models[Index]->GetMesh()->SetVisibility(true, false);
+				Models[Index]->SetBodyShown(true);
 			}
 			Models[Index] = nullptr;
 			Statues[Index]->Hide();
@@ -1285,9 +1295,9 @@ void ASalonPuzzle::UpdateStatues(float DeltaSeconds)
 		{
 			// Any pose but the normal one, and never the same twice in a row
 			Models[Index] = Player;
-			Player->GetMesh()->SetVisibility(false, false);
+			Player->SetBodyShown(false);
 			const int32 NumPoses = static_cast<int32>(EStudioPose::Count) - 1;
-			Statues[Index]->Set(EStudioKind::Player, static_cast<EStudioPose>(1 + (PoseSeed + Index * 2) % NumPoses), EStudioProp::None, Index, true);
+			Statues[Index]->Set(EStudioKind::Player, static_cast<EStudioPose>(1 + (PoseSeed + Index * 2) % NumPoses), EStudioProp::None, FPlayerLook::Of(Player), true);
 		}
 		const FVector Feet = Player->GetActorLocation() - FVector(0.0, 0.0, Player->GetDefaultHalfHeight());
 		Statues[Index]->SetWorldLocationAndRotation(Feet, FRotator(0.0, Player->GetActorRotation().Yaw, 0.0));

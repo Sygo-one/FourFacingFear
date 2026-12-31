@@ -15,6 +15,7 @@ class UFootstepComponent;
 class UInputAction;
 class AInteractiveSpot;
 class USpotLightComponent;
+class UStudioFigure;
 class UProximityVoiceComponent;
 struct FInputActionValue;
 
@@ -93,9 +94,13 @@ protected:
 public:
 	AFourFacingFearCharacter();
 
+	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Hides the body on this machine, when something else is shown instead */
+	void SetBodyShown(bool bShown) { bBodyShown = bShown; }
 
 	/** Dims the flashlight, from 0 (off) to 1. Local to this machine */
 	void SetFlashlightMultiplier(float Multiplier);
@@ -106,6 +111,9 @@ public:
 	/** Without moving if the player is sent somewhere else (server only) */
 	void StopHiding(bool bGoToExit = true);
 	bool IsHiding() const { return bHiding; }
+
+	/** True while the player cannot do anything else than play or watch */
+	bool IsBusy() const;
 
 	/** What the player can use right now, or null */
 	AActor* FindInteractable() const;
@@ -175,11 +183,26 @@ protected:
 	/** Uses a key on what the player looks at. False if it does nothing there */
 	bool DoAction(EActionKey Key);
 
+	/** Gives the body its look, and makes it walk */
+	void UpdateBody(float DeltaSeconds);
+
+	/** What the others see of the player: a wooden figure, moved on each machine */
+	UPROPERTY(Transient)
+	TObjectPtr<UStudioFigure> Body;
+
+	bool bBodyShown = true;
+
+	/** Color of the arms in first person. None yet if negative */
+	int32 ArmsColor = -1;
+
 	/** Adds chips while the button is held */
 	void UpdateHeldBet(float DeltaSeconds);
 
 	/** True while the menu is open */
 	bool IsInMenu() const;
+
+	/** True until the host starts the run */
+	bool IsInLobby() const;
 
 	UFUNCTION(Server, Reliable)
 	void ServerUseAction(AActor* Target, EActionKey Key);
@@ -201,9 +224,6 @@ protected:
 
 	bool bHoldingPrimary = false;
 	float TimeToNextChip = 0.0f;
-
-	/** True while the player cannot do anything else than play or watch */
-	bool IsBusy() const;
 
 	/** Checks again on the server that a player can use something */
 	bool CanUse(const AActor* Target) const;

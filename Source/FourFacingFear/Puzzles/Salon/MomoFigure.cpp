@@ -19,6 +19,13 @@ namespace FourFacingFearMomo
 	const FVector ChainsawBlade(0.4212, -0.7421, 0.5215);
 	const FVector ChainsawTop(-0.2574, 0.4535, 0.8533);
 
+	/** Of the left leg, whose mesh is mirrored for the other one */
+	const FVector HipPlace(4.0, -20.0, 56.0);
+
+	/** Half of the angle between his legs at each step, and how high he lifts his feet */
+	constexpr double Stride = 27.0;
+	constexpr double FootLift = 9.0;
+
 	constexpr float EyeIntensity = 2600.0f;
 	constexpr float FaceIntensity = 95.0f;
 }
@@ -53,6 +60,12 @@ UMomoFigure* UMomoFigure::Create(USceneComponent* Parent)
 	Figure->Neck->RegisterComponent();
 
 	Figure->Body = Figure->AddPart(Figure->Hips, TEXT("/Game/Momo/SM_MomoBody.SM_MomoBody"), FVector::ZeroVector);
+	for (const double Side : { 1.0, -1.0 })
+	{
+		UStaticMeshComponent* Leg = Figure->AddPart(Figure->Hips, TEXT("/Game/Momo/SM_MomoLeg.SM_MomoLeg"), HipPlace * FVector(1.0, Side, 1.0));
+		Leg->SetRelativeScale3D(FVector(1.0, Side, 1.0));
+		Figure->Legs.Add(Leg);
+	}
 	Figure->AddPart(Figure->Neck, TEXT("/Game/Momo/SM_MomoHead.SM_MomoHead"), HeadPlace);
 	Figure->Arms = Figure->AddPart(Figure->Hips, TEXT("/Game/Momo/SM_MomoArms.SM_MomoArms"), Shoulders);
 	Figure->Chainsaw = Figure->AddPart(Figure->Arms, TEXT("/Game/Den/SM_Chainsaw.SM_Chainsaw"), ChainsawPlace);
@@ -105,7 +118,19 @@ void UMomoFigure::Animate(float DeltaSeconds, const FMomoMood& Mood)
 	const FRotator BodyGoal(2.0 * Waddle, 0.0, 5.0 * FMath::Sin(Step) * Waddle);
 	const bool bAttacks = Mood.Attack > 0.0f;
 	Hips->SetRelativeRotation(bAttacks ? FRotator(-Mood.Lean, 0.0f, 0.0f) : FMath::RInterpTo(Hips->GetRelativeRotation(), BodyGoal, DeltaSeconds, 6.0f));
-	Hips->SetRelativeLocation(FVector(0.0, 0.0, 2.5 * FMath::Abs(FMath::Sin(Step)) * Waddle) + (Mood.bEngine ? FMath::VRand() * 0.12 : FVector::ZeroVector));
+
+	// Opposite legs. The one that goes forward is in the air, and the hips are lower when the legs are far apart
+	ShownWalk = FMath::FInterpTo(ShownWalk, Mood.bWalking && !bAttacks ? 1.0f : 0.0f, DeltaSeconds, 7.0f);
+	const double Swing = Stride * FMath::Cos(Step) * ShownWalk;
+	const double Drop = HipPlace.Z * (1.0 - FMath::Cos(FMath::DegreesToRadians(Swing)));
+	Hips->SetRelativeLocation(FVector(0.0, 0.0, -Drop) + (Mood.bEngine ? FMath::VRand() * 0.12 : FVector::ZeroVector));
+	for (int32 Index = 0; Index < Legs.Num(); ++Index)
+	{
+		const double Side = Index == 0 ? 1.0 : -1.0;
+		const double Lift = FootLift * FMath::Max(0.0, -Side * FMath::Sin(Step)) * ShownWalk;
+		Legs[Index]->SetRelativeLocation(HipPlace * FVector(1.0, Side, 1.0) + FVector(0.0, 0.0, Lift));
+		Legs[Index]->SetRelativeRotation(FRotator(Side * Swing + 1.2 * Lift, 0.0, 0.0));
+	}
 
 	// The head turns towards what he looks at
 	FRotator HeadGoal(-3.0, 0.0, 4.0 * FMath::Sin(Time * 0.7));

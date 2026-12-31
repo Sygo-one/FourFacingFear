@@ -21,14 +21,14 @@ enum class ESalonItem : uint8
 	/** Burns the hands: must be thrown to someone else */
 	Sausage,
 
-	/** Escapes from the hands each time the chainsaw stops */
+	/** Runs away from the players, and from their hands each time the chainsaw stops */
 	Mouse,
 
 	/** Rings when it stands still */
 	Clock,
 
-	/** Leaks: must be filled again in the puddles */
-	Fish,
+	/** Jack-in-the-box: must be put down before the glove comes out */
+	Box,
 	Count UMETA(Hidden)
 };
 
@@ -51,8 +51,11 @@ public:
 	virtual FString GetPrompt() const override;
 	virtual FVector GetMarkerOffset() const override { return FVector(0.0, 0.0, 25.0); }
 
-	/** The location is in the space of the living room (server only) */
-	static ASalonItem* SpawnIn(ASalonPuzzle* Salon, ESalonItem NewKind, const FVector& LocalHome);
+	/**
+	 *  The locations are in the space of the living room (server only).
+	 *  Once it has been reached, the thing comes back to the second one
+	 */
+	static ASalonItem* SpawnIn(ASalonPuzzle* Salon, ESalonItem NewKind, const FVector& LocalHome, const FVector& LocalNextHome);
 
 	/** What a player has in their hands, or null */
 	static ASalonItem* GetHeldBy(const AFourFacingFearCharacter* Player);
@@ -70,7 +73,7 @@ public:
 	bool IsDelivered() const { return bDelivered; }
 	const AFourFacingFearCharacter* GetHolder() const { return Holder; }
 
-	/** Heat, time before it rings, or water, from 0 to 1 */
+	/** Heat, time before it rings, or before the glove comes out, from 0 to 1 */
 	float GetMeter() const { return Meter; }
 	bool IsRinging() const { return bRinging; }
 
@@ -90,7 +93,11 @@ protected:
 	void UpdateSausage(float DeltaSeconds);
 	void UpdateMouse(float DeltaSeconds);
 	void UpdateClock(float DeltaSeconds);
-	void UpdateFish(float DeltaSeconds);
+	void UpdateBox(float DeltaSeconds);
+
+	/** The toy mouse has heard someone */
+	void WakeMouse();
+	const AFourFacingFearCharacter* FindClosestPlayer(double MaxDistance) const;
 
 	/** Moves without going through the furniture. True if something was in the way */
 	bool Slide(const FVector& Move, FHitResult& OutHit);
@@ -104,6 +111,13 @@ protected:
 	void OnRep_Kind();
 
 	void UpdateLook(float DeltaSeconds);
+
+	/** True while it is the one to find, and nobody has it */
+	bool IsCalling();
+
+	/** The glove comes out */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPunch();
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UBoxComponent> Box;
@@ -154,6 +168,7 @@ private:
 
 	TWeakObjectPtr<AFourFacingFearCharacter> LastHolder;
 	FVector Home = FVector::ZeroVector;
+	FVector NextHome = FVector::ZeroVector;
 	FVector Velocity = FVector::ZeroVector;
 	FVector LastHandLocation = FVector::ZeroVector;
 	float LastHandYaw = 0.0f;
@@ -168,7 +183,16 @@ private:
 	float OrbitSide = 1.0f;
 	float TimeToTurn = 0.0f;
 
+	/** The mouse gets tired, then stops for a moment */
+	float RunTime = 0.0f;
+	float RestTime = 0.0f;
+	float BounceTime = 0.0f;
+	float WindTime = 9.0f;
+
 	/** On each machine */
 	float ShownMeter = 0.0f;
 	float SpinAngle = 0.0f;
+	float PunchAge = 100.0f;
+	float CallTime = 0.0f;
+	TWeakObjectPtr<const ASalonPuzzle> ShownRoom;
 };

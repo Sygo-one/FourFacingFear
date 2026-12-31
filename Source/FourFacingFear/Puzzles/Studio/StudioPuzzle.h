@@ -230,7 +230,7 @@ protected:
 	void Capture(UTextureRenderTarget2D* Target, bool bModel);
 	UTextureRenderTarget2D* MakePicture();
 	const FStudioCarry* FindCarry(const AFourFacingFearCharacter* Player) const;
-	static int32 GetColorOf(const AFourFacingFearCharacter* Player);
+	static int32 GetPlayerIndex(const AFourFacingFearCharacter* Player);
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<USceneCaptureComponent2D> CameraCapture;

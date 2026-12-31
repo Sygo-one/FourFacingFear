@@ -51,6 +51,9 @@ public:
 	void GoToStudio();
 	void JoinStudio(AFourFacingFearCharacter* Character, const FString& Message);
 
+	/** For someone who joins the game while it is running: goes to the puzzle where the others are */
+	void JoinOthers(AFourFacingFearCharacter* Character);
+
 	/** The pictures are done: everybody goes to the living room of Momo. False if there is none */
 	bool GoToSalon();
 

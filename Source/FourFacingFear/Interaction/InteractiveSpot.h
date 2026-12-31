@@ -10,6 +10,7 @@
 class AInteractiveSpot;
 class APlayerState;
 class UBoxComponent;
+class UPaintedTextComponent;
 
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnSpotUsed, AInteractiveSpot*, APawn*);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnSpotBet, AInteractiveSpot*, APawn*, int32);
@@ -72,6 +73,16 @@ public:
 	void SetQuiet();
 	bool IsQuiet() const { return bQuiet; }
 
+	/**
+	 *  Its keys are painted in the world instead of on the screen, only for the player who looks at it.
+	 *  The place is the bottom of the text, relative to the owner of the spot. It faces +X when the yaw is 0 (server only)
+	 */
+	void SetBoard(const FVector& Place, double Yaw, float LetterSize = 6.0f);
+	bool HasBoard() const { return BoardLetterSize > 0.0f; }
+
+	/** On this machine. An empty text hides it */
+	void ShowBoard(const FString& Text);
+
 	/** Used with a left click and a right one in turn (server only) */
 	void SetAlternating();
 	bool IsAlternating() const { return bAlternating; }
@@ -117,6 +128,19 @@ protected:
 
 	UPROPERTY(Replicated)
 	bool bQuiet = false;
+
+	/** In the world */
+	UPROPERTY(Replicated)
+	FVector BoardLocation = FVector::ZeroVector;
+
+	UPROPERTY(Replicated)
+	float BoardYaw = 0.0f;
+
+	UPROPERTY(Replicated)
+	float BoardLetterSize = 0.0f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPaintedTextComponent> Board;
 
 	UPROPERTY(Replicated)
 	bool bAlternating = false;

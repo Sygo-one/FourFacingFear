@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
+#include "Players/PlayerLook.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "FourFacingFearSettings.generated.h"
 
@@ -39,7 +40,7 @@ enum class EGameKey : uint8
 };
 
 /**
- *  Settings of the local player: volumes and keys. Saved between the launches.
+ *  Settings of the local player: volumes, keys and look. Saved between the launches.
  */
 UCLASS()
 class FOURFACINGFEAR_API UFourFacingFearSettings : public UGameInstanceSubsystem
@@ -66,6 +67,10 @@ public:
 
 	/** Must be called again after each level change */
 	void ApplyMainVolume() const;
+
+	/** Look that the player wants. A teammate can already have the color */
+	const FPlayerLook& GetLook() const { return Look; }
+	void SetLook(const FPlayerLook& NewLook);
 
 	FKey GetKey(EGameKey GameKey) const;
 
@@ -106,6 +111,7 @@ private:
 
 	float MainVolume = 1.0f;
 	float MusicVolume = 1.0f;
+	FPlayerLook Look;
 
 	/** Music playing right now, with its own volume */
 	TMap<TWeakObjectPtr<UAudioComponent>, float> PlayingMusic;

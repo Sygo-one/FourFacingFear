@@ -106,7 +106,7 @@ public:
 	bool IsAnswered() const { return bAnswered; }
 
 	/** Seconds left before the fight */
-	float GetCountdown() const { return FMath::Max(0.0f, CountdownDuration - StateAge); }
+	float GetCountdown() const { return FMath::Max(0.0f, CountdownTime - StateAge); }
 
 	/** Short text about the last answer. Empty after a moment */
 	FString GetOutcomeText() const;
@@ -114,7 +114,6 @@ public:
 
 protected:
 
-	static constexpr float CountdownDuration = 5.0f;
 	static constexpr float OverDuration = 1.2f;
 
 	/** Tolerance after the green zone, in seconds */
@@ -178,6 +177,10 @@ protected:
 
 	UPROPERTY(Replicated)
 	TObjectPtr<AFourFacingFearCharacter> Wrestler;
+
+	/** In seconds */
+	UPROPERTY(Replicated)
+	float CountdownTime = 5.0f;
 
 	UPROPERTY(Replicated)
 	float Balance = 0.0f;

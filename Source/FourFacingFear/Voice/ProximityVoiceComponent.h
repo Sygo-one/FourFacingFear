@@ -30,6 +30,9 @@ public:
 	static float GetPlayerVolume(const APlayerState* PlayerState);
 	static void SetPlayerVolume(const APlayerState* PlayerState, float Volume);
 
+	/** True while somebody speaks in their microphone, on this machine or on another one */
+	static bool IsTalking(const APlayerState& PlayerState);
+
 	static constexpr float MaxPlayerVolume = 2.0f;
 
 	/** Applied to everyone, on top of the volume of each player */
@@ -61,8 +64,9 @@ private:
 	/** Applies the volume picked by the local player */
 	void ApplyVolume() const;
 
-	/** Switches between the air and the radio */
-	void ApplyRadio();
+	/** In the air, in the radio, or everywhere in the lobby */
+	USoundAttenuation* ChooseAttenuation() const;
+	void ApplyAttenuation();
 
 	/** True if the player of this machine hears this voice in their walkie-talkie */
 	bool IsHeardOnRadio() const;
@@ -77,7 +81,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USoundAttenuation> RadioAttenuation;
 
-	bool bRadioApplied = false;
+	/** The players hear each other in the lobby, wherever they will start */
+	UPROPERTY(Transient)
+	TObjectPtr<USoundAttenuation> LobbyAttenuation;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundAttenuation> AppliedAttenuation;
 
 	FUniqueNetIdRepl RegisteredId;
 };

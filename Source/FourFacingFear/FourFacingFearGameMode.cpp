@@ -2,12 +2,14 @@
 
 #include "FourFacingFearGameMode.h"
 #include "Den/CaptivityComponent.h"
+#include "FourFacingFearCharacter.h"
 #include "FourFacingFearGameState.h"
 #include "FourFacingFearHUD.h"
 #include "FourFacingFearPlayerState.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
+#include "Players/PlayerLook.h"
 #include "TimerManager.h"
 
 AFourFacingFearGameMode::AFourFacingFearGameMode()
@@ -23,15 +25,90 @@ void AFourFacingFearGameMode::StartPlay()
 {
 	Super::StartPlay();
 
-	if (AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>())
+	// Nobody can come in a level tested alone in the editor: there is no lobby
+	if (GetNetMode() == NM_Standalone)
 	{
-		EscapeState->StartRun(RunTimeLimit);
+		BeginRun();
+	}
+}
 
-		if (RunTimeLimit > 0.0f)
+void AFourFacingFearGameMode::BeginRun()
+{
+	AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>();
+	if (!EscapeState || EscapeState->GetPhase() != EEscapePhase::WaitingToStart)
+	{
+		return;
+	}
+
+	// Some may have left the lobby since the others came: both zones must have players
+	AssignedStarts.Reset();
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PlayerController = It->Get();
+		APawn* Pawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+		const AActor* Start = Pawn ? ChoosePlayerStart(PlayerController) : nullptr;
+		if (Start)
 		{
-			GetWorldTimerManager().SetTimer(RunTimerHandle, this, &AFourFacingFearGameMode::HandleTimeUp, RunTimeLimit, false);
+			Pawn->TeleportTo(Start->GetActorLocation(), Start->GetActorRotation(), false, true);
+			PlayerController->SetControlRotation(Start->GetActorRotation());
+			PlayerController->ClientSetRotation(Start->GetActorRotation());
 		}
 	}
+
+	EscapeState->StartRun(RunTimeLimit);
+	if (RunTimeLimit > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(RunTimerHandle, this, &AFourFacingFearGameMode::HandleTimeUp, RunTimeLimit, false);
+	}
+	BlackoutAllPlayers(2.5f);
+}
+
+void AFourFacingFearGameMode::ChooseLook(AFourFacingFearPlayerState& Player, FPlayerLook Look) const
+{
+	const AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>();
+	const bool bWaiting = EscapeState && EscapeState->GetPhase() == EEscapePhase::WaitingToStart;
+	if (!EscapeState || (Player.HasLook() && !bWaiting))
+	{
+		return;
+	}
+
+	bool bTaken[FPlayerLook::NumColors] = {};
+	for (const APlayerState* Other : EscapeState->PlayerArray)
+	{
+		const AFourFacingFearPlayerState* OtherInfo = Cast<AFourFacingFearPlayerState>(Other);
+		if (OtherInfo && OtherInfo != &Player && OtherInfo->HasLook())
+		{
+			bTaken[OtherInfo->GetLook().Get(ELookPart::Color)] = true;
+		}
+	}
+
+	// Keeps the color they have, or gets the next free one if they have just arrived
+	Look.Fix();
+	if (bTaken[Look.Get(ELookPart::Color)] && Player.HasLook())
+	{
+		Look.Set(ELookPart::Color, Player.GetLook().Get(ELookPart::Color));
+	}
+	for (int32 Try = 0; Try < FPlayerLook::NumColors && bTaken[Look.Get(ELookPart::Color)]; ++Try)
+	{
+		Look.Set(ELookPart::Color, Look.Get(ELookPart::Color) + 1);
+	}
+	Player.SetLook(Look);
+}
+
+void AFourFacingFearGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
+{
+	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
+
+	// Once their machine has loaded the level
+	FTimerHandle JoinTimerHandle;
+	GetWorldTimerManager().SetTimer(JoinTimerHandle, FTimerDelegate::CreateWeakLambda(this, [this, WeakPlayer = TWeakObjectPtr<APlayerController>(NewPlayer)]()
+	{
+		const AFourFacingFearGameState* EscapeState = GetGameState<AFourFacingFearGameState>();
+		if (WeakPlayer.IsValid() && EscapeState && EscapeState->IsRunInProgress())
+		{
+			Captivity->JoinOthers(Cast<AFourFacingFearCharacter>(WeakPlayer->GetPawn()));
+		}
+	}), 1.0f, false);
 }
 
 void AFourFacingFearGameMode::Logout(AController* Exiting)

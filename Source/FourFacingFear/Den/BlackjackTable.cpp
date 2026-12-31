@@ -4,7 +4,6 @@
 #include "Boar.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "UI/PaintedTextComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "FourFacingFearCharacter.h"
 #include "FourFacingFearPlayerState.h"
@@ -64,9 +63,6 @@ ABlackjackTable::ABlackjackTable()
 		CardMeshes.Add(Card);
 	}
 
-	// Stands on the edge of the table
-	Sign = AddText(TEXT("Score"), FVector(29.0, 0.0, 98.5), FRotator(0.0, 180.0, 0.0), 7.0f, EPaintedTextStyle::Board);
-
 	// The lamps of the den are too far
 	UPointLightComponent* Lamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("Lamp"));
 	Lamp->SetupAttachment(DenRoot);
@@ -101,11 +97,13 @@ void ABlackjackTable::BeginPlay()
 	CardAges.Init(-1.0f, NumCards);
 	CardLocations.Init(FVector::ZeroVector, NumCards);
 	CardsInPlay.Init(false, NumCards);
-	UpdateSign();
 
 	if (HasAuthority())
 	{
 		SpawnBetSpot(TEXT("BLACKJACK"), FVector(-11.0, 4.0, 88.0), FVector(50.0, 114.0, 10.0));
+
+		// Behind the cards, on the edge of the table
+		GetBetSpot()->SetBoard(FVector(33.0, 0.0, 100.0), 180.0);
 		RefreshPrompts();
 	}
 }
@@ -527,7 +525,6 @@ void ABlackjackTable::Tick(float DeltaSeconds)
 		UpdateGame();
 	}
 	UpdateCards(DeltaSeconds);
-	UpdateSign();
 }
 
 void ABlackjackTable::PlaceCard(int32 Card, const FVector& Target, const FQuat& Turned, bool bFaceDown, float DeltaSeconds)
@@ -613,29 +610,4 @@ void ABlackjackTable::UpdateCards(float DeltaSeconds)
 			CardMeshes[Card]->SetVisibility(false);
 		}
 	}
-}
-
-void ABlackjackTable::UpdateSign()
-{
-	FString NewText = TEXT("PLACE<br>YOUR BETS");
-	if (IsPlaying() && !Hands.IsEmpty() && !Hands[0].Cards.IsEmpty())
-	{
-		FString BoarText = TEXT("?");
-		if (!BoarCards.IsEmpty())
-		{
-			const TArray<uint8> FirstCard = { BoarCards[0] };
-			BoarText = bSecondHidden ? FString::Printf(TEXT("%d + ?"), GetTotal(FirstCard)) : FString::FromInt(GetTotal(BoarCards));
-		}
-
-		// The hand to play is between brackets
-		FString PlayerText;
-		for (int32 Index = 0; Index < Hands.Num(); ++Index)
-		{
-			const bool bActive = Hands.Num() > 1 && State == EBlackjackState::PlayerTurn && Index == ActiveHand;
-			const int32 Total = GetTotal(Hands[Index].Cards);
-			PlayerText += bActive ? FString::Printf(TEXT("  [ %d ]"), Total) : FString::Printf(TEXT("  %d"), Total);
-		}
-		NewText = FString::Printf(TEXT("BOAR  %s<br>YOU%s"), *BoarText, *PlayerText);
-	}
-	Sign->SetText(NewText);
 }

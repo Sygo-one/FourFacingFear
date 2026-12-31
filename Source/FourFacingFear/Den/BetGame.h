@@ -47,6 +47,9 @@ protected:
 	/** Other keys, when nobody can bet (server only) */
 	virtual void HandleAction(AInteractiveSpot* Spot, APawn* Player, EActionKey Key);
 
+	/** Seconds before the game starts: more for the first one of each player, who has to read the rules (server only) */
+	float PickCountdown(const APawn* Player);
+
 	/** The player will be able to do the same bet again. Called when a game starts (server only) */
 	void RememberBet();
 
@@ -99,6 +102,7 @@ private:
 
 	/** Server only */
 	TMap<TWeakObjectPtr<APlayerState>, int32> LastBets;
+	TSet<TWeakObjectPtr<APlayerState>> KnowTheRules;
 
 	/** To hear the chips when there are more of them */
 	int32 ShownBet = 0;

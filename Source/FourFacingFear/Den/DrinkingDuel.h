@@ -69,7 +69,7 @@ public:
 	/** Also true during the end of the duel, while the player is already free */
 	bool IsAtTable(const APawn* Pawn) const;
 	EBoarGaze GetGaze() const { return Gaze; }
-	float GetCountdown() const { return FMath::Max(0.0f, CountdownDuration - StateAge); }
+	float GetCountdown() const { return FMath::Max(0.0f, CountdownTime - StateAge); }
 
 	/** Mugs emptied by each one, with the current one. From 0 to 3 */
 	float GetPlayerProgress() const;
@@ -80,7 +80,6 @@ public:
 
 protected:
 
-	static constexpr float CountdownDuration = 5.0f;
 	static constexpr float OverDuration = 1.5f;
 
 	virtual void BeginPlay() override;
@@ -153,6 +152,10 @@ protected:
 
 	UPROPERTY(Replicated)
 	TObjectPtr<AFourFacingFearCharacter> Drinker;
+
+	/** In seconds */
+	UPROPERTY(Replicated)
+	float CountdownTime = 5.0f;
 
 	UPROPERTY(Replicated)
 	float PlayerProgress = 0.0f;

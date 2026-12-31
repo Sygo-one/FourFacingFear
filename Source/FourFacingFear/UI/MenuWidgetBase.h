@@ -10,6 +10,7 @@ class UButton;
 class UFourFacingFearSessionSubsystem;
 class UPanelWidget;
 class USettingsWidget;
+struct FSlateFontInfo;
 class UTextBlock;
 class UVerticalBox;
 
@@ -25,6 +26,11 @@ protected:
 
 	virtual void NativeOnInitialized() override;
 	virtual void NativeDestruct() override;
+
+	/** Makes the background and the column. Called once */
+	virtual void BuildFrame();
+
+	virtual FSlateFontInfo GetTextFont(float FontSize, bool bBig) const;
 
 	/** Fills the column. Called once */
 	virtual void BuildMenu() {}

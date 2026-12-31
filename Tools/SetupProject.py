@@ -13,8 +13,8 @@ SOUNDS = os.path.join(PROJECT, "RawAudio")
 # Folder, then longest side of each sculpted part in centimeters
 SCULPTED = {
     "Monster": {"MonsterHead": 60, "MonsterBody": 170, "MonsterArm": 81},
-    "Momo": {"MomoHead": 72, "MomoBody": 149, "MomoArms": 109},
-    "Den": {"BoarHead": 78, "BoarBody": 205, "BoarUpperArm": 54, "BoarForearm": 70,
+    "Momo": {"MomoHead": 72, "MomoBody": 111, "MomoArms": 109, "MomoLeg": 75},
+    "Den": {"BoarHead": 78, "BoarBody": 210, "BoarUpperArm": 61, "BoarForearm": 77,
             "PlayerGrip": 58, "PlayerSleeve": 66, "BoarGrip": 78,
             "BoarTorso": 129, "BoarLegs": 80, "PlayerScrub": 55},
 }
@@ -55,6 +55,16 @@ DEN_COLORS = {
     "Mustard": ((0.55, 0.30, 0.02), 0.45, 0.0),
     "Shirt": ((0.25, 0.02, 0.02), 0.8, 0.0),
     "Night": ((0.03, 0.05, 0.10), 0.12, 0.0),
+    "TeamRed": ((0.42, 0.018, 0.016), 0.7, 0.0),
+    "TeamYellow": ((0.66, 0.38, 0.02), 0.7, 0.0),
+    "TeamBlue": ((0.012, 0.085, 0.42), 0.7, 0.0),
+    "TeamGreen": ((0.015, 0.25, 0.045), 0.7, 0.0),
+    "Hair": ((0.045, 0.027, 0.015), 0.75, 0.0),
+    "HairBlack": ((0.012, 0.012, 0.013), 0.7, 0.0),
+    "HairBlond": ((0.62, 0.40, 0.12), 0.75, 0.0),
+    "HairOrange": ((0.50, 0.13, 0.018), 0.75, 0.0),
+    "HairWhite": ((0.62, 0.60, 0.56), 0.75, 0.0),
+    "HairPink": ((0.62, 0.11, 0.25), 0.75, 0.0),
 }
 
 # How bright the materials that glow are
@@ -76,9 +86,10 @@ DEN_MESHES += ["ManorWall", "ManorWallHalf", "ManorDoorway", "ManorWindow", "Man
                "Chandelier", "Bookcase", "Armchair", "Rug", "CandleTable", "PictureFrame", "GlyphFrame", "ExitMat",
                "PictureBoar", "PictureMonster"]
 DEN_MESHES += ["Chainsaw"]
-DEN_MESHES += ["Salon" + name for name in ("Room", "Rug", "Flap", "Mat", "Table", "Stairs", "Sofa", "Chair", "Block", "Truck", "Yarn",
-                                        "Slipper", "Paper", "Bowl", "Puddle", "Vacuum")]
-DEN_MESHES += ["Item" + name for name in ("Sausage", "Mouse", "MouseKey", "Clock", "Bowl", "Water", "Fish")]
+DEN_MESHES += ["Salon" + name for name in ("Room", "Rug", "Flap", "Mat", "Table", "Sofa", "Chair", "Block", "Truck", "Yarn",
+                                        "Slipper", "Paper", "Bowl", "Vacuum", "Climb", "Ropes",
+                                        "PilesTable", "PilesArmchair", "PilesChair")]
+DEN_MESHES += ["Item" + name for name in ("Sausage", "Mouse", "MouseKey", "Clock", "Box", "Lid", "Crank", "Spring", "Glove")]
 
 # Pictures of the map of the cellar: the objects, then the rest
 DEN_MESHES += ["Icon" + name for name in (
@@ -89,14 +100,21 @@ DEN_MESHES += ["Icon" + name for name in (
 # The photo studio: the figures with their accessories, then the room
 DEN_MESHES += ["Figure" + name for name in ("Torso", "Head", "DummyHead", "UpperArm", "Forearm", "Thigh", "Shin")]
 DEN_MESHES += ["Prop" + name for name in ("Hat", "Veil", "Moustache", "Duck", "Glasses", "Buoy")]
-DEN_MESHES += ["Studio" + name for name in ("Camera", "Backdrop", "Mark", "Lamp", "Rack", "Crate", "Frame", "Canvas", "Photo")]
+DEN_MESHES += ["Studio" + name for name in ("Camera", "Backdrop", "Curtain", "Mark", "Lamp", "Rack", "Crate", "Frame", "Canvas", "Photo")]
 NUM_BACKDROPS = 5
+
+# The faces of the players, their lamp, and the theater of the menus
+NUM_LOOKS = 8
+DEN_MESHES += [f"Look{part}{index}" for part in ("Eyes", "Mouth", "Hair") for index in range(NUM_LOOKS)]
+DEN_MESHES += ["LookHead", "FigureLamp", "LobbyStage"]
+PLAYER_COLORS = ("Red", "Yellow", "Blue", "Green")
+PLAYER_ARMS = ("PlayerGrip", "PlayerSleeve", "PlayerScrub")
 
 # Drawn on the screen
 UI_TEXTURES = ("T_Key", "T_Dot", "T_Ring", "T_Coin",
                "T_Brush", "T_MouseLeft", "T_MouseRight", "T_LeverIcon",
                "T_MomoSleep", "T_MomoHalf", "T_MomoOpen", "T_MomoSees", "T_Edge",
-               "T_FindSausage", "T_FindMouse", "T_FindClock", "T_FindFish")
+               "T_FindSausage", "T_FindMouse", "T_FindClock", "T_FindBox", "T_HelpArm", "T_HelpBeer")
 
 DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_Lose", "S_RouletteSpin", "S_Key",
               "S_Scrub", "S_Plate", "S_Unlock", "S_DenMusic", "S_ArmSlam", "S_ArmBlock", "S_ArmPush",
@@ -110,7 +128,7 @@ DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_
               "S_Gulp", "S_Card", "S_DrumRoll", "S_Clink", "S_Pour", "S_Hmm",
               "S_MomoTease", "S_MomoAttack",
               "S_SawLoop", "S_SawCough", "S_SawStop", "S_SawStart", "S_MomoMrrp", "S_GiantStep", "S_Sizzle", "S_ToyRun",
-              "S_AlarmRing", "S_Vacuum", "S_Slurp", "S_Throw"]
+              "S_AlarmRing", "S_Vacuum", "S_Slurp", "S_Throw", "S_MusicBox", "S_BoxPop"]
 
 # Only one of each in the whole house: they are in Lvl_House
 SHARED_ACTORS = {"HouseAmbience", "DirectionalLight", "SkyLight", "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog"}
@@ -393,6 +411,9 @@ def create_plain(folder, name, color, roughness, metallic=0.0, glow=0.0):
     add_color(1.0, unreal.MaterialProperty.MP_BASE_COLOR, 0)
     add_constant(roughness, unreal.MaterialProperty.MP_ROUGHNESS, 200)
     add_constant(metallic, unreal.MaterialProperty.MP_METALLIC, 300)
+    if name.startswith("M_Team"):
+        # Also on the arms in first person
+        material.set_editor_property("used_with_skeletal_mesh", True)
     if glow > 0.0:
         add_color(glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR, 400)
     return finish_material(material)
@@ -415,6 +436,12 @@ def create_sculpted():
             report.append(f"{part}: {longest:.0f} cm, {slots}")
             if abs(longest / expected_size - 1.0) > 0.2:
                 raise RuntimeError(f"Wrong size. {report[-1]}")
+
+    # Same arms, with the sleeve of each player
+    for part in PLAYER_ARMS:
+        for color_name in PLAYER_COLORS:
+            color = import_texture("Den", f"T_{part}{color_name}_Color", False)
+            create_textured("Den", f"M_{part}{color_name}", color, unreal.load_asset(f"/Game/Den/T_{part}_Normal"))
 
 
 def create_den():

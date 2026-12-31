@@ -25,6 +25,8 @@
 #include "Settings/FourFacingFearSettings.h"
 #include "Net/UnrealNetwork.h"
 #include "Puzzles/Salon/SalonItem.h"
+#include "Players/PlayerLook.h"
+#include "Puzzles/Studio/StudioFigure.h"
 #include "Puzzles/Studio/StudioPuzzle.h"
 #include "FourFacingFear.h"
 
@@ -91,9 +93,59 @@ void AFourFacingFearCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 	DOREPLIFETIME(AFourFacingFearCharacter, HidingExit);
 }
 
+void AFourFacingFearCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// The mannequin of the engine only moves the arms and the camera of the player
+	USkeletalMeshComponent* Mannequin = GetMesh();
+	Mannequin->SetVisibility(false, false);
+	Mannequin->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+
+	// It follows the mannequin, which the engine moves smoothly for the other players
+	const FTransform Feet(FVector(0.0, 0.0, -GetDefaultHalfHeight()));
+	const FTransform MannequinPlace(GetBaseRotationOffset(), GetBaseTranslationOffset(), Mannequin->GetRelativeScale3D());
+	Body = UStudioFigure::Create(Mannequin, FVector::ZeroVector, 0.0);
+	Body->SetRelativeTransform(Feet.GetRelativeTransform(MannequinPlace));
+	Body->HideFromOwner();
+}
+
+void AFourFacingFearCharacter::UpdateBody(float DeltaSeconds)
+{
+	const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(this);
+	if (!Body || !PlayerInfo || !PlayerInfo->HasLook())
+	{
+		return;
+	}
+
+	const FPlayerLook& Look = PlayerInfo->GetLook();
+	const bool bLocal = IsLocallyControlled();
+	const int32 Color = Look.Get(ELookPart::Color);
+	if (bLocal && ArmsColor != Color)
+	{
+		ArmsColor = Color;
+		for (int32 Index = 0; Index < FirstPersonMesh->GetNumMaterials(); ++Index)
+		{
+			FirstPersonMesh->SetMaterial(Index, Look.GetShirtMaterial());
+		}
+	}
+
+	const bool bShown = bBodyShown && !bLocal;
+	Body->Set(bShown ? EStudioKind::Player : EStudioKind::None, EStudioPose::Stand, EStudioProp::None, Look, false);
+	if (bShown)
+	{
+		const FVector WalkVelocity = GetActorRotation().UnrotateVector(GetVelocity());
+		const double AimPitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
+		Body->Walk(DeltaSeconds, WalkVelocity, !GetCharacterMovement()->IsFalling(), AimPitch, bFlashlightOn);
+		Body->Talk(DeltaSeconds, UProximityVoiceComponent::IsTalking(*PlayerInfo));
+	}
+}
+
 void AFourFacingFearCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	UpdateBody(DeltaSeconds);
 
 	UpdateHeldBet(DeltaSeconds);
 
@@ -260,7 +312,7 @@ void AFourFacingFearCharacter::LookInput(const FInputActionValue& Value)
 
 void AFourFacingFearCharacter::DoAim(float Yaw, float Pitch)
 {
-	if (GetController() && !ASpyScreen::GetUsedBy(this))
+	if (GetController() && !ASpyScreen::GetUsedBy(this) && !IsInLobby())
 	{
 		// pass the rotation inputs
 		AddControllerYawInput(Yaw);
@@ -270,7 +322,7 @@ void AFourFacingFearCharacter::DoAim(float Yaw, float Pitch)
 
 void AFourFacingFearCharacter::DoMove(float Right, float Forward)
 {
-	if (GetController() && !ASpyScreen::GetUsedBy(this))
+	if (GetController() && !ASpyScreen::GetUsedBy(this) && !IsInLobby())
 	{
 		// pass the move inputs
 		AddMovementInput(GetActorRightVector(), Right);
@@ -282,6 +334,12 @@ bool AFourFacingFearCharacter::IsInMenu() const
 {
 	const AFourFacingFearPlayerController* PlayerController = GetController<AFourFacingFearPlayerController>();
 	return PlayerController && PlayerController->IsMenuOpen();
+}
+
+bool AFourFacingFearCharacter::IsInLobby() const
+{
+	const AFourFacingFearPlayerController* PlayerController = GetController<AFourFacingFearPlayerController>();
+	return PlayerController && PlayerController->IsLobbyOpen();
 }
 
 bool AFourFacingFearCharacter::StartHold()

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerState.h"
+#include "Players/PlayerLook.h"
 #include "FourFacingFearPlayerState.generated.h"
 
 /** Where a player is. Each place is a level of its own */
@@ -54,6 +55,13 @@ public:
 	bool IsOnRadio() const { return bOnRadio; }
 	void SetOnRadio(bool bNewOnRadio);
 
+	/** Face and color of the player. Everybody has a different color */
+	const FPlayerLook& GetLook() const { return Look; }
+	bool HasLook() const { return bHasLook; }
+
+	/** Without any check, see the game mode (server only) */
+	void SetLook(const FPlayerLook& NewLook);
+
 	/** Last change of the wallet and when it happened, for the HUD */
 	int32 GetLastChange() const { return LastChange; }
 	float GetLastChangeTime() const { return LastChangeTime; }
@@ -71,6 +79,13 @@ protected:
 
 	UPROPERTY(Replicated)
 	bool bOnRadio = false;
+
+	UPROPERTY(Replicated)
+	FPlayerLook Look;
+
+	/** False until the machine of the player has sent it */
+	UPROPERTY(Replicated)
+	bool bHasLook = false;
 
 private:
 

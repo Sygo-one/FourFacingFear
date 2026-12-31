@@ -6,6 +6,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "PaintedTextComponent.generated.h"
 
+class UTextureRenderTarget2D;
+
 enum class EPaintedTextStyle : uint8
 {
 	/** By hand, straight on a wall */
@@ -37,6 +39,9 @@ public:
 	/** The lines are separated by <br> */
 	void SetText(const FString& NewText);
 
+	/** In cm, once it has been painted */
+	double GetPaintedHeight() const;
+
 	/** Actors saved in a level may still have their texts of before */
 	static void RemoveOldTexts(const AActor& Actor);
 
@@ -47,6 +52,10 @@ protected:
 private:
 
 	void Paint();
+
+	/** Used again when the next text has the same size */
+	UPROPERTY(Transient)
+	TObjectPtr<UTextureRenderTarget2D> PaintedPicture;
 
 	FString Text;
 	float LetterSize = 15.0f;

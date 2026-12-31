@@ -91,6 +91,7 @@ void AArmWrestling::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 
 	DOREPLIFETIME(AArmWrestling, State);
 	DOREPLIFETIME(AArmWrestling, Wrestler);
+	DOREPLIFETIME(AArmWrestling, CountdownTime);
 	DOREPLIFETIME(AArmWrestling, Balance);
 }
 
@@ -102,6 +103,7 @@ void AArmWrestling::BeginPlay()
 	{
 		// The whole frame painted on the table
 		SpawnBetSpot(TEXT("ARM WRESTLING"), FVector(0.0, -11.0, 92.0), FVector(74.0, 78.0, 16.0));
+		GetBetSpot()->SetBoard(FVector(43.0, 0.0, 92.0), 180.0);
 		RefreshPrompts();
 	}
 }
@@ -135,6 +137,7 @@ void AArmWrestling::HandlePlay(AInteractiveSpot* Spot, APawn* Player)
 
 	RememberBet();
 	Wrestler = Character;
+	CountdownTime = PickCountdown(Player);
 	Balance = 0.0f;
 	bMoveOpen = false;
 	PreviousMove = EBoarMove::None;
@@ -474,7 +477,7 @@ void AArmWrestling::UpdateMatch(float DeltaSeconds)
 	switch (State)
 	{
 	case EWrestlingState::Countdown:
-		if (StateAge >= CountdownDuration)
+		if (StateAge >= CountdownTime)
 		{
 			SetState(EWrestlingState::Fight);
 		}
@@ -637,6 +640,9 @@ void AArmWrestling::UpdatePose(float DeltaSeconds)
 	// The player leaves with their arm
 	const bool bLeft = State == EWrestlingState::Over && StateAge > 0.55f;
 	const bool bGripping = bPlaying && Boar->IsReadyToWrestle();
+	const FPlayerLook Look = FPlayerLook::Of(Wrestler);
+	Look.PaintArm(PlayerGrip, TEXT("PlayerGrip"));
+	Look.PaintArm(PlayerSleeve, TEXT("PlayerSleeve"));
 	PlayerGrip->SetVisibility(bGripping && !bLeft);
 	PlayerSleeve->SetVisibility(bGripping && !bLeft);
 	BoarGrip->SetVisibility(bGripping);

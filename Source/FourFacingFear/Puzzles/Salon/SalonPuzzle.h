@@ -93,7 +93,6 @@ public:
 
 	/** True if nothing hides this place from Momo */
 	bool IsSeen(const FVector& WorldLocation) const;
-	bool IsInPuddle(const FVector& Feet) const;
 
 	/** Momo comes for whoever is the closest */
 	void HearNoise(const FVector& WorldLocation);
@@ -249,7 +248,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMomoFigure> Momo;
 
-	/** Chandelier, fireplace, then the way out */
+	/** Chandelier, fireplace, way out, then the long climb */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UPointLightComponent>> Lights;
 

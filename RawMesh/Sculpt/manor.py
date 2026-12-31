@@ -32,7 +32,7 @@ def mwindow():
 def mfloor(): m=M(); m.box((0,0,-5),(500,500,10),'Wood'); return m
 def mceil(): m=M(); m.box((0,0,H_+5),(500,500,10),'Wood'); [m.box((x,0,H_-11),(20,500,22),'Beam') for x in(-125,125)]; m.box((0,0,H_-8),(500,16,16),'Beam'); return m
 def mdoor():
-    m=M(); m.box((50,0,105),(99,7,209),'Wood')
+    m=M(); m.box((50,0,106.8),(103.6,7,213.4),'Wood')          # fills the doorway: 104 x 214
     for s in(-1,1):
         for x,z,w,h in((28,152,32,92),(72,152,32,92),(28,52,32,72),(72,52,32,72)): m.box((x,s*4,z),(w+6,2,h+6),'Beam'); m.box((x,s*5,z),(w-6,2,h-6),'Wood')
         m.lathe((90,s*4,102),[(0,0)],'Gold',8) if 0 else None; m.cyl((90,s*7,102),1.6,8,'Gold',10,ax=1); m.lathe((90,s*12,102),[(0,-4),(4,0),(0,4)],'Gold',12); m.box((90,s*4.5,98),(7,1.5,20),'Gold')

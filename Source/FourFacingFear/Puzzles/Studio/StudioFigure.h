@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
+#include "Players/PlayerLook.h"
 #include "StudioFigure.generated.h"
 
 class UStaticMeshComponent;
@@ -59,18 +60,29 @@ public:
 	/** Mesh of an accessory */
 	static FString GetPropMesh(EStudioProp WantedProp);
 
-	/** The color is the one of the shirt of a player. Snaps to the pose, or moves to it */
-	void Set(EStudioKind NewKind, EStudioPose NewPose, EStudioProp NewProp, int32 NewColor, bool bSnap);
-	void Hide() { Set(EStudioKind::None, EStudioPose::Stand, EStudioProp::None, 0, true); }
+	/** The look is only for a player. Snaps to the pose, or moves to it */
+	void Set(EStudioKind NewKind, EStudioPose NewPose, EStudioProp NewProp, const FPlayerLook& NewLook, bool bSnap);
+	void Hide() { Set(EStudioKind::None, EStudioPose::Stand, EStudioProp::None, FPlayerLook(), true); }
 
 	EStudioKind GetKind() const { return Kind; }
 
 	/** Moves the joints towards the pose */
 	void Animate(float DeltaSeconds);
 
+	/** Used instead of the poses by the body of a player. The velocity is relative to the figure, and the pitch is where they look */
+	void Walk(float DeltaSeconds, const FVector& Velocity, bool bOnGround, double AimPitch, bool bHoldsLamp);
+
+	/** Moves the mouth. Must be called again at each frame */
+	void Talk(float DeltaSeconds, bool bTalking);
+
+	/** For the body of a player, who must not see it from the inside */
+	void HideFromOwner();
+
 private:
 
 	UStaticMeshComponent* AddPart(USceneComponent* Parent, const FString& MeshName, const FVector& Location);
+
+	void ShowFace(bool bShown);
 
 	/** The hips, then the parts in the order of the poses */
 	UPROPERTY(Transient)
@@ -79,11 +91,25 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> PropMesh;
 
+	/** Eyes, mouth and hair of a player */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Face;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> Lamp;
+
 	EStudioKind Kind = EStudioKind::None;
 	EStudioPose Pose = EStudioPose::Stand;
 	EStudioProp Prop = EStudioProp::None;
-	int32 Color = -1;
+	FPlayerLook Look;
 	bool bMoving = false;
+
+	/** Place in the two steps of the walk, then how much they walk and fly, from 0 to 1 */
+	double WalkPhase = 0.0;
+	double Stride = 0.0;
+	double Flight = 0.0;
+	double WalkTime = 0.0;
+	double TalkTime = 0.0;
 };
 
 /**
