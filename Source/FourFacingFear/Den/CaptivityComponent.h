@@ -6,10 +6,10 @@
 #include "Components/ActorComponent.h"
 #include "CaptivityComponent.generated.h"
 
-class ABurrowHatch;
 class AFourFacingFearCharacter;
 class AFourFacingFearPlayerState;
 class AInteractiveSpot;
+class ARescueHatch;
 enum class EPlayerPlace : uint8;
 
 /**
@@ -38,7 +38,7 @@ public:
 	/** Sends a player of the den back to the house */
 	void ReleasePlayer(AFourFacingFearCharacter* Character, const FString& Message);
 
-	/** Sends every player of the house to the burrow */
+	/** Sends every player of the house to the attic of the den */
 	void StartRescue();
 
 	/** The first part of the house is over: everybody goes down to the cellar together */
@@ -60,8 +60,11 @@ public:
 	/** Solves the current puzzle and moves the players to the next part. Only for the tests */
 	void SkipPuzzle();
 
-	/** The rescuers have opened the door: everybody goes home soon */
-	void HandleDenOpened();
+	/** The rescuers have dropped a piano on the boar: everybody can leave until he wakes up */
+	void HandleBoarStunned();
+
+	/** Sends home someone who climbs the rope, after a delay in seconds */
+	void LeaveWithRope(AFourFacingFearCharacter* Character, float Delay);
 
 	bool IsAnyoneHeld() const;
 
@@ -83,16 +86,15 @@ protected:
 	/** True if the players who are left cannot go on without the others */
 	bool IsHouseStuck(const TArray<AFourFacingFearCharacter*>& Players) const;
 
-	void UpdateHatch(float DeltaTime);
+	/** Trapdoor of the puzzle where a player is. Always the same one, far from the dangers */
+	FTransform GetHatchPlace(const AFourFacingFearCharacter* Character) const;
+
+	void UpdateHatches(float DeltaTime);
 	void HandleHatchUsed(AInteractiveSpot* Spot, APawn* Player);
 
 	/** Time between the moment the players are stuck and the hatch */
 	UPROPERTY(EditDefaultsOnly, Category="Captivity", meta=(Units="s"))
 	float HatchDelay = 8.0f;
-
-	/** Time to enjoy the anger of the boar once the door is open */
-	UPROPERTY(EditDefaultsOnly, Category="Captivity", meta=(Units="s"))
-	float EscapeDelay = 8.0f;
 
 private:
 
@@ -100,10 +102,12 @@ private:
 	TMap<TWeakObjectPtr<AFourFacingFearPlayerState>, FTransform> HomeTransforms;
 
 	UPROPERTY(Transient)
-	TObjectPtr<ABurrowHatch> Hatch;
+	TArray<TObjectPtr<ARescueHatch>> Hatches;
 
 	TWeakObjectPtr<AFourFacingFearCharacter> LastVictim;
 	float StuckDuration = 0.0f;
-	bool bDenOpened = false;
+
+	/** True from the crash of the piano until everybody is home */
+	bool bEscaping = false;
 	FTimerHandle EscapeTimerHandle;
 };

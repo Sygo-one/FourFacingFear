@@ -455,6 +455,21 @@ void AArmWrestling::LeaveTable()
 	RefreshPrompts();
 }
 
+void AArmWrestling::Interrupt()
+{
+	if (State == EWrestlingState::Idle)
+	{
+		return;
+	}
+
+	AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(Wrestler);
+	if (PlayerInfo && State != EWrestlingState::Over)
+	{
+		PlayerInfo->AddMoney(Bet);
+	}
+	LeaveTable();
+}
+
 void AArmWrestling::UpdateMatch(float DeltaSeconds)
 {
 	if (State == EWrestlingState::Idle)

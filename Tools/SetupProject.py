@@ -81,9 +81,12 @@ DEN_COLORS = {
 GLOWS = {"Glow": 8.0, "GlowScreen": 1.0, "GlowRed": 3.0, "GlowGreen": 2.0, "GlowBlue": 3.0}
 
 DEN_MESHES = ["DenRoom", "Roulette", "RouletteWheel", "BoarTable", "DenSink", "Plate", "DenDoor", "Padlock", "Key",
-              "Hatch", "BurrowWall", "BurrowFloor", "BurrowCeiling", "BurrowPost", "Chip10", "Chip50", "Chair",
+              "Chip10", "Chip50", "Chair",
               "BeerMug", "Beer", "BlackjackTable", "SpyScreen", "Card", "CactusPot", "Cactus"]
 DEN_MESHES += ["Sign" + name for name in ("ArmWrestling", "BeerDuel", "Blackjack", "Roulette", "Dishes", "Television", "WayOut")]
+
+# The attic of the den, and the trapdoor that leads to it
+DEN_MESHES += ["AtticRoom", "AtticPanel", "AtticHole", "AtticPiano", "AtticBroom", "AtticRope", "AtticPlank", "StunStar", "RescueHatch"]
 
 # In the cellar: the objects of the rooms, then the building
 DEN_MESHES += ["Cellar" + name for name in (
@@ -123,7 +126,7 @@ PLAYER_ARMS = ("PlayerGrip", "PlayerSleeve", "PlayerScrub")
 UI_TEXTURES = ("T_Key", "T_Dot", "T_Ring", "T_Coin",
                "T_Brush", "T_MouseLeft", "T_MouseRight", "T_LeverIcon",
                "T_MomoSleep", "T_MomoHalf", "T_MomoOpen", "T_MomoSees", "T_Edge",
-               "T_FindSausage", "T_FindMouse", "T_FindClock", "T_FindBox", "T_HelpArm", "T_HelpBeer")
+               "T_FindSausage", "T_FindMouse", "T_FindClock", "T_FindBox", "T_HelpArm", "T_HelpBeer", "T_BoarEar")
 
 DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_Lose", "S_RouletteSpin", "S_Key",
               "S_Scrub", "S_Plate", "S_Unlock", "S_DenMusic", "S_ArmSlam", "S_ArmBlock", "S_ArmPush",
@@ -137,14 +140,15 @@ DEN_SOUNDS = ["S_BoarGrunt", "S_BoarLaugh", "S_BoarRoar", "S_Coin", "S_Win", "S_
               "S_Gulp", "S_Card", "S_DrumRoll", "S_Clink", "S_Pour", "S_Hmm",
               "S_MomoTease", "S_MomoAttack",
               "S_SawLoop", "S_SawCough", "S_SawStop", "S_SawStart", "S_MomoMrrp", "S_GiantStep", "S_Sizzle", "S_ToyRun",
-              "S_AlarmRing", "S_Vacuum", "S_Slurp", "S_Throw", "S_MusicBox", "S_BoxPop"]
+              "S_AlarmRing", "S_Vacuum", "S_Slurp", "S_Throw", "S_MusicBox", "S_BoxPop",
+              "S_PianoRoll", "S_CeilingCrack", "S_PianoCrash", "S_StunBirds", "S_Thud"]
 
 # Only one of each in the whole house: they are in Lvl_House
 SHARED_ACTORS = {"HouseAmbience", "DirectionalLight", "SkyLight", "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog"}
 
 HOUSE_LEVELS = ("Lvl_Puzzle_Glyphs", "Lvl_Puzzle_Cellar", "Lvl_Puzzle_Studio", "Lvl_Puzzle_Salon", "Lvl_Burrow", "Lvl_BoarDen")
 
-# The den and the burrow share the same doorstep, far enough from the house to hear nothing from it
+# The den and its attic share the same doorstep, far enough from the house to hear nothing from it
 DOORSTEP = unreal.Vector(20000.0, 500.0, 0.0)
 CELLAR = unreal.Vector(0.0, 25000.0, 0.0)
 STUDIO = unreal.Vector(0.0, 40000.0, 0.0)
@@ -236,7 +240,7 @@ def get_material(folder, name):
 
 
 def finish_material(material):
-    # The walls of the burrow are instances
+    # Some walls are instances
     material.set_editor_property("used_with_instanced_static_meshes", True)
     materials.recompile_material(material)
     return material
@@ -600,8 +604,8 @@ def fill_den():
     spawn("/Script/FourFacingFear.DenSink", DOORSTEP + unreal.Vector(430.0, 400.0, 0.0), 90.0)
 
 
-def fill_burrow():
-    spawn("/Script/FourFacingFear.Burrow", DOORSTEP)
+def fill_attic():
+    spawn("/Script/FourFacingFear.Attic", DOORSTEP)
 
 
 def fill_cellar():
@@ -663,7 +667,7 @@ def run():
 
     create_glyph_level()
     create_level("Lvl_BoarDen", fill_den)
-    create_level("Lvl_Burrow", fill_burrow)
+    create_level("Lvl_Burrow", fill_attic)
     create_level("Lvl_Puzzle_Cellar", fill_cellar)
     create_level("Lvl_Puzzle_Studio", fill_studio)
     create_level("Lvl_Puzzle_Salon", fill_salon)

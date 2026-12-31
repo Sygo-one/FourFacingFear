@@ -9,6 +9,7 @@
 #include "InputActionValue.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Den/ArmWrestling.h"
+#include "Den/Attic.h"
 #include "Den/DrinkingDuel.h"
 #include "Den/SpyScreen.h"
 #include "Engine/World.h"
@@ -19,6 +20,7 @@
 #include "FourFacingFearPlayerController.h"
 #include "FourFacingFearPlayerState.h"
 #include "Horror/FootstepComponent.h"
+#include "Horror/HouseAmbience.h"
 #include "Voice/ProximityVoiceComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/GameInstance.h"
@@ -91,6 +93,7 @@ void AFourFacingFearCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 	DOREPLIFETIME(AFourFacingFearCharacter, bHiding);
 	DOREPLIFETIME(AFourFacingFearCharacter, HidingPlace);
 	DOREPLIFETIME(AFourFacingFearCharacter, HidingExit);
+	DOREPLIFETIME(AFourFacingFearCharacter, Stunt);
 }
 
 void AFourFacingFearCharacter::BeginPlay()
@@ -136,7 +139,7 @@ void AFourFacingFearCharacter::UpdateBody(float DeltaSeconds)
 	{
 		const FVector WalkVelocity = GetActorRotation().UnrotateVector(GetVelocity());
 		const double AimPitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
-		Body->Walk(DeltaSeconds, WalkVelocity, !GetCharacterMovement()->IsFalling(), AimPitch, bFlashlightOn);
+		Body->Walk(DeltaSeconds, WalkVelocity, !GetCharacterMovement()->IsFalling() && !IsInStunt(), AimPitch, bFlashlightOn);
 		Body->Talk(DeltaSeconds, UProximityVoiceComponent::IsTalking(*PlayerInfo));
 	}
 }
@@ -145,6 +148,7 @@ void AFourFacingFearCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	UpdateStunt(DeltaSeconds);
 	UpdateBody(DeltaSeconds);
 
 	UpdateHeldBet(DeltaSeconds);
@@ -171,11 +175,15 @@ void AFourFacingFearCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& Out
 	{
 		Screen->GetView(DeltaTime, OutResult);
 	}
+	else if (const AAttic* Attic = ADenActor::Find<AAttic>(GetWorld()))
+	{
+		Attic->ShakeView(OutResult);
+	}
 }
 
 bool AFourFacingFearCharacter::IsBusy() const
 {
-	return AArmWrestling::GetMatchOf(this) || ADrinkingDuel::GetDuelOf(this) || ASpyScreen::GetUsedBy(this);
+	return AArmWrestling::GetMatchOf(this) || ADrinkingDuel::GetDuelOf(this) || ASpyScreen::GetUsedBy(this) || IsInStunt();
 }
 
 void AFourFacingFearCharacter::SetFlashlightMultiplier(float Multiplier)
@@ -209,6 +217,90 @@ void AFourFacingFearCharacter::StopHiding(bool bGoToExit)
 		OnRep_Hiding();
 		ForceNetUpdate();
 	}
+}
+
+FVector FStunt::GetLocation(float Age) const
+{
+	const double Alpha = FMath::Clamp(Age / Duration, 0.0f, 1.0f);
+	const double Time = bFalling ? FMath::Pow(Alpha, 1.5) : FMath::SmoothStep(0.0, 1.0, Alpha);
+	const FVector First = FMath::Lerp(Start, StartPull, Time);
+	const FVector Second = FMath::Lerp(StartPull, EndPull, Time);
+	const FVector Third = FMath::Lerp(EndPull, End, Time);
+	return FMath::Lerp(FMath::Lerp(First, Second, Time), FMath::Lerp(Second, Third, Time), Time);
+}
+
+void AFourFacingFearCharacter::StartStunt(const FStunt& NewStunt)
+{
+	if (HasAuthority())
+	{
+		StopHiding(false);
+		Stunt = NewStunt;
+		OnRep_Stunt();
+		ForceNetUpdate();
+	}
+}
+
+void AFourFacingFearCharacter::StopStunt()
+{
+	if (HasAuthority() && IsInStunt())
+	{
+		Stunt.Duration = 0.0f;
+		OnRep_Stunt();
+		ForceNetUpdate();
+	}
+}
+
+void AFourFacingFearCharacter::OnRep_Stunt()
+{
+	// False for someone who joins later and never saw the start
+	const bool bWasInStunt = StuntAge > 0.0f;
+	StuntAge = 0.0f;
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (IsInStunt())
+	{
+		Movement->StopMovementImmediately();
+		Movement->SetMovementMode(MOVE_None);
+	}
+	else if (bWasInStunt)
+	{
+		if (Stunt.bFalling)
+		{
+			AHouseAmbience::PlayWorldSound(this, TEXT("S_Thud"), Stunt.End - FVector(0.0, 0.0, 90.0), 0.8f);
+		}
+		Movement->SetMovementMode(MOVE_Falling);
+	}
+
+	// The machine of the player and the server would correct each other. The others only follow
+	if (HasAuthority() || IsLocallyControlled())
+	{
+		Movement->SetComponentTickEnabled(!IsInStunt());
+	}
+}
+
+void AFourFacingFearCharacter::UpdateStunt(float DeltaSeconds)
+{
+	if (!IsInStunt())
+	{
+		return;
+	}
+
+	StuntAge += DeltaSeconds;
+	if (HasAuthority() || IsLocallyControlled())
+	{
+		SetActorLocation(Stunt.GetLocation(StuntAge), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	if (HasAuthority() && StuntAge >= Stunt.Duration)
+	{
+		StopStunt();
+	}
+}
+
+bool AFourFacingFearCharacter::IsForbidden(const AActor* Target) const
+{
+	const AFourFacingFearPlayerState* PlayerInfo = AFourFacingFearPlayerState::Get(this);
+	const AAttic* Attic = PlayerInfo && PlayerInfo->GetPlace() == EPlayerPlace::Den ? ADenActor::Find<AAttic>(GetWorld()) : nullptr;
+	return Attic && Attic->IsBoarStunned() && !Attic->IsRope(Target);
 }
 
 void AFourFacingFearCharacter::ServerStopHiding_Implementation()
@@ -406,7 +498,7 @@ AActor* AFourFacingFearCharacter::FindInteractable() const
 	{
 		AActor* HitActor = Hit.GetActor();
 
-		if (HitActor && HitActor->Implements<UInteractable>())
+		if (HitActor && HitActor->Implements<UInteractable>() && !IsForbidden(HitActor))
 		{
 			return HitActor;
 		}
@@ -462,7 +554,7 @@ void AFourFacingFearCharacter::DoInteract()
 bool AFourFacingFearCharacter::CanUse(const AActor* Target) const
 {
 	// never trust the client: check the target again on the server
-	if (bHiding || IsBusy() || !IsValid(Target) || !Target->Implements<UInteractable>())
+	if (bHiding || IsBusy() || !IsValid(Target) || !Target->Implements<UInteractable>() || IsForbidden(Target))
 	{
 		return false;
 	}

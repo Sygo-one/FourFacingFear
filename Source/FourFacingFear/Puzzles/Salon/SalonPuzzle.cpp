@@ -6,6 +6,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Den/CaptivityComponent.h"
+#include "Den/RescueHatch.h"
 #include "Den/DenActor.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
@@ -154,6 +155,9 @@ namespace FourFacingFearSalon
 	constexpr float ForgetTime = 2.5f;
 	constexpr double MoveSpeed = 45.0;
 	constexpr double HearingDistance = 1500.0;
+
+	/** Around the trapdoor to the den */
+	constexpr double HatchSafety = 260.0;
 
 	/** The catch: Momo jumps on his victim, stares at them, then the screen gets black */
 	constexpr float RushDuration = 0.45f;
@@ -321,6 +325,11 @@ FTransform ASalonPuzzle::GetArrival(int32 Index) const
 {
 	const FVector Location(-2880.0 + 90.0 * (Index / 2 % 3), Index % 2 == 0 ? -110.0 : 110.0, 115.0);
 	return FTransform(FRotator::ZeroRotator, Location) * GetActorTransform();
+}
+
+FTransform ASalonPuzzle::GetHatchPlace() const
+{
+	return FTransform(FRotator(0.0, 0.0, 0.0), FVector(-3055.0, -560.0, 0.0)) * GetActorTransform();
 }
 
 bool ASalonPuzzle::Contains(const FVector& Location) const
@@ -604,7 +613,11 @@ void ASalonPuzzle::UpdateWatch(float DeltaSeconds)
 	for (AFourFacingFearCharacter* Player : GetActivePlayers())
 	{
 		const FVector Chest = Player->GetActorLocation();
-		const bool bMoves = Player->GetVelocity().Size() > MoveSpeed && !Excuses.Contains(Player);
+
+		// Nobody is caught while they go to save the others
+		const ARescueHatch* Hatch = ARescueHatch::FindClosest(GetWorld(), Chest);
+		const bool bLeaving = Hatch && FVector::Dist2D(Hatch->GetActorLocation(), Chest) < HatchSafety;
+		const bool bMoves = Player->GetVelocity().Size() > MoveSpeed && !Excuses.Contains(Player) && !bLeaving;
 		const bool bSeen = bMoves && (IsSeen(Chest + FVector(0.0, 0.0, 75.0)) || IsSeen(Chest));
 
 		float& Value = Suspicions.FindOrAdd(Player);
@@ -949,7 +962,7 @@ void ASalonPuzzle::UpdateEnd(float DeltaSeconds)
 		EndTime = 0.0f;
 		Captivity->StartRescue();
 	}
-	else if (Captivity->GetPlayers(EPlayerPlace::Burrow).IsEmpty() && !IsSolved())
+	else if (Captivity->GetPlayers(EPlayerPlace::Attic).IsEmpty() && !IsSolved())
 	{
 		Solve();
 		if (AFourFacingFearGameMode* GameMode = GetWorld()->GetAuthGameMode<AFourFacingFearGameMode>())

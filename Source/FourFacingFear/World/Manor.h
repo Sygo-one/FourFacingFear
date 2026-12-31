@@ -24,6 +24,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Where the trapdoor opens for someone in one of the rooms: next to their door */
+	FTransform GetHatchPlace(const FVector& Location) const;
+
 	/** Dims the lamps, from 0 (off) to 1. Local to this machine */
 	void SetLampMultiplier(float Multiplier) { LampMultiplier = Multiplier; }
 

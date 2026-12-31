@@ -73,6 +73,9 @@ public:
 	/** True anywhere in the cellar, map room included */
 	bool Contains(const FVector& Location) const;
 
+	/** Where the trapdoor to the captives opens: in the map room, where the creature never comes */
+	FTransform GetHatchPlace() const;
+
 	/** The maze as it is now. It is another one after each lever */
 	const FMazeGrid& GetGrid() const { return Grids[FMath::Clamp(MazeStage, 0, Grids.Num() - 1)]; }
 	int32 GetMazeStage() const { return MazeStage; }

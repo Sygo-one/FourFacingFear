@@ -28,6 +28,7 @@ public:
 
 	/** True from the start of a game until the table is free again */
 	virtual bool IsPlaying() const { return false; }
+	virtual bool IsNoisy() const override { return IsPlaying(); }
 
 protected:
 

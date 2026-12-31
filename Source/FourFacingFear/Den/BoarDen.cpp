@@ -17,6 +17,9 @@ ABoarDen::ABoarDen()
 
 	AddMesh(TEXT("Room"), TEXT("DenRoom"));
 
+	// The way out of those who pay. Nobody else has ever opened it
+	AddMesh(TEXT("Door"), TEXT("DenDoor"))->SetRelativeLocation(FVector(-10.0, -70.0, 0.0));
+
 	// Right under the lampshades of the mesh
 	const FVector LampLocations[] = { FVector(330.0, -230.0, 212.0), FVector(740.0, 0.0, 212.0), FVector(430.0, 300.0, 212.0) };
 	for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(LampLocations)); ++Index)

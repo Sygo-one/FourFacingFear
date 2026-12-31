@@ -42,14 +42,18 @@ public:
 	/** Holds a mug in the right hand, up to his mouth when Raise is 1. Must be called at every frame, on every machine */
 	void SetDrinking(bool bNewDrinking, float Raise);
 
+	/** What he hears above him, his broom, and the piano on his head. Must be called at every frame, on every machine */
+	void SetAttic(float NewListening, bool bNewBroom, const FVector& NewBroomLocation, bool bNewStunned);
+	bool IsStunned() const { return bStunned; }
+
 	/** Middle of the hand that holds the mug, in world space */
 	FVector GetMugHand(float Raise) const;
 
 	/** True once the mug can be shown in his hand */
-	bool IsHoldingMug() const { return DrinkingWeight > 0.98f; }
+	bool IsHoldingMug() const { return DrinkingWeight > 0.98f && !bStunned; }
 
 	/** True once he is in place, and the hands can be shown */
-	bool IsReadyToWrestle() const { return WrestlingWeight > 0.98f; }
+	bool IsReadyToWrestle() const { return WrestlingWeight > 0.98f && !bStunned; }
 
 protected:
 
@@ -98,6 +102,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TArray<TObjectPtr<UStaticMeshComponent>> Forearms;
 
+	/** They turn around his head when he is knocked out */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TArray<TObjectPtr<UStaticMeshComponent>> Stars;
+
 private:
 
 	EBoarEmote Emote = EBoarEmote::None;
@@ -117,4 +125,12 @@ private:
 	float DrinkingWeight = 0.0f;
 	bool bDrinking = false;
 	float MugRaise = 0.0f;
+
+	/** From 0 to 1, for his eyes on the ceiling, his arm with the broom, then his long nap */
+	float Listening = 0.0f;
+	float BroomWeight = 0.0f;
+	float StunWeight = 0.0f;
+	bool bBroom = false;
+	bool bStunned = false;
+	FVector BroomLocation = FVector::ZeroVector;
 };

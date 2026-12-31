@@ -402,6 +402,11 @@ FTransform ACellarPuzzle::GetArrival(int32 Index) const
 	return FTransform(FRotator(0.0, 90.0, 0.0), Location) * GetActorTransform();
 }
 
+FTransform ACellarPuzzle::GetHatchPlace() const
+{
+	return FTransform(FRotator(0.0, 90.0, 0.0), FVector(-850.0, -150.0, 0.0)) * GetActorTransform();
+}
+
 bool ACellarPuzzle::Contains(const FVector& Location) const
 {
 	const FVector Local = GetActorTransform().InverseTransformPosition(Location);

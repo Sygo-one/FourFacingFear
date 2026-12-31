@@ -40,6 +40,13 @@ namespace FourFacingFearBoar
 	/** On the chair, with the right shoulder in front of the opponent */
 	const FVector WrestlingOffset(0.0, -22.0, -50.0);
 	constexpr float WrestlingLean = -20.0f;
+
+	constexpr int32 NumStars = 5;
+	constexpr double StarRadius = 42.0;
+	constexpr double StarHeight = 252.0;
+
+	/** The piano has pushed him in the floor */
+	constexpr double StunDepth = 32.0;
 }
 
 ABoar::ABoar()
@@ -67,6 +74,14 @@ ABoar::ABoar()
 
 	AddArm(-1);
 	AddArm(1);
+
+	for (int32 Index = 0; Index < FourFacingFearBoar::NumStars; ++Index)
+	{
+		UStaticMeshComponent* Star = AddMesh(*FString::Printf(TEXT("Star%d"), Index), TEXT("StunStar"));
+		Star->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+		Star->SetVisibility(false);
+		Stars.Add(Star);
+	}
 }
 
 void ABoar::AddArm(int32 Side)
@@ -108,6 +123,14 @@ void ABoar::SetDrinking(bool bNewDrinking, float Raise)
 	MugRaise = Raise;
 }
 
+void ABoar::SetAttic(float NewListening, bool bNewBroom, const FVector& NewBroomLocation, bool bNewStunned)
+{
+	Listening = NewListening;
+	bBroom = bNewBroom;
+	BroomLocation = NewBroomLocation;
+	bStunned = bNewStunned;
+}
+
 FVector ABoar::GetMugHand(float Raise) const
 {
 	return GetActorTransform().TransformPosition(FMath::Lerp(FourFacingFearBoar::LowMugHand, FourFacingFearBoar::HighMugHand, static_cast<double>(Raise)));
@@ -115,7 +138,7 @@ FVector ABoar::GetMugHand(float Raise) const
 
 void ABoar::React(EBoarEmote NewEmote, const FString& Line)
 {
-	if (HasAuthority())
+	if (HasAuthority() && !bStunned)
 	{
 		MulticastReact(NewEmote, Line);
 	}
@@ -143,7 +166,9 @@ void ABoar::MulticastReact_Implementation(EBoarEmote NewEmote, const FString& Li
 		PlayVoice(SoundName);
 	}
 
-	if (!Line.IsEmpty() && AFourFacingFearPlayerState::GetLocalPlace(GetWorld()) == EPlayerPlace::Den)
+	// The rescuers hear him through the floor
+	const EPlayerPlace Place = AFourFacingFearPlayerState::GetLocalPlace(GetWorld());
+	if (!Line.IsEmpty() && (Place == EPlayerPlace::Den || Place == EPlayerPlace::Attic))
 	{
 		if (AFourFacingFearPlayerController* PlayerController = Cast<AFourFacingFearPlayerController>(GetWorld()->GetFirstPlayerController()))
 		{
@@ -241,15 +266,19 @@ void ABoar::Tick(float DeltaSeconds)
 		HeadOffset.Yaw += FMath::Sin(EmoteTime * 22.0f) * 8.0f * Raise;
 	}
 
+	// Something is above him
+	HeadOffset.Pitch += 24.0f * Listening * (1.0f - DrinkingWeight);
+
 	// His head goes back with the mug
-	DrinkingWeight = FMath::FInterpConstantTo(DrinkingWeight, bDrinking ? 1.0f : 0.0f, DeltaSeconds, 2.5f);
+	DrinkingWeight = FMath::FInterpConstantTo(DrinkingWeight, bDrinking && !bStunned ? 1.0f : 0.0f, DeltaSeconds, 2.5f);
 	HeadOffset.Pitch += 22.0f * MugRaise * DrinkingWeight;
 
 	// Sits down at the table, and stays there until the end of the match
-	WrestlingWeight = FMath::FInterpConstantTo(WrestlingWeight, bWrestling ? 1.0f : 0.0f, DeltaSeconds, 1.6f);
+	StunWeight = FMath::FInterpConstantTo(StunWeight, bStunned ? 1.0f : 0.0f, DeltaSeconds, 9.0f);
+	WrestlingWeight = FMath::FInterpConstantTo(WrestlingWeight, bWrestling && !bStunned ? 1.0f : 0.0f, DeltaSeconds, 1.6f);
 	const float Weight = FMath::SmoothStep(0.0f, 1.0f, WrestlingWeight);
 	const FRotator Lean(FourFacingFearBoar::WrestlingLean * Weight, 0.0f, 0.0f);
-	Torso->SetRelativeLocationAndRotation(FourFacingFearBoar::HipLocation - Lean.RotateVector(FourFacingFearBoar::HipLocation) + FourFacingFearBoar::WrestlingOffset * Weight, Lean);
+	Torso->SetRelativeLocationAndRotation(FourFacingFearBoar::HipLocation - Lean.RotateVector(FourFacingFearBoar::HipLocation) + FourFacingFearBoar::WrestlingOffset * Weight - FVector(0.0, 0.0, FourFacingFearBoar::StunDepth * StunWeight), Lean);
 
 	// The legs are replaced halfway, when the table hides them the most
 	const bool bSeated = Weight >= 0.5f;
@@ -268,12 +297,30 @@ void ABoar::Tick(float DeltaSeconds)
 	SeatedBody->SetRelativeLocation(Body->GetRelativeLocation());
 	Head->SetRelativeLocation(FourFacingFearBoar::NeckLocation + FVector(0.0, 0.0, BodyLift));
 	Head->SetRelativeRotation(LookRotation + HeadOffset);
+	if (StunWeight > 0.0f)
+	{
+		const FRotator Dizzy(-16.0f + 5.0f * FMath::Sin(Time * 2.6f), 12.0f * FMath::Sin(Time * 1.3f), 17.0f * FMath::Sin(Time * 2.1f));
+		Head->SetRelativeRotation(FQuat::Slerp(Head->GetRelativeRotation().Quaternion(), Dizzy.Quaternion(), StunWeight));
+	}
+	for (int32 Index = 0; Index < Stars.Num(); ++Index)
+	{
+		const double Angle = Time * 3.4 + UE_DOUBLE_TWO_PI * Index / Stars.Num();
+		const FVector Orbit(FMath::Cos(Angle) * FourFacingFearBoar::StarRadius, FMath::Sin(Angle) * FourFacingFearBoar::StarRadius, FourFacingFearBoar::StarHeight - FourFacingFearBoar::StunDepth + 5.0 * FMath::Sin(Angle * 2.0));
+		Stars[Index]->SetVisibility(bStunned);
+		Stars[Index]->SetRelativeLocationAndRotation(Orbit, FRotator(0.0, FMath::RadiansToDegrees(Angle), Time * 120.0));
+	}
 
 	for (int32 Index = 0; Index < Shoulders.Num(); ++Index)
 	{
 		const float Side = Index == 0 ? -1.0f : 1.0f;
 		Shoulders[Index]->SetRelativeRotation(FRotator(ArmPitch, -4.0f * Side, 7.0f * Side));
 		Elbows[Index]->SetRelativeRotation(FRotator(ElbowPitch, -14.0f * Side, 0.0f));
+		if (StunWeight > 0.0f)
+		{
+			// Over the edges of the piano
+			Shoulders[Index]->SetRelativeRotation(FQuat::Slerp(Shoulders[Index]->GetRelativeRotation().Quaternion(), FRotator(4.0f, 0.0f, -66.0f * Side).Quaternion(), StunWeight));
+			Elbows[Index]->SetRelativeRotation(FQuat::Slerp(Elbows[Index]->GetRelativeRotation().Quaternion(), FRotator(0.0f, 0.0f, (62.0f + 4.0f * FMath::Sin(Time * 1.7f + Index)) * Side).Quaternion(), StunWeight));
+		}
 	}
 
 	// The left forearm lies on the table during a match
@@ -297,5 +344,12 @@ void ABoar::Tick(float DeltaSeconds)
 	if (DrinkingWeight > 0.0f)
 	{
 		PlaceHand(1, GetMugHand(MugRaise), FourFacingFearBoar::RightElbowDirection, FMath::SmoothStep(0.0f, 1.0f, DrinkingWeight));
+	}
+
+	// The broom is in his right hand
+	BroomWeight = FMath::FInterpConstantTo(BroomWeight, bBroom ? 1.0f : 0.0f, DeltaSeconds, 6.0f);
+	if (BroomWeight > 0.0f)
+	{
+		PlaceHand(1, BroomLocation, FourFacingFearBoar::RightElbowDirection, BroomWeight);
 	}
 }

@@ -90,6 +90,9 @@ public:
 	/** Answer sent by the player (server only) */
 	void HandleAnswer(const APawn* Player, int32 MoveId, EWrestlingAnswer Answer);
 
+	/** Stops the match and gives the chips back (server only) */
+	void Interrupt();
+
 	EWrestlingState GetState() const { return State; }
 
 	/** From -1, the boar wins, to 1, the player wins */

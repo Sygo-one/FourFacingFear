@@ -12,7 +12,7 @@ class USoundAttenuation;
 
 /**
  *  Room of the boar, with its lamps and its music. The pivot is on the doorstep, and the room
- *  spreads along the X axis. The music can be heard from the end of the burrow.
+ *  spreads along the X axis. The music can be heard from the attic.
  */
 UCLASS()
 class FOURFACINGFEAR_API ABoarDen : public ADenActor

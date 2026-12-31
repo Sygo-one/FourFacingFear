@@ -163,6 +163,12 @@ void AHouseAmbience::PlayWorldMusic(const UObject* WorldContext, const TCHAR* Na
 	}
 }
 
+USoundAttenuation* AHouseAmbience::GetAttenuation(const UWorld* World)
+{
+	const AHouseAmbience* Ambience = Get(World);
+	return Ambience ? Ambience->NoiseAttenuation.Get() : nullptr;
+}
+
 USoundWave* AHouseAmbience::LoadSound(const TCHAR* Name)
 {
 	const FString Path = FString::Printf(TEXT("/Game/Audio/%s.%s"), Name, Name);
@@ -358,7 +364,7 @@ void AHouseAmbience::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	// Nothing of this happens in the den or in the burrow
+	// Nothing of this happens in the den or in its attic
 	const EPlayerPlace LocalPlace = AFourFacingFearPlayerState::GetLocalPlace(GetWorld());
 	if (LocalPlace != EPlayerPlace::House && Reaction != EHouseReaction::None)
 	{

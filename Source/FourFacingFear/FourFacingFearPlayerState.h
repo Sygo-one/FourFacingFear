@@ -16,8 +16,8 @@ enum class EPlayerPlace : uint8
 	/** Held by the boar */
 	Den,
 
-	/** On the way to save the others */
-	Burrow
+	/** Above the den, to save the others */
+	Attic
 };
 
 /**

@@ -2,8 +2,9 @@
 
 #include "FourFacingFearHUD.h"
 #include "Den/ArmWrestling.h"
+#include "Den/Attic.h"
 #include "Den/BoarTable.h"
-#include "Den/Burrow.h"
+#include "Den/RescueHatch.h"
 #include "Den/DrinkingDuel.h"
 #include "Den/SpyScreen.h"
 #include "CanvasItem.h"
@@ -70,6 +71,7 @@ void AFourFacingFearHUD::BeginPlay()
 	LeverTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_LeverIcon.T_LeverIcon"));
 	RingTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Ring.T_Ring"));
 	EdgeTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Edge.T_Edge"));
+	EarTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_BoarEar.T_BoarEar"));
 	HelpArmTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_HelpArm.T_HelpArm"));
 	HelpBeerTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_HelpBeer.T_HelpBeer"));
 
@@ -1057,23 +1059,130 @@ void AFourFacingFearHUD::DrawPlace()
 		return;
 	}
 
-	if (State->GetPlace() == EPlayerPlace::Den)
+	const AAttic* Attic = ADenActor::Find<AAttic>(GetWorld());
+	const bool bRescue = Attic && Attic->GetPhase() != EAtticPhase::Closed;
+	switch (State->GetPlace())
 	{
-		const bool bRich = State->GetMoney() >= AFourFacingFearPlayerState::ReleasePrice;
-		DrawWallet(*State);
-		if (bRich)
+	case EPlayerPlace::Den:
+		if (bRescue)
 		{
-			DrawWayOut();
+			DrawAttic(*Attic, false);
 		}
+		if (!bRescue || !Attic->IsBoarStunned())
+		{
+			DrawWallet(*State);
+			if (State->GetMoney() >= AFourFacingFearPlayerState::ReleasePrice)
+			{
+				DrawWayOut();
+			}
+		}
+		break;
+	case EPlayerPlace::Attic:
+		if (bRescue)
+		{
+			DrawAttic(*Attic, true);
+		}
+		break;
+	default:
+		DrawRescue();
+		break;
 	}
-	else if (State->GetPlace() == EPlayerPlace::Burrow)
+}
+
+void AFourFacingFearHUD::DrawAttic(const AAttic& Attic, bool bInAttic)
+{
+	const double Unit = Canvas->ClipY / 1080.0;
+	const FLinearColor Danger(1.0f, 0.2f, 0.1f);
+
+	if (Attic.IsBoarStunned())
 	{
-		if (const ABurrow* Burrow = ADenActor::Find<ABurrow>(GetWorld()))
+		const int32 Seconds = FMath::CeilToInt32(Attic.GetTimeLeft());
+		DrawCenteredText(FString::Printf(TEXT("RUN AWAY! THE BOAR WAKES UP IN %d"), Seconds), Seconds <= 8 ? Danger : FourFacingFearHUDStyle::Green, 0.05f, 1.8f);
+		const AFourFacingFearCharacter* Character = Cast<AFourFacingFearCharacter>(GetOwningPawn());
+		if (Character && !Character->IsInStunt())
 		{
-			const FString Keys = Burrow->IsDoorOpen() ? FString(TEXT("THE DOOR IS OPEN!")) : FString::Printf(TEXT("KEYS  %d / %d"), Burrow->GetNumKeys(), ABurrow::GetNumLocks());
-			DrawCenteredText(Keys, FourFacingFearHUDStyle::Gold, 0.05f, 1.6f);
+			const double Bounce = 10.0 * Unit * FMath::Sin(GetWorld()->GetTimeSeconds() * 4.0);
+			DrawLabel(TEXT("CLIMB THE ROPE!"), PlacePointer(Attic.GetRopeLocation()) + FVector2D(0.0, Bounce), 1.7f);
 		}
+		return;
 	}
+	if (Attic.GetPhase() == EAtticPhase::Crack || Attic.GetPhase() == EAtticPhase::Fallen)
+	{
+		return;
+	}
+
+	// The ear of the boar, and what goes in it
+	const bool bAngry = Attic.GetPhase() == EAtticPhase::Knock;
+	const float Noise = Attic.GetNoise();
+	const FLinearColor Color = Noise > 0.7f || bAngry ? Danger : (Noise > 0.4f ? FourFacingFearHUDStyle::Gold : FourFacingFearHUDStyle::Green);
+	const FBox2D Bar = DrawBar(0.075f, 0.4f, 0.026f);
+	DrawRect(Color, Bar.Min.X, Bar.Min.Y, (Bar.Max.X - Bar.Min.X) * FMath::Clamp(Noise, 0.0f, 1.0f), Bar.Max.Y - Bar.Min.Y);
+	const double Shiver = 7.0 * Unit * FMath::Square(Noise);
+	const FVector2D Ear(Bar.Min.X - 62.0 * Unit + FMath::FRandRange(-Shiver, Shiver), (Bar.Min.Y + Bar.Max.Y) * 0.5 + FMath::FRandRange(-Shiver, Shiver));
+	DrawPicture(EarTexture, Ear, (92.0 + 34.0 * Noise) * Unit);
+	if (bInAttic || bAngry)
+	{
+		DrawEdge(Danger, bAngry ? 0.9f : FMath::Max(0.0f, (Noise - 0.55f) * 1.6f));
+	}
+
+	FString Help;
+	FLinearColor HelpColor = FourFacingFearHUDStyle::Cream;
+	if (bAngry)
+	{
+		Help = bInAttic ? TEXT("HE HEARD YOU!") : TEXT("HE HEARD THEM!");
+		HelpColor = Danger;
+	}
+	else if (Attic.IsCovered())
+	{
+		Help = bInAttic ? TEXT("SOMEONE PLAYS BELOW: HE HEARS LESS. PUSH!") : TEXT("YOUR GAME COVERS THEIR NOISE!");
+		HelpColor = FourFacingFearHUDStyle::Green;
+	}
+	else
+	{
+		Help = bInAttic ? TEXT("WALK AGAINST THE PIANO TO PUSH IT. STOP BEFORE HE HEARS YOU") : TEXT("START A GAME TO COVER THEIR NOISE");
+	}
+	DrawCenteredText(Help, HelpColor, 0.125f, 1.2f);
+}
+
+FVector2D AFourFacingFearHUD::PlacePointer(const FVector& Goal) const
+{
+	FVector View;
+	FRotator ViewRotation;
+	GetOwningPlayerController()->GetPlayerViewPoint(View, ViewRotation);
+	const FVector Local = ViewRotation.UnrotateVector(Goal - View);
+	const FVector Projected = Project(Goal);
+	FVector2D Place(Projected.X, Projected.Y);
+	if (Local.X < 1.0)
+	{
+		// Behind: on the side where the player has to turn
+		Place = FVector2D(Local.Y > 0.0 ? Canvas->ClipX : 0.0, Canvas->ClipY * 0.5);
+	}
+	Place.X = FMath::Clamp(Place.X, Canvas->ClipX * 0.06, Canvas->ClipX * 0.94);
+	Place.Y = FMath::Clamp(Place.Y, Canvas->ClipY * 0.28, Canvas->ClipY * 0.74);
+	return Place;
+}
+
+void AFourFacingFearHUD::DrawRescue()
+{
+	const APawn* Pawn = GetOwningPawn();
+	const ARescueHatch* Hatch = Pawn ? ARescueHatch::FindClosest(GetWorld(), Pawn->GetActorLocation()) : nullptr;
+	const FString Names = Hatch ? ARescueHatch::GetCaptives(GetWorld()) : FString();
+	if (Names.IsEmpty())
+	{
+		return;
+	}
+
+	// The words above the trapdoor are enough when it is close
+	const double Distance = FVector::Dist(Pawn->GetActorLocation(), Hatch->GetActorLocation());
+	if (Distance < 420.0 || Distance > 12000.0)
+	{
+		return;
+	}
+	const FString Text = FString::Printf(TEXT("SAVE %s   %d m"), *Names, FMath::RoundToInt32(Distance / 100.0));
+	FVector2D Place = PlacePointer(Hatch->GetActorLocation() + FVector(0.0, 0.0, 150.0));
+	const double HalfWidth = MeasureText(Text, 1.3f).X * 0.5 + Canvas->ClipX * 0.02;
+	Place.X = FMath::Clamp(Place.X, HalfWidth, Canvas->ClipX - HalfWidth);
+	DrawLabel(Text, Place, 1.3f);
 }
 
 void AFourFacingFearHUD::DrawRadio()
@@ -1170,20 +1279,7 @@ void AFourFacingFearHUD::DrawSearch(const ASalonPuzzle& Salon)
 			continue;
 		}
 
-		FVector View;
-		FRotator ViewRotation;
-		GetOwningPlayerController()->GetPlayerViewPoint(View, ViewRotation);
-		const FVector Goal = It->GetActorLocation() + FVector(0.0, 0.0, 130.0);
-		const FVector Local = ViewRotation.UnrotateVector(Goal - View);
-		const FVector Projected = Project(Goal);
-		FVector2D Place(Projected.X, Projected.Y);
-		if (Local.X < 1.0)
-		{
-			// Behind: on the side where the player has to turn
-			Place = FVector2D(Local.Y > 0.0 ? Canvas->ClipX : 0.0, Canvas->ClipY * 0.5);
-		}
-		Place.X = FMath::Clamp(Place.X, Canvas->ClipX * 0.06, Canvas->ClipX * 0.94);
-		Place.Y = FMath::Clamp(Place.Y, Canvas->ClipY * 0.28, Canvas->ClipY * 0.74);
+		const FVector2D Place = PlacePointer(It->GetActorLocation() + FVector(0.0, 0.0, 130.0));
 		const double Unit = Canvas->ClipY / 1080.0;
 		const FLinearColor Tint(1.0f, 1.0f, 1.0f, static_cast<float>(Alpha));
 		DrawBrush(Place, FVector2D(26.0, 44.0) * Unit, FLinearColor(0.004f, 0.003f, 0.003f, 0.7f * static_cast<float>(Alpha)));

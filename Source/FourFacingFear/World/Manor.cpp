@@ -190,6 +190,13 @@ void AManor::BeginPlay()
 	}
 }
 
+FTransform AManor::GetHatchPlace(const FVector& Location) const
+{
+	// Next to the wall between the two rooms, turned towards the middle of the room
+	const double Side = GetActorTransform().InverseTransformPosition(Location).Y < 0.0 ? -1.0 : 1.0;
+	return FTransform(FRotator(0.0, 90.0 * Side, 0.0), FVector(180.0, 200.0 * Side, 0.0)) * GetActorTransform();
+}
+
 void AManor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);

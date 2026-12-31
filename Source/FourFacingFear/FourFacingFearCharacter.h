@@ -21,6 +21,36 @@ struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
 
+/** Movement that the player does not control: a fall through a ceiling, or a rope. Nothing stops it */
+USTRUCT()
+struct FStunt
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FVector Start = FVector::ZeroVector;
+
+	/** The curve goes towards these two points without reaching them */
+	UPROPERTY()
+	FVector StartPull = FVector::ZeroVector;
+
+	UPROPERTY()
+	FVector EndPull = FVector::ZeroVector;
+
+	UPROPERTY()
+	FVector End = FVector::ZeroVector;
+
+	/** In seconds. 0 when there is no stunt */
+	UPROPERTY()
+	float Duration = 0.0f;
+
+	/** Faster and faster, with a hard landing */
+	UPROPERTY()
+	bool bFalling = false;
+
+	FVector GetLocation(float Age) const;
+};
+
 /**
  *  A basic first person character
  */
@@ -90,6 +120,9 @@ protected:
 
 	UPROPERTY(Replicated)
 	FVector HidingExit = FVector::ZeroVector;
+
+	UPROPERTY(ReplicatedUsing=OnRep_Stunt)
+	FStunt Stunt;
 	
 public:
 	AFourFacingFearCharacter();
@@ -114,6 +147,11 @@ public:
 
 	/** True while the player cannot do anything else than play or watch */
 	bool IsBusy() const;
+
+	/** Moves the player along a curve on every machine (server only) */
+	void StartStunt(const FStunt& NewStunt);
+	void StopStunt();
+	bool IsInStunt() const { return Stunt.Duration > 0.0f; }
 
 	/** What the player can use right now, or null */
 	AActor* FindInteractable() const;
@@ -156,6 +194,15 @@ protected:
 
 	UFUNCTION()
 	void OnRep_Hiding();
+
+	UFUNCTION()
+	void OnRep_Stunt();
+	void UpdateStunt(float DeltaSeconds);
+
+	/** While the boar is knocked out, only the rope matters */
+	bool IsForbidden(const AActor* Target) const;
+
+	float StuntAge = 0.0f;
 
 	UFUNCTION(Server, Reliable)
 	void ServerStopHiding();

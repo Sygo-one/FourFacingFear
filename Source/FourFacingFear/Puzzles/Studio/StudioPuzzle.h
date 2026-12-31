@@ -124,6 +124,9 @@ public:
 	FTransform GetArrival(int32 Index) const;
 	bool Contains(const FVector& Location) const;
 
+	/** Where the trapdoor to the captives opens: next to the photos */
+	FTransform GetHatchPlace() const;
+
 	/** True if there is a figure on a mark */
 	bool IsPlaceTaken(int32 Place) const { return Places.IsValidIndex(Place) && Places[Place].Kind != EStudioKind::None; }
 

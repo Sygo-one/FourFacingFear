@@ -55,6 +55,9 @@ public:
 	/** Same thing, but follows the volume of the music */
 	static void PlayWorldMusic(const UObject* WorldContext, const TCHAR* Name, const FVector& Location, float Volume);
 
+	/** Distance and walls of the noises of the house. Null without an ambience */
+	static USoundAttenuation* GetAttenuation(const UWorld* World);
+
 	/** Loads a sound of the Audio folder, or returns null with a warning */
 	static USoundWave* LoadSound(const TCHAR* Name);
 

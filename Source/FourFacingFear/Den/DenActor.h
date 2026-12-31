@@ -31,7 +31,7 @@ struct FChipPile
 };
 
 /**
- *  Base of everything found in the den and the burrow.
+ *  Base of everything found in the den and its attic.
  *  Their meshes are created by Tools/SetupProject.bat, so they are loaded by name.
  */
 UCLASS(Abstract)
@@ -59,6 +59,9 @@ public:
 
 	/** Chips of a player on this table (server only) */
 	virtual int32 GetChipsOf(const APawn* Player) const { return 0; }
+
+	/** True while someone uses it: the boar does not hear what happens in the attic (server only) */
+	virtual bool IsNoisy() const { return false; }
 
 protected:
 

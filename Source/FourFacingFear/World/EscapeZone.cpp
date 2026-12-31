@@ -122,7 +122,7 @@ void AEscapeZone::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, A
 	{
 		Captivity->StartRescue();
 	}
-	else if (Captivity->GetPlayers(EPlayerPlace::Burrow).IsEmpty())
+	else if (Captivity->GetPlayers(EPlayerPlace::Attic).IsEmpty())
 	{
 		if (bLeadsToCellar)
 		{

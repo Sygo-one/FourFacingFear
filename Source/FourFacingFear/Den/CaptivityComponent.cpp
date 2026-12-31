@@ -1,10 +1,9 @@
 // Four Facing Fear
 
 #include "CaptivityComponent.h"
+#include "Attic.h"
 #include "Boar.h"
 #include "BoarDen.h"
-#include "Burrow.h"
-#include "BurrowHatch.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FourFacingFear.h"
@@ -18,7 +17,9 @@
 #include "Puzzles/PuzzleBase.h"
 #include "Puzzles/Salon/SalonPuzzle.h"
 #include "Puzzles/Studio/StudioPuzzle.h"
+#include "RescueHatch.h"
 #include "TimerManager.h"
+#include "World/Manor.h"
 
 namespace FourFacingFearCaptivity
 {
@@ -106,6 +107,7 @@ void UCaptivityComponent::MovePlayer(AFourFacingFearCharacter* Character, const 
 		}
 
 		const FRotator Rotation = Destination.Rotator();
+		MovedCharacter->StopStunt();
 		MovedCharacter->GetCharacterMovement()->StopMovementImmediately();
 
 		// Try to find a free spot first
@@ -221,11 +223,11 @@ void UCaptivityComponent::JoinOthers(AFourFacingFearCharacter* Character)
 	const FString Message = TEXT("WELCOME BACK. THE OTHERS ARE HERE.");
 
 	// Everybody else is looking for the captives
-	const ABurrow* Burrow = ADenActor::Find<ABurrow>(GetWorld());
-	const int32 NumRescuers = GetPlayers(EPlayerPlace::Burrow).Num();
-	if (Burrow && NumRescuers > 0 && GetPlayers(EPlayerPlace::House).Num() <= 1)
+	const AAttic* Attic = ADenActor::Find<AAttic>(GetWorld());
+	const int32 NumRescuers = GetPlayers(EPlayerPlace::Attic).Num();
+	if (Attic && !bEscaping && NumRescuers > 0 && GetPlayers(EPlayerPlace::House).Num() <= 1)
 	{
-		MovePlayer(Character, Burrow->GetEntrance(NumRescuers), EPlayerPlace::Burrow, Message, FourFacingFearCaptivity::Hint);
+		MovePlayer(Character, Attic->GetArrival(NumRescuers), EPlayerPlace::Attic, Message, FourFacingFearCaptivity::Hint);
 		return;
 	}
 
@@ -293,7 +295,7 @@ void UCaptivityComponent::TakePlayer(AFourFacingFearCharacter* Character, const 
 {
 	const ABoarDen* Den = ADenActor::Find<ABoarDen>(GetWorld());
 	AFourFacingFearPlayerState* State = AFourFacingFearPlayerState::Get(Character);
-	if (!Den || !State || State->GetPlace() == EPlayerPlace::Den || bDenOpened)
+	if (!Den || !State || State->GetPlace() == EPlayerPlace::Den || bEscaping)
 	{
 		return;
 	}
@@ -349,56 +351,59 @@ void UCaptivityComponent::ReleasePlayer(AFourFacingFearCharacter* Character, con
 
 void UCaptivityComponent::StartRescue()
 {
-	ABurrow* Burrow = ADenActor::Find<ABurrow>(GetWorld());
-	if (bDenOpened || !IsAnyoneHeld())
+	AAttic* Attic = ADenActor::Find<AAttic>(GetWorld());
+	if (bEscaping || !IsAnyoneHeld())
 	{
 		return;
 	}
-	if (!Burrow)
+	if (!Attic)
 	{
-		UE_LOG(LogFourFacingFear, Error, TEXT("There is no burrow: everybody goes home."));
+		UE_LOG(LogFourFacingFear, Error, TEXT("There is no attic: everybody goes home."));
 		SendEveryoneHome();
 		return;
 	}
 
-	// Someone may already be looking for the keys
-	int32 Index = GetPlayers(EPlayerPlace::Burrow).Num();
+	// Someone may already be up there
+	int32 Index = GetPlayers(EPlayerPlace::Attic).Num();
 	if (Index == 0)
 	{
-		Burrow->Open();
+		Attic->Open();
 	}
 
 	for (AFourFacingFearCharacter* Character : GetPlayers(EPlayerPlace::House))
 	{
-		MovePlayer(Character, Burrow->GetEntrance(Index++), EPlayerPlace::Burrow, TEXT("FIND THE KEYS. THEN FOLLOW THE MUSIC."), FourFacingFearCaptivity::Hint);
+		MovePlayer(Character, Attic->GetArrival(Index++), EPlayerPlace::Attic, TEXT("THE BOAR IS UNDER YOUR FEET. PUSH THE PIANO ABOVE HIM."), FourFacingFearCaptivity::Hint);
 	}
-}
-
-void UCaptivityComponent::HandleDenOpened()
-{
-	bDenOpened = true;
-	GetWorld()->GetTimerManager().SetTimer(EscapeTimerHandle, this, &UCaptivityComponent::SendEveryoneHome, EscapeDelay, false);
-
-	if (ABoar* Boar = ADenActor::Find<ABoar>(GetWorld()))
+	for (AFourFacingFearCharacter* Character : GetPlayers(EPlayerPlace::Den))
 	{
-		Boar->React(EBoarEmote::Angry, TEXT("WHO OPENED THAT DOOR?! GET OUT! ALL OF YOU!"));
-	}
-
-	for (const EPlayerPlace Place : { EPlayerPlace::Den, EPlayerPlace::Burrow })
-	{
-		for (AFourFacingFearCharacter* Character : GetPlayers(Place))
+		if (AFourFacingFearPlayerController* PlayerController = Character->GetController<AFourFacingFearPlayerController>())
 		{
-			if (AFourFacingFearPlayerController* PlayerController = Character->GetController<AFourFacingFearPlayerController>())
-			{
-				PlayerController->ClientShowMessage(TEXT("THE DOOR IS OPEN!"), FourFacingFearCaptivity::GoodNews);
-			}
+			PlayerController->ClientShowMessage(TEXT("YOUR FRIENDS ARE IN THE CEILING! PLAY, SO THAT HE DOES NOT HEAR THEM."), FourFacingFearCaptivity::GoodNews);
 		}
 	}
 }
 
+void UCaptivityComponent::HandleBoarStunned()
+{
+	bEscaping = true;
+	GetWorld()->GetTimerManager().SetTimer(EscapeTimerHandle, this, &UCaptivityComponent::SendEveryoneHome, AAttic::StunDuration, false);
+}
+
+void UCaptivityComponent::LeaveWithRope(AFourFacingFearCharacter* Character, float Delay)
+{
+	FTimerHandle ClimbTimerHandle;
+	GetWorld()->GetTimerManager().SetTimer(ClimbTimerHandle, FTimerDelegate::CreateWeakLambda(this, [this, WeakCharacter = TWeakObjectPtr<AFourFacingFearCharacter>(Character)]()
+	{
+		if (WeakCharacter.IsValid())
+		{
+			SendHome(WeakCharacter.Get(), TEXT("YOU ARE OUT!"));
+		}
+	}), Delay, false);
+}
+
 void UCaptivityComponent::SendEveryoneHome()
 {
-	for (const EPlayerPlace Place : { EPlayerPlace::Den, EPlayerPlace::Burrow })
+	for (const EPlayerPlace Place : { EPlayerPlace::Den, EPlayerPlace::Attic })
 	{
 		for (AFourFacingFearCharacter* Character : GetPlayers(Place))
 		{
@@ -406,13 +411,14 @@ void UCaptivityComponent::SendEveryoneHome()
 		}
 	}
 
-	bDenOpened = false;
+	bEscaping = false;
+	GetWorld()->GetTimerManager().ClearTimer(EscapeTimerHandle);
 
 	// Once the screens are black
-	if (ABurrow* Burrow = ADenActor::Find<ABurrow>(GetWorld()))
+	if (AAttic* Attic = ADenActor::Find<AAttic>(GetWorld()))
 	{
 		FTimerHandle CloseTimerHandle;
-		GetWorld()->GetTimerManager().SetTimer(CloseTimerHandle, Burrow, &ABurrow::Close, 1.0f, false);
+		GetWorld()->GetTimerManager().SetTimer(CloseTimerHandle, Attic, &AAttic::Close, 1.0f, false);
 	}
 }
 
@@ -433,70 +439,85 @@ bool UCaptivityComponent::IsHouseStuck(const TArray<AFourFacingFearCharacter*>& 
 	return false;
 }
 
-void UCaptivityComponent::UpdateHatch(float DeltaTime)
+FTransform UCaptivityComponent::GetHatchPlace(const AFourFacingFearCharacter* Character) const
+{
+	const FVector Location = Character->GetActorLocation();
+	const ACellarPuzzle* Cellar = ADenActor::Find<ACellarPuzzle>(GetWorld());
+	if (Cellar && Cellar->Contains(Location))
+	{
+		return Cellar->GetHatchPlace();
+	}
+	const AStudioPuzzle* Studio = ADenActor::Find<AStudioPuzzle>(GetWorld());
+	if (Studio && Studio->Contains(Location))
+	{
+		return Studio->GetHatchPlace();
+	}
+	const ASalonPuzzle* Salon = ADenActor::Find<ASalonPuzzle>(GetWorld());
+	if (Salon && Salon->Contains(Location))
+	{
+		return Salon->GetHatchPlace();
+	}
+	if (const AManor* Manor = ADenActor::Find<AManor>(GetWorld()))
+	{
+		return Manor->GetHatchPlace(Location);
+	}
+	return FTransform(Location - FVector(0.0, 0.0, Character->GetDefaultHalfHeight()));
+}
+
+void UCaptivityComponent::UpdateHatches(float DeltaTime)
 {
 	const TArray<AFourFacingFearCharacter*> Players = GetPlayers(EPlayerPlace::House);
-	const bool bRescueStarted = !GetPlayers(EPlayerPlace::Burrow).IsEmpty();
-	const bool bNeeded = !Players.IsEmpty() && !bDenOpened && IsAnyoneHeld() && (bRescueStarted || IsHouseStuck(Players));
+	const bool bRescueStarted = !GetPlayers(EPlayerPlace::Attic).IsEmpty();
+	const bool bNeeded = !Players.IsEmpty() && !bEscaping && IsAnyoneHeld() && (bRescueStarted || IsHouseStuck(Players));
 
 	StuckDuration = bNeeded ? StuckDuration + DeltaTime : 0.0f;
 
 	if (!bNeeded)
 	{
-		if (Hatch)
+		for (ARescueHatch* Hatch : Hatches)
 		{
-			Hatch->Destroy();
-			Hatch = nullptr;
+			if (IsValid(Hatch))
+			{
+				Hatch->Destroy();
+			}
 		}
+		Hatches.Reset();
 		return;
 	}
-
-	if (Hatch || StuckDuration < HatchDelay)
+	if (StuckDuration < HatchDelay)
 	{
 		return;
 	}
 
-	// On the floor next to a player, on the side with the most room
-	const AFourFacingFearCharacter* Player = Players[0];
-	const FVector Start = Player->GetActorLocation();
-	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(HatchTrace), false, Player);
-
-	FVector BestDirection = FVector::ForwardVector;
-	double BestDistance = 0.0;
-	for (int32 Index = 0; Index < 8; ++Index)
+	// One in each place where somebody is
+	const bool bFirst = Hatches.IsEmpty();
+	for (const AFourFacingFearCharacter* Character : Players)
 	{
-		const FVector Direction = FRotator(0.0, 45.0 * Index, 0.0).Vector();
-		FHitResult Hit;
-		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Direction * 400.0, ECC_Visibility, QueryParams);
-		const double Distance = bHit ? Hit.Distance : 400.0;
-		if (Distance > BestDistance)
+		const FTransform Place = GetHatchPlace(Character);
+		const bool bOpened = Hatches.ContainsByPredicate([&Place](const ARescueHatch* Hatch) { return IsValid(Hatch) && FVector::Dist(Hatch->GetActorLocation(), Place.GetLocation()) < 300.0; });
+		if (bOpened)
 		{
-			BestDistance = Distance;
-			BestDirection = Direction;
+			continue;
+		}
+
+		FActorSpawnParameters SpawnParameters;
+		SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ARescueHatch* Hatch = GetWorld()->SpawnActor<ARescueHatch>(Place.GetLocation(), Place.Rotator(), SpawnParameters))
+		{
+			Hatch->OnUsed.AddUObject(this, &UCaptivityComponent::HandleHatchUsed);
+			Hatches.Add(Hatch);
 		}
 	}
 
-	FVector Location = Start + BestDirection * FMath::Clamp(BestDistance - 90.0, 0.0, 170.0);
-	FHitResult FloorHit;
-	if (GetWorld()->LineTraceSingleByChannel(FloorHit, Location, Location - FVector(0.0, 0.0, 400.0), ECC_Visibility, QueryParams))
+	if (bFirst && !Hatches.IsEmpty())
 	{
-		Location = FloorHit.ImpactPoint;
-	}
-
-	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	Hatch = GetWorld()->SpawnActor<ABurrowHatch>(Location, FRotator::ZeroRotator, SpawnParameters);
-	if (!Hatch)
-	{
-		return;
-	}
-	Hatch->OnUsed.AddUObject(this, &UCaptivityComponent::HandleHatchUsed);
-
-	for (AFourFacingFearCharacter* Character : Players)
-	{
-		if (AFourFacingFearPlayerController* PlayerController = Character->GetController<AFourFacingFearPlayerController>())
+		const FString Message = FString::Printf(TEXT("A TRAPDOOR HAS OPENED. GO SAVE %s!"), *ARescueHatch::GetCaptives(GetWorld()));
+		for (const AFourFacingFearCharacter* Character : Players)
 		{
-			PlayerController->ClientShowMessage(TEXT("A TRAPDOOR HAS OPENED IN THE FLOOR."), FourFacingFearCaptivity::Hint);
+			if (AFourFacingFearPlayerController* PlayerController = Character->GetController<AFourFacingFearPlayerController>())
+			{
+				PlayerController->ClientShowMessage(Message, FourFacingFearCaptivity::Hint);
+			}
 		}
 	}
 }
@@ -517,10 +538,16 @@ void UCaptivityComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 
 	// The captives left on their own while the others were looking for them
-	if (!bDenOpened && !IsAnyoneHeld() && !GetPlayers(EPlayerPlace::Burrow).IsEmpty())
+	if (!bEscaping && !IsAnyoneHeld() && !GetPlayers(EPlayerPlace::Attic).IsEmpty())
 	{
 		SendEveryoneHome();
 	}
 
-	UpdateHatch(DeltaTime);
+	// The last one has climbed the rope
+	if (bEscaping && !IsAnyoneHeld() && GetPlayers(EPlayerPlace::Attic).IsEmpty())
+	{
+		SendEveryoneHome();
+	}
+
+	UpdateHatches(DeltaTime);
 }

@@ -8,6 +8,7 @@
 #include "FourFacingFearHUD.generated.h"
 
 class UFont;
+class AAttic;
 class AFourFacingFearPlayerState;
 class AInteractiveSpot;
 class ASalonPuzzle;
@@ -19,7 +20,7 @@ enum class EGameKey : uint8;
 
 /**
  *  Everything drawn on the screen during a run: center dot, key on the object the player looks at, dots on
- *  the other ones, messages, wallet of the den and keys of the burrow.
+ *  the other ones, messages, wallet of the den and noise of the attic.
  */
 UCLASS()
 class FOURFACINGFEAR_API AFourFacingFearHUD : public AHUD
@@ -119,8 +120,17 @@ protected:
 	/** Bar centered on the screen. Y and the size are fractions of the height */
 	FBox2D DrawBar(float Y, float Width, float Height);
 
-	/** Wallet or keys, depending on where the player is */
+	/** Wallet, noise of the attic or way to the captives, depending on where the player is */
 	void DrawPlace();
+
+	/** What the boar hears, for the rescuers and for the captives who cover them. Then the way out */
+	void DrawAttic(const AAttic& Attic, bool bInAttic);
+
+	/** Shows the trapdoor from anywhere in the house */
+	void DrawRescue();
+
+	/** Place on the screen of something that can be behind a wall, or behind the player */
+	FVector2D PlacePointer(const FVector& Goal) const;
 
 	/** Who talks in the walkie-talkies, and the levers of the cellar */
 	void DrawRadio();
@@ -189,6 +199,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> EdgeTexture;
+
+	/** Ear of the boar. Made by RawMesh/Sculpt/ear.py */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> EarTexture;
 
 	/** Rules of the duels. Made by RawMesh/Sculpt/help_ui.py */
 	UPROPERTY(Transient)

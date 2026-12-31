@@ -21,6 +21,7 @@ public:
 	ADenSink();
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual bool IsNoisy() const override { return ScrubTime < 1.5f; }
 
 protected:
 

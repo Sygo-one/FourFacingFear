@@ -439,6 +439,19 @@ void ADrinkingDuel::LeaveTable()
 	SetState(EDrinkingState::Idle);
 }
 
+void ADrinkingDuel::Interrupt()
+{
+	if (!IsPlaying())
+	{
+		return;
+	}
+	if (State != EDrinkingState::Over)
+	{
+		FinishBet(Bet);
+	}
+	LeaveTable();
+}
+
 void ADrinkingDuel::UpdateDuel(float DeltaSeconds)
 {
 	if (!IsPlaying())

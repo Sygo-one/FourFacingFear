@@ -44,6 +44,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	virtual int32 GetChipsOf(const APawn* Player) const override;
+	virtual bool IsNoisy() const override { return bSpinning; }
 
 protected:
 

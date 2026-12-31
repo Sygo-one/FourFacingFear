@@ -2,9 +2,9 @@
 
 #include "BoarTable.h"
 #include "ArmWrestling.h"
+#include "Attic.h"
 #include "BlackjackTable.h"
 #include "Boar.h"
-#include "Burrow.h"
 #include "CaptivityComponent.h"
 #include "DenSigns.h"
 #include "DrinkingDuel.h"
@@ -59,9 +59,9 @@ FVector ABoarTable::GetWayOut() const
 
 void ABoarTable::RefreshPayPrompt()
 {
-	// Free once the rescuers have opened it
-	const ABurrow* Burrow = Find<ABurrow>(GetWorld());
-	const bool bOpen = Burrow && Burrow->IsDoorOpen();
+	// Nobody can take the money of a boar under a piano
+	const AAttic* Attic = Find<AAttic>(GetWorld());
+	const bool bOpen = Attic && Attic->IsBoarStunned();
 	PaySpot->SetPrompt(bOpen ? FString() : FString::Printf(TEXT("Pay %d {coin} and leave"), AFourFacingFearPlayerState::ReleasePrice));
 	PaySpot->SetActorEnableCollision(!bOpen);
 }

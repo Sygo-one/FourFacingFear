@@ -65,6 +65,9 @@ public:
 	FTransform GetArrival(int32 Index) const;
 	bool Contains(const FVector& Location) const;
 
+	/** Where the trapdoor to the captives opens: next to the doormat. Momo does not look there */
+	FTransform GetHatchPlace() const;
+
 	/** Dims the lamps, from 0 (off) to 1. Local to this machine */
 	void SetLampMultiplier(float Multiplier) { LampMultiplier = Multiplier; }
 

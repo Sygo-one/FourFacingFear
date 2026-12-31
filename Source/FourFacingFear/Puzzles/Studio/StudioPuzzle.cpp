@@ -373,6 +373,11 @@ FTransform AStudioPuzzle::GetArrival(int32 Index) const
 	return FTransform(FRotator::ZeroRotator, Location) * GetActorTransform();
 }
 
+FTransform AStudioPuzzle::GetHatchPlace() const
+{
+	return FTransform(FRotator(0.0, 0.0, 0.0), FVector(-625.0, 240.0, 0.0)) * GetActorTransform();
+}
+
 bool AStudioPuzzle::Contains(const FVector& Location) const
 {
 	const FVector Local = GetActorTransform().InverseTransformPosition(Location);
@@ -1194,7 +1199,7 @@ void AStudioPuzzle::UpdateEnd(float DeltaSeconds)
 	}
 
 	// Nobody leaves without the others
-	const bool bTogether = !Captivity->IsAnyoneHeld() && Captivity->GetPlayers(EPlayerPlace::Burrow).IsEmpty();
+	const bool bTogether = !Captivity->IsAnyoneHeld() && Captivity->GetPlayers(EPlayerPlace::Attic).IsEmpty();
 	EndTime = bTogether ? EndTime + DeltaSeconds : 0.0f;
 	if (!bTogether && Captivity->IsAnyoneHeld() && !Captivity->GetPlayers(EPlayerPlace::House).IsEmpty())
 	{

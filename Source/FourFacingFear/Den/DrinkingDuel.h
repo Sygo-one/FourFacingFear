@@ -64,6 +64,9 @@ public:
 	/** Sent by the player, who plays on their own machine so that the network delay does not matter (server only) */
 	void HandleReport(const APawn* Player, float NewProgress, bool bNewPouring, bool bCaught);
 
+	/** Stops the duel and gives the chips back (server only) */
+	void Interrupt();
+
 	EDrinkingState GetState() const { return State; }
 
 	/** Also true during the end of the duel, while the player is already free */
