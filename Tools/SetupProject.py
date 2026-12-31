@@ -59,6 +59,16 @@ DEN_COLORS = {
     "TeamYellow": ((0.66, 0.38, 0.02), 0.7, 0.0),
     "TeamBlue": ((0.012, 0.085, 0.42), 0.7, 0.0),
     "TeamGreen": ((0.015, 0.25, 0.045), 0.7, 0.0),
+    "TeamPink": ((0.78, 0.13, 0.36), 0.7, 0.0),
+    "Skin": ((0.62, 0.58, 0.50), 0.4, 0.0),
+    "SkinPorcelain": ((0.62, 0.58, 0.50), 0.4, 0.0),
+    "SkinPeach": ((0.64, 0.36, 0.23), 0.4, 0.0),
+    "SkinTan": ((0.42, 0.215, 0.11), 0.4, 0.0),
+    "SkinBrown": ((0.20, 0.088, 0.042), 0.4, 0.0),
+    "SkinDark": ((0.085, 0.038, 0.02), 0.4, 0.0),
+    "SkinGreen": ((0.24, 0.42, 0.13), 0.4, 0.0),
+    "SkinBlue": ((0.20, 0.40, 0.60), 0.4, 0.0),
+    "SkinPurple": ((0.33, 0.17, 0.50), 0.4, 0.0),
     "Hair": ((0.045, 0.027, 0.015), 0.75, 0.0),
     "HairBlack": ((0.012, 0.012, 0.013), 0.7, 0.0),
     "HairBlond": ((0.62, 0.40, 0.12), 0.75, 0.0),
@@ -104,10 +114,9 @@ DEN_MESHES += ["Studio" + name for name in ("Camera", "Backdrop", "Curtain", "Ma
 NUM_BACKDROPS = 5
 
 # The faces of the players, their lamp, and the theater of the menus
-NUM_LOOKS = 8
-DEN_MESHES += [f"Look{part}{index}" for part in ("Eyes", "Mouth", "Hair") for index in range(NUM_LOOKS)]
-DEN_MESHES += ["LookHead", "FigureLamp", "LobbyStage"]
-PLAYER_COLORS = ("Red", "Yellow", "Blue", "Green")
+NUM_LOOKS = {"Eyes": 8, "Mouth": 8, "Hair": 16}
+DEN_MESHES += [f"Look{part}{index}" for part, count in NUM_LOOKS.items() for index in range(count)]
+DEN_MESHES += ["LookHead", "LookNeck", "FigureLamp", "LobbyStage"]
 PLAYER_ARMS = ("PlayerGrip", "PlayerSleeve", "PlayerScrub")
 
 # Drawn on the screen
@@ -176,10 +185,11 @@ def import_file(path, folder, options=None):
 
 def import_texture(folder, name, never_stream):
     is_normal = name.endswith("_Normal")
+    is_mask = name.endswith("_Mask")
     texture = import_file(os.path.join(MESHES, folder, name + ".png"), f"/Game/{folder}")
     if name not in imported:
         return texture
-    texture.set_editor_property("srgb", not is_normal)
+    texture.set_editor_property("srgb", not is_normal and not is_mask)
     if is_normal:
         texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
     # The monster is only seen for a second: it must be sharp right away
@@ -419,6 +429,51 @@ def create_plain(folder, name, color, roughness, metallic=0.0, glow=0.0):
     return finish_material(material)
 
 
+def create_player_arm(part):
+    """Arm whose sleeve and skin are painted by the game. The mask has the light of the sleeve, the light of the skin, then the rest"""
+    mask = import_texture("Den", f"T_{part}_Mask", False)
+    material = get_material("Den", f"M_{part}Paint")
+    if not material:
+        return
+
+    def add_sample(texture, y, sampler):
+        sample = materials.create_material_expression(material, unreal.MaterialExpressionTextureSample, -900, y)
+        sample.set_editor_property("texture", unreal.load_asset(texture) if isinstance(texture, str) else texture)
+        sample.set_editor_property("sampler_type", sampler)
+        return sample
+
+    def multiply(first, first_output, second, second_output, y):
+        node = materials.create_material_expression(material, unreal.MaterialExpressionMultiply, -350, y)
+        materials.connect_material_expressions(first, first_output, node, "A")
+        materials.connect_material_expressions(second, second_output, node, "B")
+        return node
+
+    def add(first, second, y):
+        node = materials.create_material_expression(material, unreal.MaterialExpressionAdd, -150, y)
+        materials.connect_material_expressions(first, "", node, "A")
+        materials.connect_material_expressions(second, "", node, "B")
+        return node
+
+    def paint(name, output, scale, y):
+        color = materials.create_material_expression(material, unreal.MaterialExpressionVectorParameter, -900, y)
+        color.set_editor_property("parameter_name", name)
+        color.set_editor_property("default_value", unreal.LinearColor(0.5, 0.5, 0.5, 1.0))
+        light = materials.create_material_expression(material, unreal.MaterialExpressionMultiply, -600, y)
+        light.set_editor_property("const_b", scale)
+        materials.connect_material_expressions(masks, output, light, "A")
+        return multiply(color, "", light, "", y)
+
+    colors = add_sample(f"/Game/Den/T_{part}_Color", 0, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    normals = add_sample(f"/Game/Den/T_{part}_Normal", 300, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    masks = add_sample(mask, 600, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    rest = multiply(colors, "RGB", masks, "B", 0)
+    painted = add(paint("Sleeve", "R", 1.5, 900), paint("Skin", "G", 1.25, 1200), 900)
+    materials.connect_material_property(add(rest, painted, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    materials.connect_material_property(colors, "A", unreal.MaterialProperty.MP_ROUGHNESS)
+    materials.connect_material_property(normals, "RGB", unreal.MaterialProperty.MP_NORMAL)
+    finish_material(material)
+
+
 def create_sculpted():
     for folder, parts in SCULPTED.items():
         hair = create_plain(folder, f"M_{'Boar' if folder == 'Den' else folder}Hair", HAIR_COLORS[folder], 0.7 if folder == "Den" else 0.32)
@@ -437,11 +492,8 @@ def create_sculpted():
             if abs(longest / expected_size - 1.0) > 0.2:
                 raise RuntimeError(f"Wrong size. {report[-1]}")
 
-    # Same arms, with the sleeve of each player
     for part in PLAYER_ARMS:
-        for color_name in PLAYER_COLORS:
-            color = import_texture("Den", f"T_{part}{color_name}_Color", False)
-            create_textured("Den", f"M_{part}{color_name}", color, unreal.load_asset(f"/Game/Den/T_{part}_Normal"))
+        create_player_arm(part)
 
 
 def create_den():

@@ -71,6 +71,50 @@ def h_spikes():
     return m
 def h_bun(): m=h_short(); ball(m,(-3,0,40),7.0,'Hair',16); m.lathe((-3,0,34.6),[(5.6,-1),(6.2,.3),(5.4,1.6)],'Mustard',16); [m.tube([(6,s*10.5,30),(9.5,s*12.8,24),(8.8,s*13.6,15)],[1.8,1.6,.3],'Hair',7) for s in(-1,1)]; return m
 def h_strand(): m=M(); m.tube([(0,0,33.6),(.5,.6,38),(-1.5,1.8,42),(-5,1,43.6),(-7.4,-1.5,41.6)],[.9,.8,.7,.5,.2],'Hair',6); [m.tube([(-3,s*12.2,24),(-4,s*15,24.5),(-5,s*17.6,27)],[2.2,1.6,.2],'Hair',6) for s in(-1,1)]; return m
-EYES=[e_googly,e_dots,e_sleepy,e_angry,e_cross,e_stars,e_buttons,e_cyclops]; MOUTHS=[m_smile,m_teeth,m_oh,m_sad,m_tongue,m_stitch,m_kiss,m_fangs]; HAIRS=[h_short,h_mohawk,h_bowl,h_afro,h_pigtails,h_spikes,h_bun,h_strand]
-LOOK={'LookHead':look_head,**{f'LookEyes{i}':f for i,f in enumerate(EYES)},**{f'LookMouth{i}':f for i,f in enumerate(MOUTHS)},**{f'LookHair{i}':f for i,f in enumerate(HAIRS)}}
+# ---- long hair. Rows of a curtain around the head: height, front and side radius, and the angle where it starts from the face
+def drape(m,rows,n=30,wave=.35,k=9,mat='Hair'):
+    V=[]
+    for z,rx,ry,a0 in rows:
+        a=np.linspace(np.radians(a0),np.radians(360-a0),n+1); w=1+wave*.09*np.cos(a*k)*(1 if z<24 else .3); V.append(np.c_[rx*np.cos(a)*w,ry*np.sin(a)*w,a*0+z])
+    r=len(rows); O=np.concatenate(V); I=np.concatenate([v*[.9,.9,1] for v in V]); N=len(O); f=[]
+    for i in range(r-1):
+        for j in range(n): p,q=i*(n+1)+j,(i+1)*(n+1)+j; f+=[[p,q,q+1,p+1],[N+p,N+p+1,N+q+1,N+q]]
+        for j in(0,n): p,q=i*(n+1)+j,(i+1)*(n+1)+j; f.append([p,N+p,N+q,q] if j==0 else [p,q,N+q,N+p])
+    p=(r-1)*(n+1); f+=[[p+j,N+p+j,N+p+j+1,p+j+1] for j in range(n)]; m.add(np.r_[O,I],f,mat)
+def top(m,z=26.0): m.lathe((0,0,2),[(12.9,z-3.5),(12.4,z),(9.6,30.6),(4.4,34.2),(0,34.8)],'Hair',26)
+def crown(m): top(m,25.5); drape(m,[(29.5,12.7,12.9,50),(24,13.4,13.8,66),(17,14.2,14.8,74)],26,.1)
+LONG=[(29.5,12.8,13.0,48),(24,13.6,14.2,62),(16,14.4,15.2,70),(6,14.8,15.6,74),(-3,16.6,15.8,86),(-12,18.6,15.6,98),(-22,19.2,14.6,104)]
+def h_long(): m=M(); top(m,25.5); drape(m,LONG,34,.35,17); [m.tube([(9.6,s*2.2,31),(12.4,s*7.4,27.5),(11.0,s*12,21)],[1.6,2.0,.5],'Hair',7) for s in(-1,1)]; return m
+def h_wavy():
+    m=M(); top(m,25.5); drape(m,LONG[:5],30,.4,13); r=np.random.default_rng(2)
+    for a in np.radians(np.linspace(68,292,15)):
+        c,s=np.cos(a),np.sin(a); b=min(1,max(0,-c*1.4)); L=-16 if c<-.25 else -4; Z=np.linspace(28,L-r.uniform(0,5),9); R=np.interp(Z,[-24,-8,0,16,28],[20,18.6,16.4,14.8,12.4]); P=[(q*c+1.2*np.sin(z*.42+a*3)*-s,q*s+1.2*np.sin(z*.42+a*3)*c,z) for q,z in zip(R,Z)]; m.tube(P,[1.6,2.4,2.9,3.0,3.0,2.9,2.6,2.0,.4],'Hair',7)
+    m.tube([(6,9,32.5),(12.4,4,29.6),(13.4,-4,27.4),(11.4,-11.4,23)],[2.4,3.0,2.6,.6],'Hair',8); return m
+def plait(m,P,r=3.3,mat='ChipRed'):
+    P=np.array(P,float); t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))]; n=int(t[-1]/3.4); q=np.linspace(0,t[-1],n); X=np.c_[[np.interp(q,t,P[:,i]) for i in range(3)]].T
+    for i,x in enumerate(X[:-1]): u=1-.35*i/n; ball(m,(x[0],x[1]+(1.1 if i%2 else -1.1)*u,x[2]),r*u,'Hair',9)
+    e=X[-1]; m.lathe((e[0],e[1],e[2]+.4),[(2.2,-1.1),(2.6,0),(2.2,1.1)],mat,10); m.tube([tuple(e),(e[0],e[1],e[2]-6)],[2.0,.3],'Hair',7)
+def h_braids(): m=M(); crown(m); [plait(m,[(1,s*14.6,17),(5,s*16.6,8),(11,s*15.4,-2),(17.5,s*12.0,-9),(18.6,s*11.0,-24)]) for s in(-1,1)]; return m
+def h_ponytail(): m=h_short(); drape(m,[(29.5,12.7,12.9,64),(24,13.2,13.4,84),(17,13.4,13.6,96),(10,12.6,12.4,120)],22,.1); m.lathe((-10.6,0,33.5),[(4.0,-1.6),(4.6,0),(4.0,1.6)],'Mustard',14); m.tube([(-9.5,0,33),(-15,0,38.5),(-22,0,36),(-25,0,24),(-23.5,0,8),(-24.5,0,-8),(-21.5,0,-20)],[3.4,5.2,6.0,6.0,5.2,3.8,.5],'Hair',11); return m
+def h_dreads():
+    m=M(); top(m,25.5); r=np.random.default_rng(8)
+    for ring,(z,k,a0) in enumerate(((31,11,60),(26.5,16,64))):
+        for a in np.radians(np.linspace(a0,360-a0,k)):
+            c,s=np.cos(a),np.sin(a); L=(-15 if c<-.2 else 1)+r.uniform(-4,4); R=[8.5+3*ring,13.6+ring*1.0,16.2+ring*.8,16.6+ring*.8,18.4+ring]; Z=[z+1.5,z-1.5,15,4,L]; j=r.uniform(-.06,.06,5); P=[(q*np.cos(a+t),q*np.sin(a+t),h) for q,h,t in zip(R,Z,j)]; m.tube(P,[1.5,1.9,1.9,1.8,1.2],'Hair',7); e=P[-1]
+            if r.random()<.35: m.lathe((e[0],e[1],e[2]+3),[(2.1,-1),(2.4,0),(2.1,1)],r.choice(['Mustard','ChipRed','ChipBlue']),8)
+    return m
+def h_mullet(): m=h_short(); drape(m,[(29.5,12.7,12.9,84),(24,13.4,13.6,96),(14,14.0,14.2,106),(5,15.6,14.4,112),(-4,18.6,13.8,116),(-11,21.5,12.4,120)],26,.5,15); [m.tube([(9,y,33),(13.6,y*1.1,30),(14.2,y*1.1,26.6)],[2.2,1.9,.4],'Hair',7) for y in(-6,-2,2,6)]; return m
+def h_ghost():       # over half of the face, like the girl of the well
+    m=M(); top(m,25.5); drape(m,[(29.5,12.8,13.0,30),(24,13.6,14.2,38),(16,14.6,15.2,44),(6,15.2,15.6,48),(-3,17.6,15.8,56),(-12,19.4,15.6,62),(-26,19.8,14.6,66)],34,.4,19)
+    for i,y in enumerate(np.linspace(1.2,11.5,6)): x=16.8-(y/12)**2*5.5; m.tube([(5,y*.6,34.3),(12.2-y*.12,y*.95,29.6),(x,y,20),(x+.3,y*1.02,9),(x+1.2,y,-3-(i%3)*3)],[1.8,2.2,2.2,1.9,.3],'Hair',7)
+    return m
+def h_tower():
+    m=M(); crown(m)
+    for i in range(7): m.lathe((-1-.5*i,.35*np.sin(i*2),31+i*4.4),[(0,-3),(11.2-i*1.05,-2.4),(12.4-i*1.1,0),(11.2-i*1.05,2.4),(0,3)],'Hair',20)
+    m.lathe((-1.8,0,35),[(12.6,-1.2),(13.0,0),(12.6,1.2)],'ChipRed',20); [ball(m,(-4+3*np.cos(a),3*np.sin(a),61),2.2,'Hair',8) for a in(0,2.1,4.2)]; [m.tube([(6,s*12.4,24),(7.4,s*14.6,16),(5.6,s*14.4,9),(7.2,s*14.8,4)],[1.4,1.5,1.2,.3],'Hair',7) for s in(-1,1)]; return m
+def neck(): m=M(); m.cyl((0,0,-1),4.35,8.6,'Skin',14); return m
+EYES=[e_googly,e_dots,e_sleepy,e_angry,e_cross,e_stars,e_buttons,e_cyclops]; MOUTHS=[m_smile,m_teeth,m_oh,m_sad,m_tongue,m_stitch,m_kiss,m_fangs]; HAIRS=[h_short,h_mohawk,h_bowl,h_afro,h_pigtails,h_spikes,h_bun,h_strand,h_long,h_wavy,h_braids,h_ponytail,h_dreads,h_mullet,h_ghost,h_tower]
+LOOK={'LookHead':look_head,'LookNeck':neck,**{f'LookEyes{i}':f for i,f in enumerate(EYES)},**{f'LookMouth{i}':f for i,f in enumerate(MOUTHS)},**{f'LookHair{i}':f for i,f in enumerate(HAIRS)}}
 COL.update(Hair=((.045,.027,.015),.75,0),TeamRed=((.42,.018,.016),.7,0),TeamYellow=((.66,.38,.02),.7,0),TeamBlue=((.012,.085,.42),.7,0),TeamGreen=((.015,.25,.045),.7,0),HairBlack=((.012,.012,.013),.7,0),HairBlond=((.62,.40,.12),.75,0),HairOrange=((.50,.13,.018),.75,0),HairWhite=((.62,.60,.56),.75,0),HairPink=((.62,.11,.25),.75,0))
+SKINS=dict(Porcelain=(.62,.58,.50),Peach=(.64,.36,.23),Tan=(.42,.215,.11),Brown=(.20,.088,.042),Dark=(.085,.038,.02),Green=(.24,.42,.13),Blue=(.20,.40,.60),Purple=(.33,.17,.50))
+COL.update(TeamPink=((.78,.13,.36),.7,0),Skin=(SKINS['Porcelain'],.3,0),**{'Skin'+k:(c,.3,0) for k,c in SKINS.items()})

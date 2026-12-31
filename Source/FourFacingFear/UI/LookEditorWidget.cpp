@@ -28,7 +28,7 @@ namespace FourFacingFearLookEditor
 	constexpr float LabelWidth = 118.0f;
 	constexpr float ArrowWidth = 46.0f;
 	constexpr float ChoiceWidth = 170.0f;
-	constexpr float ColorWidth = 58.0f;
+	constexpr float ColorWidth = 50.0f;
 }
 
 UFourFacingFearSettings* ULookEditorWidget::GetSettings() const

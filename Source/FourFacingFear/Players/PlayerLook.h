@@ -18,11 +18,12 @@ enum class ELookPart : uint8
 	Mouth,
 	Hair,
 	HairColor,
+	Skin,
 	Count UMETA(Hidden)
 };
 
 /**
- *  Face, hair and color of a player, who looks like the dummies of the photo studio.
+ *  Face, hair, skin and color of a player, who looks like the dummies of the photo studio.
  */
 USTRUCT()
 struct FOURFACINGFEAR_API FPlayerLook
@@ -31,12 +32,12 @@ struct FOURFACINGFEAR_API FPlayerLook
 
 	static constexpr int32 NumParts = static_cast<int32>(ELookPart::Count);
 
-	/** One color for each player of a game */
-	static constexpr int32 NumColors = 4;
+	/** At least one for each player of a game */
+	static constexpr int32 NumColors = 5;
 
 	/** Number of the choice made for each part */
 	UPROPERTY()
-	uint8 Choices[5];
+	uint8 Choices[6];
 
 	FPlayerLook() { FMemory::Memzero(Choices); }
 
@@ -62,8 +63,9 @@ struct FOURFACINGFEAR_API FPlayerLook
 
 	UMaterialInterface* GetShirtMaterial() const;
 	UMaterialInterface* GetHairMaterial() const;
+	UMaterialInterface* GetSkinMaterial() const;
 
-	/** Puts the color of the player on the sleeve of an arm made for the first person */
+	/** Puts the colors of the player on the sleeve and on the hand of an arm made for the first person */
 	void PaintArm(UStaticMeshComponent* Arm, const TCHAR* MeshName) const;
 
 	bool operator==(const FPlayerLook& Other) const;

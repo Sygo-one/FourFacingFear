@@ -95,6 +95,10 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Face;
 
+	/** Around the white one of the body, with the skin of a player */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> PlayerNeck;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> Lamp;
 

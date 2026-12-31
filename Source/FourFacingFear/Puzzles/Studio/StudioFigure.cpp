@@ -79,6 +79,9 @@ namespace FourFacingFearFigure
 	/** Height of the mouth from the neck */
 	constexpr double MouthHeight = 9.0;
 
+	/** Their only white parts are the skin */
+	const int32 SkinJoints[] = { HeadJoint, 4, 6 };
+
 	/** The hand that holds the lamp */
 	constexpr int32 LampJoint = 6;
 
@@ -131,6 +134,7 @@ UStudioFigure* UStudioFigure::Create(USceneComponent* Parent, const FVector& Loc
 	{
 		Figure->Face.Add(Figure->AddPart(Figure->Joints[HeadJoint], FString(), FVector::ZeroVector));
 	}
+	Figure->PlayerNeck = Figure->AddPart(Figure->Joints[TorsoJoint], TEXT("LookNeck"), FourFacingFearFigure::Joints[HeadJoint].Location);
 	Figure->Lamp = Figure->AddPart(Figure->Joints[LampJoint], TEXT("FigureLamp"), FVector(0.0, 0.0, -27.0));
 	return Figure;
 }
@@ -156,11 +160,19 @@ void UStudioFigure::Set(EStudioKind NewKind, EStudioPose NewPose, EStudioProp Ne
 		}
 		if (bShown)
 		{
+			CastChecked<UStaticMeshComponent>(Joints[HeadJoint])->EmptyOverrideMaterials();
 			CastChecked<UStaticMeshComponent>(Joints[HeadJoint])->SetStaticMesh(ADenActor::LoadMesh(bPlayer ? TEXT("LookHead") : TEXT("FigureDummyHead")));
 			for (USceneComponent* Joint : Joints)
 			{
 				CastChecked<UStaticMeshComponent>(Joint)->SetMaterialByName(TEXT("Shirt"), Shirt);
 			}
+
+			UMaterialInterface* Skin = bPlayer ? Look.GetSkinMaterial() : ADenActor::LoadMaterial(TEXT("White"));
+			for (const int32 Index : SkinJoints)
+			{
+				CastChecked<UStaticMeshComponent>(Joints[Index])->SetMaterialByName(TEXT("White"), Skin);
+			}
+			PlayerNeck->SetMaterial(0, Skin);
 
 			// A red bow tie would disappear on a red shirt
 			const bool bRed = bPlayer && Look.Get(ELookPart::Color) == 0;
@@ -240,6 +252,7 @@ void UStudioFigure::ShowFace(bool bShown)
 		}
 		Face[Index]->SetVisibility(bShown && (Index != HairFace || !CoversHair(Prop)));
 	}
+	PlayerNeck->SetVisibility(bShown);
 	if (bShown)
 	{
 		Face[HairFace]->SetMaterialByName(TEXT("Hair"), Look.GetHairMaterial());
